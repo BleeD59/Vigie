@@ -63,16 +63,48 @@ fn is_prod_only(rule: &str) -> bool {
     PROD_ONLY_RULES.contains(&rule)
 }
 
+/// Détecteurs de secret par heuristique (nom de variable, entropie) ou par
+/// format de jeton (`ghp_…`, `AKIA…`, `https://user:pass@…`). Dans du code de
+/// test, ces valeurs sont des jetons factices écrits pour le test : signalé à
+/// plusieurs reprises comme faux positif (« jeton d'accès en clair » dans un
+/// test). Un fichier de test entier les écarte déjà ; un bloc de test inline
+/// dans un fichier de prod les écarte aussi. Les secrets au format sûr
+/// (`HARD_SECRET_RULES`) restent actifs partout.
+const TEST_SECRET_RULES: &[&str] = &[
+    "leaked-secret",
+    "hardcoded_secret",
+    "hardcoded-secret",
+    "hardcoded_password",
+    "hardcoded-password",
+];
+
+/// Relevé à écarter quand il tombe dans un bloc de test inline.
+fn ignored_in_test_block(rule: &str) -> bool {
+    is_prod_only(rule) || TEST_SECRET_RULES.contains(&rule)
+}
+
 /// Un segment de chemin qui désigne, à lui seul, un fichier non-prod.
 static NON_PROD_SEGMENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)^(tests?|benches|bench|examples?|__tests__|__mocks__|spec|specs|e2e|fixtures?|testdata)$")
-        .unwrap()
+    Regex::new(
+        r"(?i)^(tests?|benches|bench|examples?|__tests__|__mocks__|__fixtures__|spec|specs|e2e|fixtures?|testdata|test[-_]?utils|test[-_]helpers|cypress|playwright)$",
+    )
+    .unwrap()
 });
 
-/// Un nom de fichier qui désigne, à lui seul, un fichier de test.
+/// Un nom de fichier qui désigne, à lui seul, un fichier de test :
+/// `test_foo`, `foo_test(s)`, `foo.test`, `foo.spec`, `foo_spec` (Ruby),
+/// `foo.e2e`, `foo.cy` (Cypress), `tests` / `test` (Django, scripts),
+/// `conftest` (pytest).
 static NON_PROD_FILE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(^test_.*|.*_tests?$|.*\.(test|spec)$|.*_test$)").unwrap()
+    Regex::new(r"(?i)(^test_.*|.*_tests?$|.*\.(test|spec|e2e|cy)$|.*_spec$|^tests?$|^conftest$)").unwrap()
 });
+
+/// Classe de test en CamelCase, sensible à la casse pour ne pas attraper
+/// `latest` ou `contest` : `UserServiceTest`, `ApiTests`, `OrderIT`, `CartSpec`.
+/// Une minuscule ou un chiffre précède le suffixe, pour ne pas prendre
+/// `EDIT` ou `AUDIT` (tout en majuscules) pour un test d'intégration.
+static NON_PROD_CLASS_FILE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[A-Z][A-Za-z0-9]*[a-z0-9](Test|Tests|IT|Spec)$").unwrap());
 
 /// Vrai si le fichier entier est du code non-prod (test, bench, exemple, fixture),
 /// d'après son chemin — indépendamment du langage.
@@ -89,7 +121,7 @@ pub fn is_non_prod_file(path: &str) -> bool {
     norm.rsplit('/')
         .next()
         .map(strip_known_ext)
-        .is_some_and(|stem| NON_PROD_FILE.is_match(stem))
+        .is_some_and(|stem| NON_PROD_FILE.is_match(stem) || NON_PROD_CLASS_FILE.is_match(stem))
 }
 
 /// Retire l'extension de langage connue pour ne raisonner que sur le nom logique
@@ -118,21 +150,105 @@ pub fn retain_prod(
         return;
     }
 
-    // Rien de prod-only à filtrer ? on ne touche à rien (cas courant).
-    if !issues.iter().any(|i| is_prod_only(&i.rule)) {
+    // Rien à filtrer dans un bloc de test ? on ne touche à rien (cas courant).
+    if !issues.iter().any(|i| ignored_in_test_block(&i.rule)) {
         return;
     }
 
     // Fichier de prod : ne retirer que les relevés tombant dans une portée de
-    // test inline. Aujourd'hui détecté pour Rust (`#[cfg(test)]` / `#[test]`).
+    // test inline : Rust (`#[cfg(test)]` / `#[test]`), Python (`def test_…`,
+    // `class Test…`), JS/TS (`describe`/`it`/`test`, `if (import.meta.vitest)`).
     let ranges = match (tree, lang) {
         (Some(t), Some(Language::Rust)) => test_line_ranges_rust(t, code),
+        (Some(t), Some(Language::Python)) => test_line_ranges_python(t, code),
+        (Some(t), Some(Language::JavaScript | Language::TypeScript)) => test_line_ranges_js(t, code),
+        (Some(t), Some(Language::Zig)) => test_line_ranges_zig(t),
         _ => Vec::new(),
     };
     if ranges.is_empty() {
         return;
     }
-    issues.retain(|i| !(is_prod_only(&i.rule) && in_any_range(i.line, &ranges)));
+    issues.retain(|i| !(ignored_in_test_block(&i.rule) && in_any_range(i.line, &ranges)));
+}
+
+/// Lignes couvertes par une fonction `test_…` ou une classe `Test…` en Python
+/// (conventions pytest/unittest), même hors d'un fichier `test_*.py`.
+fn test_line_ranges_python(tree: &Tree, code: &str) -> Vec<(usize, usize)> {
+    let src = code.as_bytes();
+    let mut ranges = Vec::new();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        let name = node
+            .child_by_field_name("name")
+            .and_then(|n| n.utf8_text(src).ok())
+            .unwrap_or("");
+        let is_test = match node.kind() {
+            "function_definition" => name.starts_with("test_") || name == "test",
+            "class_definition" => name.starts_with("Test"),
+            _ => false,
+        };
+        if is_test {
+            ranges.push((node.start_position().row + 1, node.end_position().row + 1));
+            continue;
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            stack.push(child);
+        }
+    }
+    ranges
+}
+
+/// Blocs `test "…" { … }` de Zig : la convention du langage, présente dans
+/// les fichiers de code eux-mêmes (`zig test` les exécute).
+fn test_line_ranges_zig(tree: &Tree) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        if node.kind() == "test_declaration" {
+            ranges.push((node.start_position().row + 1, node.end_position().row + 1));
+            continue;
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            stack.push(child);
+        }
+    }
+    ranges
+}
+
+/// Appels de test JS/TS (`describe`, `it`, `test`, `suite` et leurs variantes
+/// `.each`/`.only`/`.skip`) et bloc de tests intégrés Vitest
+/// `if (import.meta.vitest) { … }`.
+static JS_TEST_CALL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(describe|it|test|suite)(\.(each|only|skip|concurrent|todo))*$").unwrap());
+
+fn test_line_ranges_js(tree: &Tree, code: &str) -> Vec<(usize, usize)> {
+    let src = code.as_bytes();
+    let mut ranges = Vec::new();
+    let mut stack = vec![tree.root_node()];
+    while let Some(node) = stack.pop() {
+        let is_test = match node.kind() {
+            "call_expression" => node
+                .child_by_field_name("function")
+                .and_then(|f| f.utf8_text(src).ok())
+                .is_some_and(|f| JS_TEST_CALL.is_match(f)),
+            "if_statement" => node
+                .child_by_field_name("condition")
+                .and_then(|c| c.utf8_text(src).ok())
+                .is_some_and(|c| c.contains("import.meta.vitest")),
+            _ => false,
+        };
+        if is_test {
+            ranges.push((node.start_position().row + 1, node.end_position().row + 1));
+            continue;
+        }
+        let mut cursor = node.walk();
+        for child in node.children(&mut cursor) {
+            stack.push(child);
+        }
+    }
+    ranges
 }
 
 fn in_any_range(line: usize, ranges: &[(usize, usize)]) -> bool {
@@ -230,6 +346,128 @@ mod tests {
         assert!(!is_non_prod_file("src/database.rs"));
         assert!(!is_non_prod_file("crates/herald-engine/src/lib.rs"));
         assert!(!is_non_prod_file("src/testable.rs")); // "test" n'est pas un segment entier
+    }
+
+    #[test]
+    fn detects_more_test_file_conventions() {
+        assert!(is_non_prod_file("app/tests.py")); // Django
+        assert!(is_non_prod_file("scripts/test.js"));
+        assert!(is_non_prod_file("conftest.py")); // pytest
+        assert!(is_non_prod_file("spec/models/user_spec.rb")); // RSpec
+        assert!(is_non_prod_file("lib/user_spec.rb"));
+        assert!(is_non_prod_file("src/main/java/UserServiceTest.java"));
+        assert!(is_non_prod_file("Api.Tests/OrderTests.cs"));
+        assert!(is_non_prod_file("src/OrderIT.java"));
+        assert!(is_non_prod_file("web/login.e2e.ts"));
+        assert!(is_non_prod_file("web/login.cy.ts"));
+        assert!(is_non_prod_file("src/test-utils/render.tsx"));
+        assert!(is_non_prod_file("cypress/support/commands.js"));
+        // Prod — ne doit PAS matcher (casse et mots qui finissent par « test »).
+        assert!(!is_non_prod_file("src/latest.rs"));
+        assert!(!is_non_prod_file("src/contest.py"));
+        assert!(!is_non_prod_file("src/Contest.java"));
+        assert!(!is_non_prod_file("src/attest.ts"));
+        assert!(!is_non_prod_file("src/Testimonial.tsx"));
+        assert!(!is_non_prod_file("src/AUDIT.java"));
+        assert!(!is_non_prod_file("src/EDIT.java"));
+    }
+
+    #[test]
+    fn drops_token_secrets_in_inline_rust_test_but_not_in_prod() {
+        let code = "\
+const PROD: &str = \"ghp_real\";
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn t() { let t = \"ghp_fake\"; }
+}
+";
+        let tree = parser::parse(code, Language::Rust);
+        let mut issues = vec![
+            issue_in(1, "leaked-secret", Category::Security),
+            issue_in(6, "leaked-secret", Category::Security),
+            issue_in(6, "hardcoded_secret", Category::Security),
+            issue_in(6, "private-key-block", Category::Security),
+        ];
+        retain_prod(&mut issues, "src/client.rs", tree.as_ref(), code, Some(Language::Rust));
+        let kept: Vec<(usize, &str)> = issues.iter().map(|i| (i.line, i.rule.as_str())).collect();
+        // Le secret de prod reste ; le jeton factice du test part ; la clé
+        // privée (format sûr) reste même dans un test.
+        assert!(kept.contains(&(1, "leaked-secret")), "kept={kept:?}");
+        assert!(!kept.contains(&(6, "leaked-secret")), "kept={kept:?}");
+        assert!(!kept.contains(&(6, "hardcoded_secret")), "kept={kept:?}");
+        assert!(kept.contains(&(6, "private-key-block")), "kept={kept:?}");
+    }
+
+    #[test]
+    fn drops_token_secrets_in_python_test_function() {
+        let code = "\
+API = 'ghp_real'
+
+def test_client():
+    token = 'ghp_fake'
+    assert token
+
+class TestAuth:
+    def test_login(self):
+        key = 'AKIAFAKE'
+";
+        let tree = parser::parse(code, Language::Python);
+        let mut issues = vec![
+            issue_in(1, "leaked-secret", Category::Security),
+            issue_in(4, "leaked-secret", Category::Security),
+            issue_in(9, "leaked-secret", Category::Security),
+        ];
+        retain_prod(&mut issues, "app/client.py", tree.as_ref(), code, Some(Language::Python));
+        let lines: Vec<usize> = issues.iter().map(|i| i.line).collect();
+        assert_eq!(lines, vec![1], "issues={lines:?}");
+    }
+
+    #[test]
+    fn drops_token_secrets_in_zig_test_blocks() {
+        let code = "\
+const token = \"ghp_real\";
+
+test \"client\" {
+    const t = \"ghp_fake\";
+    _ = t;
+}
+";
+        let tree = parser::parse(code, Language::Zig);
+        let mut issues = vec![
+            issue_in(1, "leaked-secret", Category::Security),
+            issue_in(4, "leaked-secret", Category::Security),
+        ];
+        retain_prod(&mut issues, "src/client.zig", tree.as_ref(), code, Some(Language::Zig));
+        let lines: Vec<usize> = issues.iter().map(|i| i.line).collect();
+        assert_eq!(lines, vec![1], "issues={lines:?}");
+    }
+
+    #[test]
+    fn drops_token_secrets_in_js_test_blocks() {
+        let code = "\
+export const API = 'ghp_real';
+
+describe('client', () => {
+  it('auth', () => {
+    const t = 'ghp_fake';
+  });
+});
+
+if (import.meta.vitest) {
+  const k = 'ghp_fake2';
+}
+";
+        let tree = parser::parse(code, Language::TypeScript);
+        let mut issues = vec![
+            issue_in(1, "leaked-secret", Category::Security),
+            issue_in(5, "leaked-secret", Category::Security),
+            issue_in(10, "leaked-secret", Category::Security),
+        ];
+        retain_prod(&mut issues, "src/client.ts", tree.as_ref(), code, Some(Language::TypeScript));
+        let lines: Vec<usize> = issues.iter().map(|i| i.line).collect();
+        assert_eq!(lines, vec![1], "issues={lines:?}");
     }
 
     fn ranges(code: &str) -> Vec<(usize, usize)> {

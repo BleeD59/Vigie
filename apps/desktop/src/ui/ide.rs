@@ -351,6 +351,10 @@ impl HeraldApp {
         if view == WorkspaceView::Patterns {
             self.open_pattern = None;
         }
+        // L'onglet Versioning relit le dépôt (branche, changements, commits).
+        if view == WorkspaceView::Versioning {
+            self.refresh_repo(cx);
+        }
         // Un clic sur l'onglet Plan l'affiche en entier (sans filtre de catégorie).
         if view == WorkspaceView::List {
             self.category_filter = None;

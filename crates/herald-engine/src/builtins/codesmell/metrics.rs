@@ -96,6 +96,7 @@ fn is_function_kind(lang: Language, kind: &str) -> bool {
             kind,
             "function_definition" | "method_declaration" | "anonymous_function" | "arrow_function"
         ),
+        Language::Zig => kind == "function_declaration",
         _ => false,
     }
 }
@@ -371,10 +372,19 @@ fn is_decision(lang: Language, node: Node, code: &str) -> bool {
                 | "case_statement"
                 | "match_conditional_expression"
         ),
+        // Zig : `else if` est un if_statement dans un else_clause (déjà compté) ;
+        // chaque cas de `switch` ajoute un chemin.
+        Language::Zig => matches!(k, "if_statement" | "for_statement" | "while_statement"),
         _ => false,
     };
     if structural {
         return true;
+    }
+
+    // Zig : chaque cas de `switch` ajoute un chemin, sauf `else =>`.
+    if lang == Language::Zig && k == "switch_case" {
+        let t = node.utf8_text(code.as_bytes()).unwrap_or("");
+        return !t.trim_start().starts_with("else");
     }
 
     // Java `case X:` is a switch_label; exclude `default:`.
@@ -394,6 +404,16 @@ fn is_decision(lang: Language, node: Node, code: &str) -> bool {
             {
                 let t = op.utf8_text(code.as_bytes()).unwrap_or("");
                 return matches!(t, "&&" | "||" | "??" | "and" | "or");
+            }
+            false
+        }
+        // Zig : `and`, `or`, et `orelse` (valeur de repli d'un optionnel).
+        Language::Zig => {
+            if k == "binary_expression"
+                && let Some(op) = node.child_by_field_name("operator")
+            {
+                let t = op.utf8_text(code.as_bytes()).unwrap_or("");
+                return matches!(t, "and" | "or" | "orelse");
             }
             false
         }
@@ -549,6 +569,10 @@ fn is_cognitive_flow(lang: Language, kind: &str) -> bool {
                 | "catch_clause"
                 | "conditional_expression"
         ),
+        Language::Zig => matches!(
+            kind,
+            "if_statement" | "for_statement" | "while_statement" | "switch_expression"
+        ),
         _ => false,
     }
 }
@@ -681,6 +705,10 @@ fn is_nesting(lang: Language, kind: &str) -> bool {
                 | "switch_statement"
                 | "match_expression"
                 | "try_statement"
+        ),
+        Language::Zig => matches!(
+            kind,
+            "if_statement" | "for_statement" | "while_statement" | "switch_expression"
         ),
         _ => false,
     }
@@ -862,6 +890,40 @@ $b = fn() => 4;
         assert_eq!(complexity_of("$x = $a and $b;"), 2);
         assert_eq!(complexity_of("$x = $a ?? $b;"), 2);
         assert_eq!(complexity_of("$x = $a xor $b;"), 1);
+    }
+
+    /// Complexité de `fn f() void { <body> }` en Zig.
+    fn zig_complexity_of(body: &str) -> usize {
+        let code = format!("fn f(a: i32, b: ?i32) void {{ {body} }}");
+        let mut p = tree_sitter::Parser::new();
+        p.set_language(&Language::Zig.tree_sitter()).unwrap();
+        let t = p.parse(&code, None).unwrap();
+        let f = functions(Some(&t), Language::Zig).into_iter().next().expect("fonction zig");
+        function_complexity(f, Language::Zig, &code)
+    }
+
+    #[test]
+    fn counts_zig_branches() {
+        assert_eq!(zig_complexity_of("_ = a;"), 1);
+        assert_eq!(zig_complexity_of("if (a > 0) {}"), 2);
+        // `else if` : un if dans un else_clause, compté une seule fois.
+        assert_eq!(zig_complexity_of("if (a > 0) {} else if (a < 0) {} else {}"), 3);
+        assert_eq!(zig_complexity_of("while (a > 0) {}"), 2);
+        assert_eq!(zig_complexity_of("for (xs) |x| { _ = x; }"), 2);
+        // Chaque cas compte, `else =>` non.
+        assert_eq!(zig_complexity_of("_ = switch (a) { 1 => 2, 2 => 3, else => 4 };"), 3);
+        // `and`, `or`, `orelse` ajoutent un chemin.
+        assert_eq!(zig_complexity_of("_ = a > 0 and a < 9;"), 2);
+        assert_eq!(zig_complexity_of("_ = b orelse 0;"), 2);
+    }
+
+    #[test]
+    fn finds_zig_functions_and_methods() {
+        let code = "fn top() void {}\nconst P = struct { fn m(self: P) void { _ = self; } };";
+        let mut p = tree_sitter::Parser::new();
+        p.set_language(&Language::Zig.tree_sitter()).unwrap();
+        let t = p.parse(code, None).unwrap();
+        assert_eq!(functions(Some(&t), Language::Zig).len(), 2);
     }
 
     #[test]

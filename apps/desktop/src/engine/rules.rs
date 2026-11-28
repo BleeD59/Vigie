@@ -128,6 +128,20 @@ pub fn catalog() -> RuleCatalog {
     catalog
 }
 
+/// Identifiants de toutes les règles connues : celles du moteur et les règles
+/// personnelles, triés et sans doublon (autocomplétion de « désactiver une
+/// règle »). Ne lit que le disque local : rapide.
+pub fn known_rule_ids() -> Vec<String> {
+    let mut ids: Vec<String> = herald_engine::rules::list()
+        .into_iter()
+        .map(|(id, _)| id)
+        .chain(crate::store::custom_rules().into_iter().map(|rule| rule.id))
+        .collect();
+    ids.sort();
+    ids.dedup();
+    ids
+}
+
 /// Règles `.herald` embarquées et règles écrites en Rust du moteur.
 fn builtin() -> Vec<Rule> {
     herald_engine::dsl::builtin_rules()

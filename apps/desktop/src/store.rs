@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS custom_rules (
     enabled    INTEGER NOT NULL DEFAULT 1,
     updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS project_settings (
+    project_path TEXT PRIMARY KEY,
+    config       TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS osv_cache (
     id         TEXT PRIMARY KEY,
     data       TEXT NOT NULL,
@@ -625,6 +629,39 @@ pub fn set_rule_override(id: &str, enabled: Option<bool>) {
 pub fn clear_rule_overrides() {
     let Some(conn) = db() else { return };
     log("règles", conn.execute("DELETE FROM rule_overrides", []));
+}
+
+// ── Réglages d'un projet (onglet Paramètres) ──────────────────────────────
+
+/// Réglages d'un projet gardés dans l'app : JSON au format de
+/// `herald.config.json`. `None` : aucun réglage (valeurs recommandées).
+pub fn project_settings(project: &Path) -> Option<String> {
+    let conn = db()?;
+    conn.query_row(
+        "SELECT config FROM project_settings WHERE project_path = ?1",
+        params![path_key(project)],
+        |r| r.get(0),
+    )
+    .optional()
+    .ok()
+    .flatten()
+}
+
+/// Enregistre les réglages d'un projet ; `None` les efface.
+pub fn save_project_settings(project: &Path, config: Option<&str>) {
+    let Some(conn) = db() else { return };
+    let key = path_key(project);
+    let result = match config {
+        Some(config) => conn.execute(
+            "INSERT OR REPLACE INTO project_settings (project_path, config) VALUES (?1, ?2)",
+            params![key, config],
+        ),
+        None => conn.execute(
+            "DELETE FROM project_settings WHERE project_path = ?1",
+            params![key],
+        ),
+    };
+    log("réglages du projet", result);
 }
 
 // ── Règles personnelles (éditeur .herald) ─────────────────────────────────

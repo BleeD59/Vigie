@@ -28,6 +28,7 @@ const ALL_LANGS: &[Language] = &[
     Language::Swift,
     Language::Lua,
     Language::Dart,
+    Language::Zig,
 ];
 
 impl Parser<'_> {

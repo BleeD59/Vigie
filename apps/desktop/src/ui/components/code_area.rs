@@ -131,6 +131,40 @@ pub fn bind_code_area_keys(cx: &mut App) {
         KeyBinding::new("escape", Cancel, c),
         KeyBinding::new("ctrl-cmd-space", ShowCharacterPalette, c),
     ]);
+
+    // Ctrl + touche : la touche de commande sous Windows et Linux, et aussi
+    // sur Mac pour qui a le réflexe Ctrl (l'éditeur ne s'en sert pour rien
+    // d'autre). Sans ces liaisons, seuls les raccourcis Cmd fonctionnaient.
+    cx.bind_keys([
+        KeyBinding::new("ctrl-a", SelectAll, c),
+        KeyBinding::new("ctrl-c", Copy, c),
+        KeyBinding::new("ctrl-x", Cut, c),
+        KeyBinding::new("ctrl-v", Paste, c),
+        KeyBinding::new("ctrl-z", Undo, c),
+        KeyBinding::new("ctrl-shift-z", Redo, c),
+        KeyBinding::new("ctrl-y", Redo, c),
+        KeyBinding::new("ctrl-s", Save, c),
+        KeyBinding::new("ctrl-/", ToggleComment, c),
+        KeyBinding::new("ctrl-]", Indent, c),
+        KeyBinding::new("ctrl-[", Outdent, c),
+        KeyBinding::new("ctrl-shift-k", DeleteLine, c),
+    ]);
+
+    // Déplacements Ctrl usuels sous Windows et Linux. Sur Mac, ces
+    // combinaisons appartiennent au système (changement de bureau…).
+    if !cfg!(target_os = "macos") {
+        cx.bind_keys([
+            KeyBinding::new("ctrl-left", WordLeft, c),
+            KeyBinding::new("ctrl-right", WordRight, c),
+            KeyBinding::new("ctrl-shift-left", SelectWordLeft, c),
+            KeyBinding::new("ctrl-shift-right", SelectWordRight, c),
+            KeyBinding::new("ctrl-home", DocStart, c),
+            KeyBinding::new("ctrl-end", DocEnd, c),
+            KeyBinding::new("ctrl-shift-home", SelectDocStart, c),
+            KeyBinding::new("ctrl-shift-end", SelectDocEnd, c),
+            KeyBinding::new("ctrl-backspace", DeleteWordLeft, c),
+        ]);
+    }
 }
 
 /// Événements émis vers l'écran qui contient l'éditeur.

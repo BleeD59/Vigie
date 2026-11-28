@@ -28,6 +28,8 @@ const CHECK_TEXT_WIDTH: gpui::Pixels = px(288.);
 /// Colonne de l'aperçu : largeur fixe, même raison.
 const PREVIEW_WIDTH: gpui::Pixels = px(600.);
 const EDITOR_HEIGHT: gpui::Pixels = px(520.);
+/// Largeur du panneau latéral de la page d'une règle.
+const DRAWER_WIDTH: gpui::Pixels = px(700.);
 
 /// Quelle règle la page montre.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -440,31 +442,13 @@ impl HeraldApp {
 
         let header = div()
             .flex()
-            .items_end()
-            .justify_between()
-            .gap(metrics::SPACE_4)
+            .flex_col()
+            .gap(metrics::SPACE_3)
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(metrics::SPACE_1)
-                    .child(
-                        div()
-                            .id("rule-page-back")
-                            .flex()
-                            .items_center()
-                            .gap(metrics::SPACE_1)
-                            .text_size(metrics::TEXT_SM)
-                            .text_color(theme.ink_muted)
-                            .cursor_pointer()
-                            .hover(|style| style.text_color(theme.ink))
-                            .on_click(cx.listener(|app, _, _, cx| app.close_rule_editor(cx)))
-                            .child(
-                                Icon::new(IconName::ChevronLeft, theme.ink_muted)
-                                    .size(metrics::ICON_SM),
-                            )
-                            .child("Règles"),
-                    )
                     .child(
                         div()
                             .flex()
@@ -503,10 +487,31 @@ impl HeraldApp {
             )
             .child(buttons);
 
+        let close = div()
+            .id("rule-page-close")
+            .flex_none()
+            .size(px(28.))
+            .rounded(metrics::RADIUS)
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .hover(|style| style.bg(theme.bg_hover))
+            .on_click(cx.listener(|app, _, _, cx| {
+                if app
+                    .rule_editor
+                    .as_ref()
+                    .is_some_and(|editor| editor.editing)
+                {
+                    app.cancel_rule_edit(cx);
+                }
+                app.close_rule_editor(cx)
+            }))
+            .child(Icon::new(IconName::Close, theme.ink_muted).size(metrics::ICON_SM));
+
         let main: AnyElement = if editing {
             div()
-                .flex_1()
-                .min_w_0()
+                .w_full()
                 .h(EDITOR_HEIGHT)
                 .rounded(metrics::RADIUS_LG)
                 .overflow_hidden()
@@ -523,14 +528,67 @@ impl HeraldApp {
                 .flex()
                 .flex_col()
                 .gap(metrics::SPACE_5)
-                .child(header)
                 .child(
                     div()
                         .flex()
                         .items_start()
-                        .gap(metrics::SPACE_4)
-                        .child(main)
-                        .child(check_panel(&editor.check, theme)),
+                        .gap(metrics::SPACE_3)
+                        .child(div().flex_1().min_w_0().child(header))
+                        .child(close),
+                )
+                .child(main)
+                .child(check_panel(&editor.check, theme))
+                .into_any_element(),
+        )
+    }
+}
+
+impl HeraldApp {
+    /// Panneau latéral par-dessus la liste des règles : la page de la règle
+    /// ouverte (aperçu, ou édition). Un clic à côté le ferme, sauf pendant une
+    /// modification (pour ne rien perdre).
+    pub(super) fn render_rule_drawer(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let page = self.render_rule_editor(theme, cx)?;
+        let editing = self
+            .rule_editor
+            .as_ref()
+            .is_some_and(|editor| editor.editing);
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .child(
+                    div()
+                        .id("rule-drawer-backdrop")
+                        .absolute()
+                        .inset_0()
+                        .bg(theme.ink.opacity(0.08))
+                        .when(!editing, |this| {
+                            this.on_click(cx.listener(|app, _, _, cx| app.close_rule_editor(cx)))
+                        }),
+                )
+                .child(
+                    div()
+                        .id("rule-drawer")
+                        .absolute()
+                        .top_0()
+                        .right_0()
+                        .bottom_0()
+                        .w(DRAWER_WIDTH)
+                        .bg(theme.bg_surface)
+                        .border_l_1()
+                        .border_color(theme.border)
+                        .shadow_lg()
+                        .overflow_y_scroll()
+                        // Les clics dans le panneau ne ferment pas le panneau.
+                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .px(metrics::SPACE_6)
+                        .py(metrics::SPACE_5)
+                        .child(page),
                 )
                 .into_any_element(),
         )

@@ -85,12 +85,8 @@ impl HeraldApp {
     }
 
     pub(super) fn render_rules(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
-        if let Some(editor) = self.render_rule_editor(theme, cx) {
-            return div()
-                .max_w(CONTENT_MAX_WIDTH)
-                .child(editor)
-                .into_any_element();
-        }
+        // La page d'une règle s'ouvre dans un panneau par-dessus cette liste
+        // (`render_rule_drawer`, à la racine de la fenêtre).
         let meta = match &self.rules {
             Some(catalog) => {
                 let origin = match catalog.origin {

@@ -18,9 +18,11 @@ pub mod fix_command;
 pub mod local_rules;
 pub mod lockfile;
 pub mod monorepo;
+pub mod repo;
 pub mod rule_check;
 pub mod rules;
 pub mod run_command;
+pub mod settings;
 pub mod workspace;
 
 use std::collections::{HashMap, HashSet};
@@ -206,7 +208,7 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
         no_time_budget: true,
         ..Config::default()
     };
-    collect::apply_repo_config(request.path, &mut config, &mut files);
+    settings::apply(request.path, &mut config, &mut files);
     // Règles désactivées sur l'écran « Règles » (après herald.config.json, qui remplace `rules`).
     config.rules.disable.extend(rules::disabled_by_user());
     if files.is_empty() {

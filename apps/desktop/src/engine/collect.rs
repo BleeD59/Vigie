@@ -16,7 +16,6 @@ use std::path::Path;
 use ignore::{DirEntry, WalkBuilder};
 
 use herald_engine::builtins::devops;
-use herald_engine::config::{CONFIG_FILE, Config};
 use herald_engine::dependencies::manifest;
 use herald_engine::language::Language;
 use herald_engine::types::FileInput;
@@ -378,37 +377,6 @@ fn is_sensitive(path: &str) -> bool {
             .any(|e| name.ends_with(e))
 }
 
-/// Applique le `herald.config.json` à la racine du projet, comme `apply_repo_config`
-/// du backend : fusionne `ignore`, `rules.disable` et `thresholds`, puis retire les
-/// fichiers ignorés. Le fichier de configuration n'est pas lui-même analysé (le
-/// backend ne le garde pas non plus) : le nombre de fichiers, donc la note, reste le même.
-pub fn apply_repo_config(root: &Path, config: &mut Config, files: &mut Vec<FileInput>) {
-    let Ok(raw) = fs::read_to_string(root.join(CONFIG_FILE)) else {
-        return;
-    };
-    let repo_cfg: Config = match serde_json::from_str(&raw) {
-        Ok(c) => c,
-        Err(e) => {
-            eprintln!("herald: {CONFIG_FILE} invalide ({e})");
-            return;
-        }
-    };
-    config.ignore = repo_cfg.ignore;
-    config.rules = repo_cfg.rules;
-    config.thresholds = repo_cfg.thresholds;
-    if !config.ignore.is_empty() {
-        let ignore = config.ignore.clone();
-        files.retain(|f| !path_ignored(&f.path, &ignore));
-    }
-}
-
-fn path_ignored(path: &str, patterns: &[String]) -> bool {
-    patterns.iter().any(|pat| {
-        let pat = pat.trim_matches('/');
-        !pat.is_empty() && path.split('/').any(|c| c == pat)
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -528,27 +496,5 @@ mod tests {
         assert!(analyzed.contains(&"src/app.js".to_owned()));
         assert!(analyzed.contains(&".github/workflows/ci.yml".to_owned()));
         assert!(!analyzed.iter().any(|path| path.contains("DerivedData")));
-    }
-
-    #[test]
-    fn repo_config_filters_ignored_paths() {
-        let root = std::env::temp_dir().join(format!("herald-config-test-{}", std::process::id()));
-        fs::create_dir_all(&root).unwrap();
-        fs::write(root.join(CONFIG_FILE), r#"{"ignore":["styles"]}"#).unwrap();
-        let mut config = Config::default();
-        let mut files = vec![
-            FileInput {
-                path: "app/styles/theme.css".into(),
-                code: String::new(),
-            },
-            FileInput {
-                path: "app/page.tsx".into(),
-                code: String::new(),
-            },
-        ];
-        apply_repo_config(&root, &mut config, &mut files);
-        fs::remove_dir_all(&root).ok();
-        assert_eq!(files.len(), 1);
-        assert_eq!(files[0].path, "app/page.tsx");
     }
 }

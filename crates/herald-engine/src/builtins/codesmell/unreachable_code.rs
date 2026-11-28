@@ -54,6 +54,14 @@ fn is_skippable(language: Language, kind: &str) -> bool {
 }
 
 fn walk(node: Node, language: Language, block: &str, code: &str, out: &mut Vec<Issue>) {
+    // Bloc mal parsé (JSX lu par une grammaire qui ne le connaît pas, syntaxe
+    // non prise en charge…) : la récupération d'erreur de tree-sitter peut
+    // poser du texte à côté d'un `return`, signalé à tort comme code mort
+    // (faux positif remonté sur une page .tsx de CGU). On ne juge pas un bloc
+    // qui contient une erreur de parsing.
+    if node.kind() == block && node.has_error() {
+        return;
+    }
     if node.kind() == block {
         let mut cursor = node.walk();
         let children: Vec<Node> = node.named_children(&mut cursor).collect();
@@ -95,4 +103,29 @@ pub fn check(code: &str, tree: Option<&Tree>, language: Language) -> Vec<Issue> 
     let mut out = Vec::new();
     walk(tree.root_node(), language, block, code, &mut out);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parser;
+
+    fn lines(code: &str, lang: Language) -> Vec<usize> {
+        let tree = parser::parse(code, lang);
+        check(code, tree.as_ref(), lang).iter().map(|i| i.line).collect()
+    }
+
+    #[test]
+    fn flags_real_dead_code_after_return() {
+        let code = "function f() {\n  return 1;\n  const x = 2;\n}\n";
+        assert_eq!(lines(code, Language::TypeScript), vec![3]);
+    }
+
+    #[test]
+    fn ignores_block_with_parse_error() {
+        // Texte mal parsé à côté d'un `return` (cas d'une page .tsx de CGU) :
+        // pas de code mort signalé dans un bloc qui contient une erreur.
+        let code = "function f() {\n  return (\n    <p>texte</p>\n  );\n  implique l'acceptation des présentes CGU.\n}\n";
+        assert!(lines(code, Language::TypeScript).is_empty());
+    }
 }

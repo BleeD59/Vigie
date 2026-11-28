@@ -6,6 +6,7 @@ use Language::*;
 pub enum Language {
     JavaScript, TypeScript, Rust, Python, Java, Go, Php,
     CSharp, Ruby, Kotlin, C, Cpp, Swift, Lua, Dart,
+    Zig,
     Html, Css,
 }
 
@@ -28,6 +29,7 @@ const REGISTRY: &[Entry] = &[
     (Swift,      &["swift"],                          &[],                         || tree_sitter_swift::LANGUAGE.into()),
     (Lua,        &["lua"],                            &[],                         || tree_sitter_lua::LANGUAGE.into()),
     (Dart,       &["dart"],                           &[],                         || tree_sitter_dart::LANGUAGE.into()),
+    (Zig,        &["zig","zon"],                     &[],                         || tree_sitter_zig::LANGUAGE.into()),
     (Html,       &["html","htm","xhtml"],             &[],                         || tree_sitter_html::LANGUAGE.into()),
     (Css,        &["css","scss","less"],              &[],                         || tree_sitter_css::LANGUAGE.into()),
 ];
@@ -75,5 +77,8 @@ mod tests {
         assert_eq!(Language::from_path("src/main.rs"), Some(Rust));
         assert_eq!(Language::from_path("a/App.tsx"), Some(TypeScript));
         assert_eq!(Language::from_path("noext"), None);
+        assert_eq!(Language::from_path("src/main.zig"), Some(Zig));
+        assert_eq!(Language::from_path("build.zig.zon"), Some(Zig));
+        assert_eq!(Language::from_name("zig"), Some(Zig));
     }
 }

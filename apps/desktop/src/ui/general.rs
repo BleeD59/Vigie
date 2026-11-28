@@ -776,6 +776,7 @@ fn open_category(
     match category {
         Category::Pattern => app.set_workspace_view(WorkspaceView::Patterns, window, cx),
         Category::Dependencies => app.set_workspace_view(WorkspaceView::Dependencies, window, cx),
+        Category::Git => app.set_workspace_view(WorkspaceView::Versioning, window, cx),
         _ => {
             app.set_workspace_view(WorkspaceView::List, window, cx);
             app.category_filter = Some(category);

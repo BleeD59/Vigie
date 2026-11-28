@@ -340,6 +340,26 @@ pub fn builtin_rules() -> Vec<BuiltinRule> {
 }
 
 #[cfg(test)]
+mod embedded_example_tests {
+    use super::run_examples;
+
+    /// Les exemples `tests { … }` de chaque règle embarquée doivent passer.
+    /// Sans ce test, ils n'étaient vérifiés que par `herald test` et pouvaient
+    /// dériver sans que la CI le voie.
+    #[test]
+    fn all_embedded_examples_pass() {
+        let outcomes = run_examples();
+        let failures: Vec<String> = outcomes
+            .iter()
+            .filter(|o| !o.passed())
+            .map(|o| format!("{} [{}] attendu={} obtenu={} : {}", o.rule, o.target, o.expected_flag, o.got_flag, o.value))
+            .collect();
+        assert!(!outcomes.is_empty(), "aucun exemple embarqué trouvé");
+        assert!(failures.is_empty(), "exemples en échec :\n{}", failures.join("\n"));
+    }
+}
+
+#[cfg(test)]
 mod source_example_tests {
     use super::run_source_examples;
 

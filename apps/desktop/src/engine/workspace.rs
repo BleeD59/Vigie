@@ -334,7 +334,7 @@ pub fn git_context(dir: &Path) -> Option<herald_engine::types::GitContext> {
     Some(herald_engine::types::GitContext { branch, commits })
 }
 
-fn git() -> Command {
+pub(crate) fn git() -> Command {
     let mut command = Command::new("git");
     // Pas de demande d'identifiants : un dépôt privé échoue proprement.
     command.env("GIT_TERMINAL_PROMPT", "0");

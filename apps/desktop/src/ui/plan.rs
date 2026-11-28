@@ -11,6 +11,12 @@ use crate::export::Format;
 use crate::model::{AnalysisReport, Category, Grade};
 use crate::theme::{Theme, fonts, metrics};
 
+/// Endroits montrés au plus quand une correction est dépliée.
+const SHOWN_PLACES: usize = 30;
+/// Caractères gardés de la ligne de code d'un endroit.
+const SNIPPET_CHARS: usize = 160;
+/// Pseudo-fichier des relevés de l'historique Git (pas de fichier à ouvrir).
+const GIT_PSEUDO_FILE: &str = "Historique Git";
 /// Corrections proposées au plus dans « Gains rapides ».
 const MAX_QUICK: usize = 5;
 /// Largeur de fenêtre sous laquelle le panneau de la note se replie.
@@ -43,6 +49,12 @@ impl HeraldApp {
             Some((file, line)) => self.open_in_ide(&file, line, window, cx),
             None => self.set_workspace_view(WorkspaceView::Code, window, cx),
         }
+    }
+
+    /// Déplie (ou replie) une correction du Plan sur tous ses endroits.
+    fn toggle_plan_group(&mut self, gi: usize, cx: &mut Context<Self>) {
+        self.plan_expanded = (self.plan_expanded != Some(gi)).then_some(gi);
+        cx.notify();
     }
 
     pub(super) fn render_correction_plan(
@@ -96,11 +108,18 @@ impl HeraldApp {
             )
         };
 
+        let expanded = self.plan_expanded;
+        let root = self.project().map(|p| p.path.clone()).unwrap_or_default();
         let rows = |range: &[usize], cx: &mut Context<Self>| {
-            range
-                .iter()
-                .map(|&gi| plan_row(gi, report, theme, cx))
-                .collect::<Vec<_>>()
+            let mut out = Vec::new();
+            for &gi in range {
+                let open = expanded == Some(gi);
+                out.push(plan_row(gi, open, report, theme, cx));
+                if open {
+                    out.push(plan_detail(gi, report, &root, theme, cx));
+                }
+            }
+            out
         };
         let quick_rows = rows(&order[..quick], cx);
         let rest_rows = rows(&order[quick..], cx);
@@ -363,6 +382,7 @@ fn caption(text: &str, theme: Theme) -> impl IntoElement {
 /// Une correction : case à cocher, règle, emplacement, « Ouvrir », points.
 fn plan_row(
     gi: usize,
+    open: bool,
     report: &AnalysisReport,
     theme: Theme,
     cx: &mut Context<HeraldApp>,
@@ -435,16 +455,30 @@ fn plan_row(
         )
         .child(
             div()
+                .id(("plan-toggle", gi))
                 .flex_1()
                 .min_w_0()
                 .flex()
                 .flex_col()
                 .gap(px(2.))
+                .cursor_pointer()
+                .on_click(cx.listener(move |app, _, _, cx| app.toggle_plan_group(gi, cx)))
                 .child(
                     div()
                         .flex()
                         .items_baseline()
                         .gap(metrics::SPACE_2)
+                        .child(
+                            Icon::new(
+                                if open {
+                                    IconName::ChevronDown
+                                } else {
+                                    IconName::ChevronRight
+                                },
+                                theme.ink_soft,
+                            )
+                            .size(metrics::ICON_SM),
+                        )
                         .child(
                             div()
                                 .min_w_0()
@@ -498,6 +532,166 @@ fn plan_row(
                     theme.accent_text
                 })
                 .child(short_points(report.base_gain(gi))),
+        )
+        .into_any_element()
+}
+
+/// Correction dépliée, centrée sur le projet : pourquoi, comment corriger,
+/// puis chaque endroit trouvé avec sa ligne de code et « Ouvrir ».
+fn plan_detail(
+    gi: usize,
+    report: &AnalysisReport,
+    root: &std::path::Path,
+    theme: Theme,
+    cx: &mut Context<HeraldApp>,
+) -> AnyElement {
+    let group = &report.groups()[gi];
+    let first = &report.issues[group.occurrences[0]];
+    let text = crate::model::rule_text(&first.rule);
+    let why = text
+        .as_ref()
+        .map(|t| t.why.to_owned())
+        .or_else(|| first.explanation.as_ref().map(|e| e.to_string()));
+    let fix = text
+        .as_ref()
+        .map(|t| t.fix.to_owned())
+        .or_else(|| first.fix.as_ref().map(|f| f.to_string()));
+    let files: std::collections::BTreeSet<&str> = group
+        .occurrences
+        .iter()
+        .map(|&ix| report.issues[ix].file.as_ref())
+        .collect();
+    let count = group.occurrences.len();
+
+    // Lignes des fichiers, lues une fois chacun.
+    let mut sources: std::collections::HashMap<&str, Option<String>> = Default::default();
+    let mut places = Vec::new();
+    for (n, &ix) in group.occurrences.iter().take(SHOWN_PLACES).enumerate() {
+        let issue = &report.issues[ix];
+        let file: &str = issue.file.as_ref();
+        let snippet = issue.line.and_then(|line| {
+            let text = sources
+                .entry(file)
+                .or_insert_with(|| std::fs::read_to_string(root.join(file)).ok());
+            text.as_deref()?
+                .lines()
+                .nth(line.saturating_sub(1) as usize)
+                .map(|l| l.trim().chars().take(SNIPPET_CHARS).collect::<String>())
+        });
+        let target = (issue.file != GIT_PSEUDO_FILE).then(|| (issue.file.to_string(), issue.line));
+        places.push(
+            div()
+                .flex()
+                .flex_col()
+                .gap(metrics::SPACE_1)
+                .py(metrics::SPACE_2)
+                .border_t_1()
+                .border_color(theme.border_soft)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(metrics::SPACE_3)
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .font_family(fonts::MONO)
+                                .text_size(metrics::TEXT_SM)
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(issue.location()),
+                        )
+                        .children(target.map(|(file, line)| {
+                            Button::new(("plan-place-open", gi * 10_000 + n), "Ouvrir", theme)
+                                .variant(ButtonVariant::Ghost)
+                                .on_click(cx.listener(move |app, _, window, cx| {
+                                    app.open_in_ide(&file, line, window, cx)
+                                }))
+                        })),
+                )
+                .children(snippet.filter(|s| !s.is_empty()).map(|snippet| {
+                    div()
+                        .px(metrics::SPACE_3)
+                        .py(px(5.))
+                        .rounded(metrics::RADIUS)
+                        .bg(theme.danger.opacity(0.06))
+                        .border_1()
+                        .border_color(theme.danger.opacity(0.18))
+                        .font_family(fonts::MONO)
+                        .text_size(metrics::TEXT_SM)
+                        .truncate()
+                        .child(snippet)
+                })),
+        );
+    }
+    let hidden = count.saturating_sub(SHOWN_PLACES);
+
+    let paragraph = |label: &'static str, text: String| {
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .child(
+                div()
+                    .text_size(metrics::TEXT_XS)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme.ink_soft)
+                    .child(label),
+            )
+            .child(div().text_size(metrics::TEXT_SM).child(text))
+    };
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(metrics::SPACE_3)
+        .pl(px(48.))
+        .pr(metrics::SPACE_4)
+        .pt(metrics::SPACE_1)
+        .pb(metrics::SPACE_4)
+        .bg(theme.bg_hover)
+        .border_t_1()
+        .border_color(theme.border_soft)
+        .when(why.is_some() || fix.is_some(), |this| {
+            this.child(
+                div()
+                    .flex()
+                    .gap(metrics::SPACE_5)
+                    .pt(metrics::SPACE_2)
+                    .children(why.map(|why| div().flex_1().child(paragraph("POURQUOI", why))))
+                    .children(
+                        fix.map(|fix| div().flex_1().child(paragraph("COMMENT CORRIGER", fix))),
+                    ),
+            )
+        })
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .pb(metrics::SPACE_1)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(format!(
+                            "Trouvée {} dans ce projet · {}",
+                            count_label(count as u32, "fois", "fois"),
+                            count_label(files.len() as u32, "fichier", "fichiers")
+                        )),
+                )
+                .children(places)
+                .when(hidden > 0, |this| {
+                    this.child(
+                        div()
+                            .pt(metrics::SPACE_2)
+                            .text_size(metrics::TEXT_SM)
+                            .text_color(theme.ink_muted)
+                            .child(format!(
+                                "+ {}.",
+                                count_label(hidden as u32, "autre endroit", "autres endroits")
+                            )),
+                    )
+                }),
         )
         .into_any_element()
 }

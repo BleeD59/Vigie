@@ -272,6 +272,8 @@ impl HeraldApp {
                         self.workspace_view = match view.as_str() {
                             "code" => super::app::WorkspaceView::Code,
                             "deps" => super::app::WorkspaceView::Dependencies,
+                            "versioning" => super::app::WorkspaceView::Versioning,
+                            "settings" => super::app::WorkspaceView::Settings,
                             "patterns" => super::app::WorkspaceView::Patterns,
                             "general" => super::app::WorkspaceView::General,
                             _ => super::app::WorkspaceView::List,

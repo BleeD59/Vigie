@@ -60,6 +60,25 @@ impl HeraldApp {
                     .child(self.workspace_header(theme, cx))
                     .child(self.render_dependencies(theme, cx)),
             ),
+            WorkspaceView::Settings => padded(
+                "settings-view",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(metrics::SPACE_5)
+                    .child(self.workspace_header(theme, cx))
+                    .child(self.render_project_settings(theme, cx)),
+            ),
+            WorkspaceView::Versioning => padded(
+                "versioning-view",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(metrics::SPACE_5)
+                    .child(self.workspace_header(theme, cx))
+                    .children(self.render_analysis_card(theme, cx))
+                    .child(self.render_versioning(report, theme, cx)),
+            ),
         };
         // Note gagnée grâce aux corrections : bandeau au-dessus de la vue.
         let body = match self.celebration {
@@ -359,4 +378,10 @@ fn view_switch(
             "Dépendances",
             WorkspaceView::Dependencies,
         ))
+        .child(item(
+            "view-versioning",
+            "Versioning",
+            WorkspaceView::Versioning,
+        ))
+        .child(item("view-settings", "Paramètres", WorkspaceView::Settings))
 }

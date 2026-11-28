@@ -57,6 +57,11 @@ pub fn bind_text_input_keys(cx: &mut App) {
         KeyBinding::new("cmd-v", Paste, context),
         KeyBinding::new("cmd-c", Copy, context),
         KeyBinding::new("cmd-x", Cut, context),
+        // Ctrl + touche : Windows et Linux, et Mac pour qui a le réflexe Ctrl.
+        KeyBinding::new("ctrl-a", SelectAll, context),
+        KeyBinding::new("ctrl-v", Paste, context),
+        KeyBinding::new("ctrl-c", Copy, context),
+        KeyBinding::new("ctrl-x", Cut, context),
         KeyBinding::new("home", Home, context),
         KeyBinding::new("end", End, context),
         KeyBinding::new("ctrl-cmd-space", ShowCharacterPalette, context),

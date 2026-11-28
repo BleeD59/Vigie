@@ -46,6 +46,10 @@ pub(super) enum WorkspaceView {
     Code,
     /// Paquets du projet et leurs vulnérabilités connues.
     Dependencies,
+    /// Dépôt Git : branche, changements, problèmes de versioning, derniers commits.
+    Versioning,
+    /// Réglages du projet : le fichier herald.config.json.
+    Settings,
 }
 
 /// Alertes CVE (onglet et bandeau de l'accueil) : vraies vulnérabilités OSV des
@@ -63,6 +67,8 @@ pub struct HeraldApp {
     pub(super) selected_group: Option<usize>,
     /// Occurrence affichée dans la fiche (indice dans `IssueGroup::occurrences`).
     pub(super) selected_occurrence: usize,
+    /// Correction dépliée dans le Plan (tous ses endroits dans le projet).
+    pub(super) plan_expanded: Option<usize>,
     /// Hauteur de la fenêtre, pour dimensionner la liste et la fiche.
     pub(super) viewport_height: Pixels,
     /// Largeur de la fenêtre (mise en page étroite).
@@ -83,6 +89,8 @@ pub struct HeraldApp {
     pub(super) code_maps: std::cell::RefCell<HashMap<PathBuf, (u64, Vec<String>)>>,
     /// Onglet « Dépendances ».
     pub(super) dependency_tab: super::dependencies::DependencyTab,
+    pub(super) versioning_tab: super::versioning::VersioningTab,
+    pub(super) settings_tab: super::project_settings::SettingsTab,
     /// Modale d'un paquet de l'onglet Dépendances (problème et correction).
     pub(super) dependency_modal: Option<super::dependency_modal::DependencyModal>,
     pub(super) false_positive: Option<super::false_positive_modal::FalsePositiveModal>,
@@ -138,6 +146,7 @@ impl HeraldApp {
             screen: Screen::Home,
             selected_group: None,
             selected_occurrence: 0,
+            plan_expanded: None,
             viewport_height: px(860.),
             viewport_width: px(1360.),
             category_filter: None,
@@ -147,6 +156,8 @@ impl HeraldApp {
             score_history: HashMap::new(),
             code_maps: Default::default(),
             dependency_tab: Default::default(),
+            versioning_tab: Default::default(),
+            settings_tab: Default::default(),
             dependency_modal: None,
             false_positive: None,
             score_panel_collapsed: store::setting(super::plan::SCORE_PANEL_COLLAPSED, false),
@@ -580,6 +591,9 @@ impl Render for HeraldApp {
         let full_bleed = self.screen == Screen::Analysis;
 
         let new_project = self.render_new_project(theme, cx);
+        let rule_drawer = (self.screen == Screen::Rules)
+            .then(|| self.render_rule_drawer(theme, cx))
+            .flatten();
         let dependency_modal = self.render_dependency_modal(theme, cx);
         let public_feed_prompt = self.render_public_feed_prompt(theme, window, cx);
         let false_positive = self.render_false_positive(theme, cx);
@@ -619,6 +633,7 @@ impl Render for HeraldApp {
                     .children(self.render_resource_bar(theme)),
             )
             .children(new_project)
+            .children(rule_drawer)
             .children(dependency_modal)
             .children(false_positive)
             .children(public_feed_prompt)

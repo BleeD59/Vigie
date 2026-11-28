@@ -188,6 +188,8 @@ fn wrap_candidates(lang: Language) -> Vec<(&'static str, &'static str)> {
         Language::Rust => vec![("fn m(){", ";}")],
         Language::C | Language::Cpp | Language::Dart => vec![("void m(){", ";}")],
         Language::Swift => vec![("func m(){", "}")],
+        // Zig : statement dans une fonction, puis expression nue affectée à `_`.
+        Language::Zig => vec![("fn m() void {", ";}"), ("fn m() void { _ = ", ";}")],
         Language::Kotlin => vec![("fun m(){", "}")],
         Language::Php => vec![("<?php ", ";")],
         // Markup/styles : un fragment HTML est valide au top-level ; en CSS on
@@ -308,6 +310,7 @@ fn ident_string_kinds(lang: Language) -> &'static [&'static str] {
         Language::Swift => &["simple_identifier", "line_string_literal"],
         Language::Lua => &["identifier", "string"],
         Language::Dart => &["identifier", "string_literal"],
+        Language::Zig => &["identifier", "string", "multiline_string"],
         // Markup : on cible les balises brutes (start_tag / self_closing_tag),
         // leurs attributs et le texte, pour que les regex matchent le source.
         Language::Html => &[
