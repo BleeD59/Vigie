@@ -116,19 +116,24 @@ Les plugins sont lancés avec leurs options hors ligne (VERIFICATIONS.md), dans 
 
 - Note globale Herald conservée (`score.rs`).
 - Note « qualité » (catégories non sécurité) et note « sécurité » distinctes, plus une note par phase.
-- Plafonds de la note sécurité : secret valide détecté → ≤ 40 ; table Supabase sans RLS ou règles Firebase ouvertes → ≤ 30 (valeurs configurables).
+- Plafonds de la note sécurité (`report/mod.rs`) : secret de production, table Supabase lisible sans RLS, règles Firebase ouvertes ou clé `service_role` exposée → ≤ 39 (F) ; dépendance avec vulnérabilité critique/élevée → ≤ 59. Non configurables pour l'instant.
+- Une note est marquée **partielle** dès qu'un contrôle n'a pas été effectué ou l'a été partiellement (base absente/datée, lockfile illisible, `.vigieignore` invalide…).
+- `.vigieignore` (TOML) : exclusions avec justification (≥ 10 caractères) et date d'expiration obligatoires ; une exclusion expirée ou incomplète n'est pas appliquée et le rapport le signale. Les constats exclus restent listés.
+- Empreinte d'un constat : SHA-256 (règle, chemin relatif, ligne normalisée, rang parmi les doublons) — indépendante du numéro de ligne, base de la baseline et de `partialFingerprints` en SARIF.
 
 ## 7. Distributions
 
 | Distribution | Contenu | Signature |
 |---|---|---|
-| Binaires `vigie` (Linux x86_64/aarch64 musl, macOS universel, Windows x86_64) | CLI seul | SHA256SUMS + minisign + cosign `sign-blob` |
+| Binaires `vigie` (Linux x86_64/aarch64 gnu, macOS arm64, Windows x86_64) | CLI seul | SHA256SUMS + minisign + cosign `sign-blob` (bundle Sigstore) + attestations GitHub |
+| Image `ghcr.io/bleed59/vigie` | CLI seul, distroless non root, `VIGIE_HOME=/data` | cosign + provenance et SBOM BuildKit + attestation GitHub |
+| Action GitHub `BleeD59/Vigie` (`action.yml`) | Télécharge le binaire publié, vérifie SHA-256 et attestation, met à jour les bases, analyse | — |
 | App de bureau « Vigie » | GPUI, mêmes bases | idem (notarisation macOS hors périmètre tant qu'il n'y a pas de compte Apple Developer) |
-| Image `ghcr.io/bleed59/vigie:full` | CLI + plugins (Opengrep, Trivy, Checkov, gitleaks, TruffleHog, ZAP, Nuclei) + bases | cosign + SBOM attesté. Semgrep **règles exclues** (licence). |
+| Image `ghcr.io/bleed59/vigie:full` (PR plugins) | CLI + plugins (Opengrep, Trivy, Checkov, gitleaks, TruffleHog, ZAP, Nuclei) + bases | cosign + SBOM attesté. Semgrep **règles exclues** (licence). |
 
 ## 8. Décisions validées (2026-12-11)
 
-1. **Dépôt privé** : les releases (bases, binaires) d'un dépôt privé exigent une authentification. `vigie update` utilise donc un jeton GitHub en lecture seule fourni par l'utilisateur (`VIGIE_GITHUB_TOKEN`, ou `github_token_file` dans `vigie.toml`), jamais écrit dans les logs ni les rapports. L'image `ghcr.io/bleed59/vigie` est privée (`docker login ghcr.io` requis). Le mode air-gap (`vigie bundle`) n'en dépend pas.
+1. **Dépôt public** (depuis le 2026-12-11, initialement privé) : releases, bases et image ghcr.io sont téléchargeables sans authentification. Un jeton GitHub reste accepté (`VIGIE_GITHUB_TOKEN` ou `<data>/github-token`) pour éviter la limite de débit de l'API anonyme ; il n'est jamais écrit dans les logs ni les rapports.
 2. **Clé minisign de Vigie** : Ed25519, identifiant `8E3164C640174549`, clé publique `RWRJRRdAxmQxju8q8N8ZQfmpGX8+wfZ4epA4SZgNcXimbaFJtbOACS9h` (fichier `keys/vigie.pub`, compilée dans le binaire). Clé privée chiffrée et mot de passe en secrets GitHub (`VIGIE_MINISIGN_KEY`, `VIGIE_MINISIGN_PASSWORD`). Les tests utilisent une clé de test distincte.
 3. **Fusion des PR** : squash merge par l'agent quand la CI est verte.
-4. **CI** : moteur et CLI sur Linux (`ubuntu-24.04`) à chaque PR ; app de bureau sur macOS seulement quand `apps/desktop/**` change (minutes macOS décomptées ×10 sur un dépôt privé).
+4. **CI** : moteur et CLI sur Linux (`ubuntu-24.04`) à chaque PR ; app de bureau sur macOS seulement quand `apps/desktop/**` ou le moteur change ; image Docker construite quand `Dockerfile`/`Cargo.lock` change ; SARIF de l'auto-audit publié dans code scanning sur `main`.

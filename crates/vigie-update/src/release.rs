@@ -45,6 +45,34 @@ pub fn sign(dir: &Path, secret_key: &str, password: Option<String>) -> Result<()
     std::fs::write(dir.join(MANIFEST_SIG), signature.to_string()).map_err(|e| e.to_string())
 }
 
+/// Signe un fichier quelconque (ex. `SHA256SUMS` d'une version publiée) :
+/// écrit `<fichier>.minisig`, vérifiable avec `minisign -Vm <fichier> -p vigie.pub`.
+pub fn sign_file(
+    file: &Path,
+    secret_key: &str,
+    password: Option<String>,
+    trusted_comment: &str,
+) -> Result<std::path::PathBuf, String> {
+    let data = std::fs::read(file).map_err(|e| format!("{} : {e}", file.display()))?;
+    let sk = minisign::SecretKeyBox::from_string(secret_key)
+        .map_err(|e| format!("clé secrète illisible : {e}"))?
+        .into_secret_key(password)
+        .map_err(|e| format!("clé secrète inutilisable : {e}"))?;
+    let signature = minisign::sign(
+        None,
+        &sk,
+        std::io::Cursor::new(&data),
+        Some(trusted_comment),
+        None,
+    )
+    .map_err(|e| format!("signature impossible : {e}"))?;
+    let mut out = file.as_os_str().to_owned();
+    out.push(".minisig");
+    let out = std::path::PathBuf::from(out);
+    std::fs::write(&out, signature.to_string()).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
 fn gzip_file(from: &Path, to: &Path) -> Result<(), String> {
     let mut input = std::fs::File::open(from).map_err(|e| e.to_string())?;
     let output = std::fs::File::create(to).map_err(|e| e.to_string())?;
@@ -58,6 +86,25 @@ fn gzip_file(from: &Path, to: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::integrity::verified_manifest;
+
+    #[test]
+    fn sign_any_file_then_verify() {
+        let dir = crate::store::tests::temp("release-sign-file");
+        let kp = minisign::KeyPair::generate_encrypted_keypair(
+            minisign::KeyAlgorithm::Ed25519,
+            Some("mdp".into()),
+        )
+        .unwrap();
+        let sk_text = kp.sk.to_box(None).unwrap().to_string();
+        let pk_text = kp.pk.to_box().unwrap().to_string();
+        let pk = crate::integrity::public_key_base64(&pk_text).unwrap();
+        let file = dir.join("SHA256SUMS");
+        std::fs::write(&file, b"abc  vigie.tar.gz\n").unwrap();
+        let sig = sign_file(&file, &sk_text, Some("mdp".into()), "vigie 1.0.0").unwrap();
+        let text = std::fs::read_to_string(&sig).unwrap();
+        crate::integrity::verify_signature(b"abc  vigie.tar.gz\n", &text, pk).unwrap();
+        assert!(crate::integrity::verify_signature(b"falsifie", &text, pk).is_err());
+    }
 
     #[test]
     fn sign_with_an_encrypted_key_then_verify() {

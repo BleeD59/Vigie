@@ -440,3 +440,108 @@ fn rule_examples_all_pass() {
     );
     std::fs::remove_dir_all(&home).ok();
 }
+
+#[test]
+fn reports_sarif_html_md_baseline_and_vigieignore() {
+    let home = temp_home("reports");
+    let project = home.join("app");
+    copy_fixture(&project);
+    let run = |args: &[&str]| {
+        let out = vigie(&home)
+            .arg("scan")
+            .arg(&project)
+            .args(args)
+            .output()
+            .unwrap();
+        (out.status.code().unwrap_or(-1), out)
+    };
+
+    // SARIF 2.1.0 : chemins relatifs, règles indexées, contrôles non faits.
+    let sarif_path = home.join("r.sarif");
+    let (code, _) = run(&["--format", "sarif", "-o", sarif_path.to_str().unwrap()]);
+    assert_eq!(code, 1, "erreurs présentes : échec attendu");
+    let sarif: Value =
+        serde_json::from_str(&std::fs::read_to_string(&sarif_path).unwrap()).unwrap();
+    assert_eq!(sarif["version"], "2.1.0");
+    let run0 = &sarif["runs"][0];
+    let results = run0["results"].as_array().unwrap();
+    assert!(!results.is_empty());
+    for r in results {
+        if let Some(loc) = r["locations"].get(0) {
+            let uri = loc["physicalLocation"]["artifactLocation"]["uri"]
+                .as_str()
+                .unwrap();
+            assert!(
+                !uri.starts_with('/') && !uri.contains(&*home.to_string_lossy()),
+                "{uri}"
+            );
+        }
+    }
+    assert!(
+        !run0["invocations"][0]["toolExecutionNotifications"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+
+    // HTML autonome et Markdown.
+    let (_, out) = run(&["--format", "html"]);
+    let html = String::from_utf8(out.stdout).unwrap();
+    assert!(html.starts_with("<!DOCTYPE html>"));
+    assert!(html.contains("Contrôles non effectués"));
+    assert!(!html.contains("<script"));
+    let (_, out) = run(&["--format", "md"]);
+    assert!(String::from_utf8(out.stdout).unwrap().contains("## Notes"));
+
+    // Phases : seulement les secrets.
+    let (_, out) = run(&["--json", "--phases", "1"]);
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(
+        json["vigie"]["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|f| f["phase"] == "secrets")
+    );
+
+    // Baseline : rien de nouveau => succès malgré les erreurs connues.
+    let base = home.join("baseline.json");
+    run(&[
+        "--write-baseline",
+        base.to_str().unwrap(),
+        "--format",
+        "json",
+    ]);
+    let (code, out) = run(&["--baseline", base.to_str().unwrap(), "--json"]);
+    assert_eq!(code, 0, "{}", String::from_utf8_lossy(&out.stderr));
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(json["vigie"]["baseline"]["new"], 0);
+    // Un nouveau défaut fait échouer.
+    std::fs::write(project.join("web/src/new.js"), "eval(location.hash);\n").unwrap();
+    let (code, _) = run(&["--baseline", base.to_str().unwrap(), "--fail-on", "warning"]);
+    assert_eq!(code, 1);
+    // --strict : les bases manquent, donc échec.
+    let (code, _) = run(&[
+        "--baseline",
+        base.to_str().unwrap(),
+        "--fail-on",
+        "none",
+        "--strict",
+    ]);
+    assert_eq!(code, 1);
+    let (code, _) = run(&["--fail-on", "none"]);
+    assert_eq!(code, 0);
+
+    // .vigieignore : exclusion justifiée appliquée, exclusion sans date refusée.
+    std::fs::write(
+        project.join(".vigieignore"),
+        "[[ignore]]\nrule = \"firebase-rules-open\"\npath = \"firestore.rules\"\nreason = \"Base Firebase de démonstration, vide\"\nexpires = \"2099-01-01\"\n\n[[ignore]]\nrule = \"*\"\nreason = \"tout ignorer sans date\"\n",
+    )
+    .unwrap();
+    let (_, out) = run(&["--json"]);
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(issues(&json, "firebase-rules-open").is_empty());
+    assert_eq!(json["vigie"]["suppressed"].as_array().unwrap().len(), 1);
+    assert_eq!(check(&json, "vigieignore")["status"], "degraded");
+    std::fs::remove_dir_all(&home).ok();
+}

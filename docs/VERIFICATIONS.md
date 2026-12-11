@@ -81,7 +81,7 @@ Dernières versions relevées le 2026-12-11 par `git ls-remote --tags` sur les d
 | Nouveau format de clés | `sb_publishable_…` (publique), `sb_secret_…` (secrète, détectée comme secret) | ✅ |
 | Règles Firebase | Syntaxe `allow <ops>: if <condition>;`, mode test `request.time < timestamp.date(…)` | 🔜 confrontation à la documentation Firebase lors de la revue des faux positifs |
 
-## API GitHub (dépôt privé)
+## API GitHub (releases)
 
 | Élément | Vérification | Statut |
 |---|---|---|
@@ -93,8 +93,13 @@ Dernières versions relevées le 2026-12-11 par `git ls-remote --tags` sur les d
 
 | Outil | Version | Licence | Usage | Statut |
 |---|---|---|---|---|
-| minisign | 2.0.1 | ISC | Signature des bases et des binaires ; clé publique embarquée dans Vigie | ✅ version ; format vérifié via `minisign-verify` |
-| cosign (Sigstore) | v3.1.6 | Apache-2.0 | Signature keyless de l'image ghcr.io et attestation SBOM | 🔜 PR (g)/release : options exactes |
-| Syft | v1.57.2 | Apache-2.0 | SBOM des binaires/image (alternative à `cyclonedx-bom`) | 🔜 |
-| SARIF 2.1.0 | Standard OASIS | — | Format de sortie | 🔜 PR (g) : schéma JSON officiel |
-| CycloneDX | Spécification ECMA-424 | Apache-2.0 | Format SBOM | 🔜 PR (b) |
+| minisign | 2.0.1 | ISC | Signature des bases et de `SHA256SUMS` (`vigie bases sign-file`) ; vérification `minisign -Vm SHA256SUMS -p vigie.pub` | ✅ format vérifié via `minisign-verify` (test aller-retour) |
+| cosign (Sigstore) | v3.1.6 (installé par `sigstore/cosign-installer` v4.1.4) | Apache-2.0 | `cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS` ; `cosign sign --yes <image>@<digest>` ; vérification `cosign verify-blob --bundle … --certificate-identity … --certificate-oidc-issuer …` | ✅ options lues dans `doc/cosign_sign-blob.md` et `cosign_verify-blob.md` du tag v3.1.6 |
+| Syft via `anchore/sbom-action` | v0.24.4 (commit `dfcb83b9…`) | Apache-2.0 | SBOM CycloneDX de Vigie (`format: cyclonedx-json`) | ✅ entrées lues dans `action.yml` du tag |
+| `actions/attest` | v4.2.2 (`1e69f48a…`) | MIT | Provenance des archives (`subject-checksums`) et de l'image ; permissions `id-token`, `attestations`, `artifact-metadata` ; `attest-build-provenance` v4 n'est plus qu'une surcouche | ✅ README du tag ; disponible gratuitement sur dépôt **public** seulement (Free/Pro/Team) |
+| SARIF 2.1.0 | OASIS | — | Sous-ensemble GitHub : `ruleId`/`ruleIndex`, `level`, `locations` relatives (`%SRCROOT%`), `partialFingerprints`, `properties.security-severity` (> 9 critique, 7–8.9 élevée, 4–6.9 moyenne, 0.1–3.9 faible), limites 25 000 résultats/run ([docs GitHub](https://docs.github.com/en/code-security/reference/code-scanning/sarif-files/sarif-support)) | ✅ ; traitement des `suppressions` par GitHub non vérifié |
+| `github/codeql-action/upload-sarif` | v4.39.6 (`81959589…`) | MIT | Publication du SARIF de l'auto-audit (`sarif_file`, `category`) | ✅ entrées lues dans `upload-sarif/action.yml` |
+| Docker : `setup-buildx` v4.4.1, `build-push` v7.4.0, `login` v4.8.0, `metadata` v6.2.0 | SHA en commentaire dans les workflows | Apache-2.0 | Image multi-architecture, `provenance: mode=max`, `sbom: true` | ✅ entrées lues dans les `action.yml` des tags |
+| Images de base | `rust:1.97-slim-trixie`, `gcr.io/distroless/cc-debian13:nonroot` | — | Construction / exécution | ⚠️ étiquettes vérifiées (Docker Hub, README distroless : debian13 GA) ; **empreintes non épinglées** (registres inaccessibles depuis l'environnement de développement) — la publication les affiche dans son résumé |
+| Runners | `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15`, `windows-2025` | — | Binaires publiés | ✅ ([docs GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)) ; arm64 Linux gratuit sur dépôt public seulement |
+| CycloneDX | ECMA-424 | Apache-2.0 | SBOM | 🔜 SBOM du projet audité : PR dédiée |

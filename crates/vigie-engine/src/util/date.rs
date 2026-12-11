@@ -58,6 +58,18 @@ pub fn iso_date(at: u64) -> String {
     format!("{y}-{m}-{d}")
 }
 
+/// Horodatage RFC 3339 en UTC : « 2024-03-12T15:30:00Z ».
+pub fn rfc3339(at: u64) -> String {
+    let secs = at % 86_400;
+    format!(
+        "{}T{:02}:{:02}:{:02}Z",
+        iso_date(at),
+        secs / 3_600,
+        secs % 3_600 / 60,
+        secs % 60
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,6 +79,10 @@ mod tests {
         let at = parse_rfc3339_date("2024-03-12T15:30:00Z").unwrap();
         assert_eq!(date_label(at), "12/03/2024");
         assert_eq!(iso_date(at), "2024-03-12");
+        assert_eq!(
+            rfc3339(at + 15 * 3_600 + 30 * 60 + 7),
+            "2024-03-12T15:30:07Z"
+        );
         assert!(parse_rfc3339_date("2024-13-01").is_none());
     }
 }

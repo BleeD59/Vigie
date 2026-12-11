@@ -1,0 +1,154 @@
+# Action GitHub de Vigie : audit de sécurité du dépôt, sans IA, sans envoi
+# de code. Télécharge le binaire publié (empreinte SHA-256 et attestation de
+# provenance vérifiées), met à jour les bases signées, analyse et écrit un
+# rapport (SARIF par défaut, à publier avec github/codeql-action/upload-sarif).
+#
+#   - uses: BleeD59/Vigie@<sha>          # épinglez un SHA de commit
+#     id: vigie
+#     with:
+#       fail-on: error
+#   - uses: github/codeql-action/upload-sarif@<sha>
+#     if: always()
+#     with:
+#       sarif_file: ${{ steps.vigie.outputs.report }}
+#
+# Les entrées sont passées par variables d'environnement, jamais interpolées
+# dans les scripts (pas d'injection de commande).
+
+name: Vigie
+description: Audit de sécurité de code hors ligne, sans IA (secrets, dépendances, SAST, contrôle d'accès).
+author: BleeD59
+branding:
+  icon: shield
+  color: gray-dark
+
+inputs:
+  path:
+    description: Dossier à analyser.
+    default: "."
+  format:
+    description: Format du rapport (sarif, json, html, md).
+    default: sarif
+  output:
+    description: Fichier du rapport (défaut vigie.<format> dans RUNNER_TEMP).
+    default: ""
+  fail-on:
+    description: Gravité qui fait échouer l'étape (error, warning, info, none).
+    default: error
+  phases:
+    description: Phases retenues (ex. 0-6, 1,2,4). Vide = toutes.
+    default: ""
+  baseline:
+    description: Fichier baseline (seuls les nouveaux constats font échouer).
+    default: ""
+  min-security-score:
+    description: Note de sécurité minimale (0-100). Vide = pas de seuil.
+    default: ""
+  strict:
+    description: Échouer si un contrôle n'a pas pu être effectué ("true"/"false").
+    default: "false"
+  update-bases:
+    description: Télécharger les bases signées avant l'analyse ("true"/"false").
+    default: "true"
+  version:
+    description: Version de Vigie (vX.Y.Z, latest, ou source pour compiler depuis ce dépôt).
+    default: latest
+  token:
+    description: Jeton GitHub (téléchargements et vérification d'attestation).
+    default: ${{ github.token }}
+
+outputs:
+  report:
+    description: Chemin du rapport écrit.
+    value: ${{ steps.scan.outputs.report }}
+  exit-code:
+    description: Code de sortie de vigie scan (0 succès, 1 seuil franchi, 2 erreur).
+    value: ${{ steps.scan.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Installer Vigie
+      id: install
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        VIGIE_VERSION: ${{ inputs.version }}
+        ACTION_PATH: ${{ github.action_path }}
+        REPO: BleeD59/Vigie
+      run: |
+        set -euo pipefail
+        bin_dir="$RUNNER_TEMP/vigie-bin"
+        mkdir -p "$bin_dir"
+        if [ "$VIGIE_VERSION" = "source" ]; then
+          cargo build --release --locked -p vigie-cli --manifest-path "$ACTION_PATH/Cargo.toml"
+          cp "$ACTION_PATH/target/release/vigie" "$bin_dir/vigie"
+        else
+          case "$RUNNER_OS/$RUNNER_ARCH" in
+            Linux/X64) target=x86_64-unknown-linux-gnu ;;
+            Linux/ARM64) target=aarch64-unknown-linux-gnu ;;
+            macOS/ARM64) target=aarch64-apple-darwin ;;
+            *) echo "::error::Vigie : plateforme non prise en charge par l'action ($RUNNER_OS/$RUNNER_ARCH)"; exit 2 ;;
+          esac
+          tag="$VIGIE_VERSION"
+          if [ "$tag" = "latest" ]; then
+            tag="$(gh api "repos/$REPO/releases" --jq '[.[] | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | select(.draft | not)][0].tag_name')"
+          fi
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Vigie : version invalide ou introuvable : '$tag'"
+            exit 2
+          fi
+          archive="vigie-${tag#v}-$target.tar.gz"
+          cd "$RUNNER_TEMP"
+          gh release download "$tag" --repo "$REPO" --pattern "$archive" --pattern SHA256SUMS --clobber
+          grep "  $archive\$" SHA256SUMS | sha256sum -c -
+          gh attestation verify "$archive" --repo "$REPO"
+          tar -xzf "$archive"
+          cp "vigie-${tag#v}-$target/vigie" "$bin_dir/vigie"
+        fi
+        chmod +x "$bin_dir/vigie"
+        "$bin_dir/vigie" --version
+        echo "bin=$bin_dir/vigie" >> "$GITHUB_OUTPUT"
+
+    - name: Mettre à jour les bases signées
+      if: inputs.update-bases == 'true'
+      shell: bash
+      env:
+        VIGIE_HOME: ${{ runner.temp }}/vigie-home
+        VIGIE_GITHUB_TOKEN: ${{ inputs.token }}
+        VIGIE: ${{ steps.install.outputs.bin }}
+      run: |
+        if ! "$VIGIE" update; then
+          echo "::warning::Vigie : mise à jour des bases impossible ; les contrôles concernés seront signalés comme non effectués."
+        fi
+
+    - name: Analyser
+      id: scan
+      shell: bash
+      env:
+        VIGIE_HOME: ${{ runner.temp }}/vigie-home
+        VIGIE: ${{ steps.install.outputs.bin }}
+        IN_PATH: ${{ inputs.path }}
+        IN_FORMAT: ${{ inputs.format }}
+        IN_OUTPUT: ${{ inputs.output }}
+        IN_FAIL_ON: ${{ inputs.fail-on }}
+        IN_PHASES: ${{ inputs.phases }}
+        IN_BASELINE: ${{ inputs.baseline }}
+        IN_MIN_SCORE: ${{ inputs.min-security-score }}
+        IN_STRICT: ${{ inputs.strict }}
+      run: |
+        set -uo pipefail
+        output="${IN_OUTPUT:-$RUNNER_TEMP/vigie.$IN_FORMAT}"
+        args=(scan "$IN_PATH" --format "$IN_FORMAT" --output "$output" --fail-on "$IN_FAIL_ON")
+        [ -n "$IN_PHASES" ] && args+=(--phases "$IN_PHASES")
+        [ -n "$IN_BASELINE" ] && args+=(--baseline "$IN_BASELINE")
+        [ -n "$IN_MIN_SCORE" ] && args+=(--min-security-score "$IN_MIN_SCORE")
+        [ "$IN_STRICT" = "true" ] && args+=(--strict)
+        "$VIGIE" "${args[@]}"
+        code=$?
+        echo "report=$output" >> "$GITHUB_OUTPUT"
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        if [ "$IN_FORMAT" = "md" ] && [ -f "$output" ]; then
+          cat "$output" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        exit "$code"
