@@ -95,9 +95,10 @@ runs:
           esac
           tag="$VIGIE_VERSION"
           if [ "$tag" = "latest" ]; then
-            tag="$(gh api "repos/$REPO/releases" --jq '[.[] | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | select(.draft | not)][0].tag_name')"
+            # Dernière version stable, à défaut la dernière pré-version (bêta).
+            tag="$(gh api "repos/$REPO/releases" --jq '[.[] | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+")) | select(.draft | not)] | ((map(select(.prerelease | not)) | first) // first) | .tag_name')"
           fi
-          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
             echo "::error::Vigie : version invalide ou introuvable : '$tag'"
             exit 2
           fi
