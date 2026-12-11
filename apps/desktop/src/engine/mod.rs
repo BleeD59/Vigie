@@ -172,6 +172,9 @@ pub struct Request<'a> {
 pub struct Analysis {
     pub report: AnalysisReport,
     pub dependencies: Vec<cve::Dependency>,
+    /// Rapport d'audit de sécurité (phases, notes séparées, cartographie,
+    /// checklist ASVS L2) : onglet « Sécurité » et exports HTML/SARIF.
+    pub audit: vigie_engine::report::Report,
 }
 
 /// Lance toute l'analyse. Bloquant : à appeler hors du fil d'interface.
@@ -230,6 +233,7 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
         &on_file,
     ));
     let duration = started.elapsed();
+    let audit = security_audit(request.path, &engine_request, &response);
     release_unneeded_code(&mut engine_request.files, &response);
 
     set_phase(phase, Phase::Dependencies);
@@ -246,7 +250,48 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
     Ok(Analysis {
         report,
         dependencies,
+        audit,
     })
+}
+
+/// Rapport d'audit du moteur, construit tant que le code des fichiers est
+/// encore en mémoire (empreintes des constats, cartographie).
+fn security_audit(
+    root: &Path,
+    request: &AnalyzeRequest,
+    response: &AnalyzeResponse,
+) -> vigie_engine::report::Report {
+    use vigie_engine::report::{IgnoreFile, Options, Report};
+    use vigie_engine::util::date;
+
+    let now = date::unix_now();
+    let ignore = IgnoreFile::load(root, now);
+    let contents: HashMap<&str, &str> = request
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.code.as_str()))
+        .collect();
+    let source = |path: &str| -> Option<String> {
+        contents
+            .get(path)
+            .map(|c| (*c).to_owned())
+            .or_else(|| std::fs::read_to_string(root.join(path)).ok())
+    };
+    let mut report = Report::build(
+        response,
+        Options {
+            root: Some(root),
+            target: root.display().to_string(),
+            generated_at: date::rfc3339(now),
+            files_analyzed: request.files.len(),
+            phases: None,
+            ignore: Some(&ignore),
+            baseline: None,
+            source: &source,
+        },
+    );
+    report.cartography = Some(vigie_engine::cartography::map(Some(root), &request.files));
+    report.with_asvs(2)
 }
 
 /// Analyse terminée : le code n'est plus utile que pour les fichiers avec des

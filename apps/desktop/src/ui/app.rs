@@ -48,6 +48,9 @@ pub(super) enum WorkspaceView {
     Dependencies,
     /// Dépôt Git : branche, changements, problèmes de versioning, derniers commits.
     Versioning,
+    /// Audit de sécurité : phases, contrôles non effectués, points d'entrée,
+    /// checklist ASVS, exports HTML/SARIF (`security.rs`).
+    Security,
     /// Réglages du projet : le fichier vigie.toml.
     Settings,
 }
@@ -81,6 +84,9 @@ pub struct VigieApp {
     pub(super) alert_filter: super::alerts::AlertFilter,
     /// Dépendances de chaque projet, relevées à la dernière analyse.
     pub(super) dependencies: HashMap<PathBuf, Vec<cve::Dependency>>,
+    /// Rapport d'audit de la dernière analyse de chaque projet (session en
+    /// cours ; relancer l'analyse après redémarrage).
+    pub(super) audits: HashMap<PathBuf, std::sync::Arc<vigie_engine::report::Report>>,
     /// Historique des notes de chaque projet, la plus récente d'abord
     /// (courbe de l'onglet Général) ; mis à jour après chaque analyse.
     pub(super) score_history: HashMap<PathBuf, Vec<store::HistoryEntry>>,
@@ -153,6 +159,7 @@ impl VigieApp {
             alerts: store::load_alerts(),
             alert_filter: Default::default(),
             dependencies: store::all_dependencies(),
+            audits: HashMap::new(),
             score_history: HashMap::new(),
             code_maps: Default::default(),
             dependency_tab: Default::default(),
