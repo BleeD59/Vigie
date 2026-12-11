@@ -129,6 +129,11 @@ pub fn run(plan_text: &str, target: &Target) -> Outcome {
             env!("CARGO_PKG_VERSION"),
             " (test IDOR autorisé)"
         ))
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
         .build()
         .into();
     let mut issues = Vec::new();
