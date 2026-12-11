@@ -2,14 +2,17 @@
 //!
 //!   vigie scan [chemin]            analyse un fichier ou un dossier (défaut : ".")
 //!   vigie scan [chemin] --json     sortie JSON (compatible Herald)
+//!   vigie scan [chemin] --format sarif|html|md|json [-o FICHIER]
+//!   vigie scan [chemin] --phases 1,2,4 --fail-on warning --baseline B.json
 //!   vigie scan [chemin] --online   vulnérabilités via l'API OSV (réseau)
 //!   vigie status                   état et fraîcheur des bases locales
 //!   vigie update [--rollback]      met à jour les bases (signées) ou revient en arrière
 //!   vigie bundle export|import F   bases pour une machine isolée (air-gap)
 //!   vigie bases build|sign …       construction et signature (CI de publication)
 //!
-//! Code de sortie : 0 sans erreur, 1 si au moins une erreur est trouvée,
-//! 2 en cas d'usage invalide ou de cible illisible.
+//! Code de sortie : 0 si aucun seuil n'est franchi (`--fail-on`, par défaut
+//! une erreur ; `--min-security-score` ; `--strict`), 1 sinon, 2 en cas
+//! d'usage invalide ou de cible illisible.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,6 +26,7 @@ use vigie_engine::config::Config;
 use vigie_engine::dependencies::manifest;
 use vigie_engine::kb::{self, BaseState, Bases};
 use vigie_engine::language::Language;
+use vigie_engine::report::{self, Baseline, IgnoreFile, JsonReport, Phase, Report, phases};
 use vigie_engine::sca::{AdvisorySource, osv};
 use vigie_engine::types::{AnalyzeRequest, CheckStatus, FileInput, Severity};
 use vigie_engine::util::date;
@@ -42,6 +46,35 @@ struct Cli {
     command: Command,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum Format {
+    Terminal,
+    Json,
+    Sarif,
+    Html,
+    Md,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum FailOn {
+    Error,
+    Warning,
+    Info,
+    None,
+}
+
+/// Options de rapport et de CI de `vigie scan`.
+struct ScanOptions {
+    format: Format,
+    output: Option<PathBuf>,
+    phases: Option<Vec<Phase>>,
+    fail_on: FailOn,
+    min_security_score: Option<u32>,
+    strict: bool,
+    baseline: Option<PathBuf>,
+    write_baseline: Option<PathBuf>,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Analyse un fichier ou un dossier.
@@ -49,9 +82,33 @@ enum Command {
         /// Fichier ou dossier à analyser.
         #[arg(default_value = ".")]
         path: PathBuf,
-        /// Sortie JSON (format Herald, enrichi).
+        /// Sortie JSON (format Herald, enrichi) ; équivaut à `--format json`.
         #[arg(long)]
         json: bool,
+        /// Format du rapport : terminal, json, sarif, html, md.
+        #[arg(long, value_enum, default_value_t = Format::Terminal)]
+        format: Format,
+        /// Écrit le rapport dans ce fichier plutôt que sur la sortie standard.
+        #[arg(long, short)]
+        output: Option<PathBuf>,
+        /// Phases retenues : `0-6`, `1,2,4`… (défaut : toutes, qualité comprise).
+        #[arg(long)]
+        phases: Option<String>,
+        /// Gravité minimale qui fait échouer (code 1) : error, warning, info, none.
+        #[arg(long, value_enum, default_value_t = FailOn::Error)]
+        fail_on: FailOn,
+        /// Échoue aussi si la note de sécurité est inférieure à ce seuil.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(0..=100))]
+        min_security_score: Option<u32>,
+        /// Échoue si un contrôle n'a pas pu être effectué (base absente…).
+        #[arg(long)]
+        strict: bool,
+        /// Baseline : seuls les constats absents de ce fichier font échouer.
+        #[arg(long)]
+        baseline: Option<PathBuf>,
+        /// Écrit la baseline des constats actuels dans ce fichier.
+        #[arg(long)]
+        write_baseline: Option<PathBuf>,
         /// Interroge l'API OSV en ligne pour les vulnérabilités des dépendances
         /// (seuls noms, écosystèmes et versions sont envoyés). Sans cette
         /// option, aucun accès réseau.
@@ -136,6 +193,14 @@ enum BasesCommand {
         #[arg(long)]
         dir: PathBuf,
     },
+    /// Signe un fichier quelconque (SHA256SUMS d'une version) avec la clé de
+    /// publication : écrit `<fichier>.minisig`.
+    SignFile {
+        file: PathBuf,
+        /// Commentaire de confiance signé (ex. `vigie 1.2.0`).
+        #[arg(long, default_value = "vigie")]
+        comment: String,
+    },
 }
 
 #[tokio::main]
@@ -145,12 +210,35 @@ async fn main() -> ExitCode {
         Command::Scan {
             path,
             json,
+            format,
+            output,
+            phases,
+            fail_on,
+            min_security_score,
+            strict,
+            baseline,
+            write_baseline,
             online,
             supabase_url,
             supabase_anon_key,
         } => {
+            let phases = match phases.as_deref().map(phases::parse_selection) {
+                None => None,
+                Some(Ok(p)) => Some(p),
+                Some(Err(e)) => return fail(e),
+            };
+            let options = ScanOptions {
+                format: if json { Format::Json } else { format },
+                output,
+                phases,
+                fail_on,
+                min_security_score,
+                strict,
+                baseline,
+                write_baseline,
+            };
             let probe = supabase_url.zip(supabase_anon_key);
-            scan(&path, json, online, probe).await
+            scan(&path, options, online, probe).await
         }
         Command::Test { filter } => rule_tests(filter.as_deref()),
         Command::Status => status(),
@@ -166,6 +254,9 @@ async fn main() -> ExitCode {
                     date,
                 },
         } => bases_build(&osv_zip, &package_names, &popular, &out, date),
+        Command::Bases {
+            command: BasesCommand::SignFile { file, comment },
+        } => sign_file(&file, &comment),
         Command::Bases {
             command: BasesCommand::Sign { dir },
         } => bases_sign(&dir),
@@ -319,6 +410,20 @@ fn bases_sign(dir: &Path) -> ExitCode {
     }
 }
 
+fn sign_file(file: &Path, comment: &str) -> ExitCode {
+    let Ok(key) = std::env::var("VIGIE_MINISIGN_KEY") else {
+        return fail("VIGIE_MINISIGN_KEY absent (contenu du fichier de clé secrète minisign)");
+    };
+    let password = std::env::var("VIGIE_MINISIGN_PASSWORD").ok();
+    match vigie_update::release::sign_file(file, &key, password, comment) {
+        Ok(sig) => {
+            println!("Signature : {}", sig.display());
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(e),
+    }
+}
+
 /// `ECOSYSTEME=chemin` → (écosystème, chemin).
 fn split_spec(spec: &str, option: &str) -> Result<(String, PathBuf), String> {
     spec.split_once('=')
@@ -458,7 +563,7 @@ fn rule_tests(filter: Option<&str>) -> ExitCode {
 
 async fn scan(
     target: &Path,
-    as_json: bool,
+    options: ScanOptions,
     online: bool,
     supabase: Option<(String, String)>,
 ) -> ExitCode {
@@ -514,22 +619,127 @@ async fn scan(
         );
     }
 
-    if as_json {
-        match serde_json::to_string_pretty(&response) {
-            Ok(text) => println!("{text}"),
-            Err(e) => {
-                eprintln!("vigie: sérialisation JSON impossible : {e}");
-                return ExitCode::from(2);
-            }
+    let today = date::unix_now();
+    let ignore = request
+        .root
+        .as_deref()
+        .map(|root| IgnoreFile::load(root, today))
+        .unwrap_or_default();
+    let baseline = match options.baseline.as_deref().map(Baseline::load) {
+        None => None,
+        Some(Ok(b)) => Some(b),
+        Some(Err(e)) => return fail(e),
+    };
+    let contents: std::collections::HashMap<&str, &str> = request
+        .files
+        .iter()
+        .map(|f| (f.path.as_str(), f.code.as_str()))
+        .collect();
+    let source = |path: &str| -> Option<String> {
+        contents
+            .get(path)
+            .map(|c| (*c).to_owned())
+            .or_else(|| fs::read_to_string(path).ok())
+    };
+    let report = Report::build(
+        &response,
+        report::Options {
+            root: request.root.as_deref(),
+            target: target.display().to_string(),
+            generated_at: date::rfc3339(today),
+            files_analyzed: request.files.len(),
+            phases: options.phases.clone(),
+            ignore: Some(&ignore),
+            baseline: baseline.as_ref(),
+            source: &source,
+        },
+    );
+
+    if let Some(path) = &options.write_baseline {
+        let all = report
+            .findings
+            .iter()
+            .chain(report.suppressed.iter().map(|s| &s.finding));
+        if let Err(e) = Baseline::from_findings(all, &report.generated_at).save(path) {
+            return fail(e);
         }
-    } else {
-        print_human(&response);
+        eprintln!("vigie: baseline écrite : {}", path.display());
     }
 
-    if response.score.errors > 0 {
-        ExitCode::from(1)
-    } else {
+    let rendered = match options.format {
+        Format::Terminal => None,
+        Format::Json => serde_json::to_string_pretty(&JsonReport::new(&report)).ok(),
+        Format::Sarif => serde_json::to_string_pretty(&report::sarif::render(&report)).ok(),
+        Format::Html => Some(report::html::render(&report)),
+        Format::Md => Some(report::markdown::render(&report)),
+    };
+    match (rendered, &options.output) {
+        (None, None) => print_human(&report),
+        (None, Some(path)) => {
+            return fail(format!(
+                "--output demande un format de fichier (--format json|sarif|html|md) : {}",
+                path.display()
+            ));
+        }
+        (Some(text), None) => println!("{}", text.trim_end()),
+        (Some(text), Some(path)) => {
+            if let Err(e) = fs::write(path, text) {
+                return fail(format!("écriture impossible ({}) : {e}", path.display()));
+            }
+            eprintln!("vigie: rapport écrit : {}", path.display());
+            print_summary(&report);
+        }
+    }
+
+    gate(&report, &options)
+}
+
+/// Code de sortie de CI : 1 si un seuil est franchi.
+fn gate(report: &Report, options: &ScanOptions) -> ExitCode {
+    let threshold = match options.fail_on {
+        FailOn::Error => Some(0),
+        FailOn::Warning => Some(1),
+        FailOn::Info => Some(2),
+        FailOn::None => None,
+    };
+    let mut reasons = Vec::new();
+    if let Some(t) = threshold {
+        let n = report
+            .gating()
+            .filter(|f| report::rank(&f.severity) <= t)
+            .count();
+        if n > 0 {
+            reasons.push(format!(
+                "{n} constat(s){} au-dessus du seuil --fail-on",
+                if report.baseline.is_some() {
+                    " nouveau(x)"
+                } else {
+                    ""
+                }
+            ));
+        }
+    }
+    if let Some(min) = options.min_security_score
+        && report.security.value < min
+    {
+        reasons.push(format!(
+            "note de sécurité {} < {min}",
+            report.security.value
+        ));
+    }
+    if options.strict {
+        let n = report.incomplete_checks().count();
+        if n > 0 {
+            reasons.push(format!(
+                "{n} contrôle(s) non effectué(s) ou partiel(s) (--strict)"
+            ));
+        }
+    }
+    if reasons.is_empty() {
         ExitCode::SUCCESS
+    } else {
+        eprintln!("vigie: échec : {}", reasons.join(" ; "));
+        ExitCode::from(1)
     }
 }
 
@@ -610,55 +820,84 @@ fn read_file(p: &Path) -> Option<FileInput> {
     })
 }
 
-fn severity_rank(s: &Severity) -> u8 {
-    match s {
-        Severity::Error => 0,
-        Severity::Warning => 1,
-        Severity::Info => 2,
+fn print_summary(report: &Report) {
+    let card = |name: &str, c: &report::ScoreCard| {
+        format!(
+            "{name} {}/100 ({}){}",
+            c.value,
+            c.grade.label(),
+            if c.partial { ", partielle" } else { "" }
+        )
+    };
+    let s = &report.security;
+    let marker = if s.errors > 0 {
+        "x"
+    } else if report.findings.is_empty() {
+        "ok"
+    } else {
+        "!"
+    };
+    println!(
+        "  {marker} {} constat(s)  ({} erreurs, {} avertissements, {} infos)  {}  ·  {}",
+        report.findings.len(),
+        s.errors + report.quality.errors,
+        s.warnings + report.quality.warnings,
+        s.infos + report.quality.infos,
+        card("Sécurité", s),
+        card("Qualité", &report.quality)
+    );
+    for cap in &s.caps {
+        println!("    plafond : {cap}");
+    }
+    if let Some(b) = &report.baseline {
+        println!(
+            "    baseline : {} nouveau(x), {} déjà connu(s), {} corrigé(s)",
+            b.new, b.known, b.fixed
+        );
+    }
+    if !report.suppressed.is_empty() {
+        println!(
+            "    {} constat(s) exclu(s) par .vigieignore (justifiés, datés)",
+            report.suppressed.len()
+        );
     }
 }
 
-fn print_human(response: &vigie_engine::types::AnalyzeResponse) {
-    use std::collections::BTreeMap;
-
-    let mut by_category: BTreeMap<&str, Vec<(&str, &vigie_engine::types::Issue)>> = BTreeMap::new();
-    for file in &response.files {
-        for issue in &file.issues {
-            by_category
-                .entry(issue.category.name())
-                .or_default()
-                .push((&file.path, issue));
-        }
-    }
-
+fn print_human(report: &Report) {
     println!();
-    for (cat_name, mut items) in by_category {
-        let prefix = format!("== {} ({}) ", cat_name.to_uppercase(), items.len());
+    for phase in report.by_phase.iter().map(|p| p.phase) {
+        let items: Vec<_> = report
+            .findings
+            .iter()
+            .filter(|f| f.phase == phase)
+            .collect();
+        if items.is_empty() {
+            continue;
+        }
+        let prefix = format!("== {} ({}) ", phase.label().to_uppercase(), items.len());
         let dashes = "=".repeat(WIDTH.saturating_sub(prefix.chars().count()));
         println!("{prefix}{dashes}\n");
-
-        items.sort_by(|a, b| {
-            severity_rank(&a.1.severity)
-                .cmp(&severity_rank(&b.1.severity))
-                .then(a.0.cmp(b.0))
-                .then(a.1.line.cmp(&b.1.line))
-        });
-        for (file_path, issue) in items {
-            let icon = match issue.severity {
+        for f in items {
+            let icon = match f.severity {
                 Severity::Error => "x",
                 Severity::Warning => "!",
                 Severity::Info => "i",
             };
-            let location = format!("{}:{}:{}", file_path, issue.line, issue.column);
+            let new = if f.novelty == Some(report::Novelty::New) {
+                " [nouveau]"
+            } else {
+                ""
+            };
+            let location = format!("{}:{}:{}", f.path, f.line, f.column);
             println!(
-                "  {icon} {location:<40}  {:<40}  {}",
-                issue.message, issue.rule
+                "  {icon} {location:<40}  {:<40}  {}{new}",
+                f.message, f.rule
             );
         }
         println!();
     }
 
-    let incomplete: Vec<_> = response.incomplete_checks().collect();
+    let incomplete: Vec<_> = report.incomplete_checks().collect();
     if !incomplete.is_empty() {
         let prefix = "== CONTRÔLES NON EFFECTUÉS OU PARTIELS ";
         println!(
@@ -674,18 +913,6 @@ fn print_human(response: &vigie_engine::types::AnalyzeResponse) {
         }
         println!();
     }
-
-    let s = &response.score;
-    let marker = if s.errors > 0 {
-        "x"
-    } else if response.total_issues > 0 {
-        "!"
-    } else {
-        "ok"
-    };
-    println!(
-        "  {marker} {} problème(s)  ({} erreurs, {} avertissements, {} infos)  Score {}/100 ({:?})",
-        response.total_issues, s.errors, s.warnings, s.infos, s.value, s.grade
-    );
+    print_summary(report);
     println!();
 }

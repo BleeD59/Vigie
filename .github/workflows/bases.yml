@@ -101,5 +101,6 @@ jobs:
           fi
           gh release create "$tag" \
             --title "Bases Vigie $(date -u +%Y-%m-%d)" \
+            --latest=false \
             --notes "Bases de connaissances signées (minisign, clé 8E3164C640174549). Installation : \`vigie update\`." \
             out/manifest.json out/manifest.json.minisig out/*.gz

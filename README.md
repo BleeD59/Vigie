@@ -5,12 +5,39 @@
 
 ```bash
 cargo build --release -p vigie-cli
-./target/release/vigie scan <chemin>          # rapport terminal
-./target/release/vigie scan <chemin> --json   # JSON (format Herald enrichi)
+vigie update                                   # bases signées (vulnérabilités, paquets)
+vigie scan <chemin>                            # rapport terminal
+vigie scan <chemin> --format html -o audit.html
+vigie scan <chemin> --format sarif -o vigie.sarif --fail-on warning
+vigie scan <chemin> --baseline baseline.json   # en CI : seuls les nouveaux constats échouent
+vigie status                                   # état et date des bases
 ```
 
 Configuration du projet audité : `vigie.toml` à sa racine (l'ancien
-`herald.config.json` reste lu).
+`herald.config.json` reste lu). Exclusions : `.vigieignore` (TOML, justification
+et date d'expiration obligatoires) :
+
+```toml
+[[ignore]]
+rule = "secret-detected"
+path = "tests/fixtures/**"
+reason = "Jetons factices des tests d'intégration"
+expires = "2027-06-30"
+```
+
+GitHub Actions (épinglez un SHA de commit) :
+
+```yaml
+permissions: { contents: read, security-events: write }
+steps:
+  - uses: actions/checkout@<sha>
+  - id: vigie
+    uses: BleeD59/Vigie@<sha>
+    with: { fail-on: error }
+  - uses: github/codeql-action/upload-sarif@<sha>
+    if: always()
+    with: { sarif_file: "${{ steps.vigie.outputs.report }}" }
+```
 
 Vigie est un outil d'audit de sécurité de code :
 

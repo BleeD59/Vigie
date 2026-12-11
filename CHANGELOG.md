@@ -8,6 +8,24 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- **Rapports** : `vigie scan --format terminal|json|sarif|html|md [-o FICHIER]`.
+  SARIF 2.1.0 compatible GitHub code scanning (gravité `security-severity`,
+  empreintes, contrôles non effectués en notifications), HTML autonome (sans
+  ressource externe ni script, CSP stricte), Markdown, JSON Herald enrichi
+  d'un objet `vigie`.
+- **Notes séparées** sécurité / qualité, détail par phase 0–6, plafonds de la
+  note sécurité (secret de production, table sans RLS, Firebase ouvert,
+  `service_role` exposée → ≤ 39 ; dépendance critique → ≤ 59), note marquée
+  partielle si un contrôle manque.
+- **`.vigieignore`** (TOML) : exclusions justifiées et datées, refusées si
+  incomplètes ou expirées, toujours listées dans le rapport.
+- **CI** : `--fail-on`, `--min-security-score`, `--strict`, `--phases`,
+  `--baseline` / `--write-baseline` (seuls les nouveaux constats échouent).
+- **Action GitHub** `BleeD59/Vigie` (`action.yml`) et **publication**
+  (`release.yml`) : binaires Linux/macOS/Windows, `SHA256SUMS` signé minisign
+  et cosign, attestations de provenance, SBOM CycloneDX, image
+  `ghcr.io/bleed59/vigie` (distroless, non root) signée.
+- `vigie bases sign-file` : signature minisign d'un fichier de publication.
 - **Supabase** : analyse des migrations (`supabase/**/*.sql`) — table
   `public` sans RLS (état final, `DISABLE` détecté), politiques `USING
   (true)` / `WITH CHECK (true)`, politiques sans `auth.uid()`, fonctions
@@ -92,6 +110,9 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   comme contrôle non effectué).
 
 ### Modifié
+- Code de sortie de `vigie scan` piloté par `--fail-on` (défaut : erreur).
+- Dépôt public : jeton GitHub facultatif pour `vigie update`.
+- Les releases de bases ne sont plus marquées « Latest ».
 - Renommage complet de Herald en Vigie : crates `vigie-engine` et `vigie-cli`
   (binaire `vigie`), app de bureau `vigie-desktop` (« Vigie »).
 - CLI : sous-commande `vigie scan <chemin> [--json]` (clap) ; la

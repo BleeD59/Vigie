@@ -1,0 +1,227 @@
+//! Rapport HTML **autonome** : un seul fichier, aucune ressource externe,
+//! aucun script. Une politique CSP restrictive est embarquée et tout texte
+//! issu du code analysé est échappé.
+
+use std::fmt::Write;
+
+use super::{Novelty, Report, ScoreCard, severity_label};
+use crate::types::{CheckStatus, Severity};
+
+pub fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+const CSS: &str = r#"
+:root{--bg:#fbfaf7;--fg:#1d1d1b;--muted:#6b6860;--line:#e4e1d8;--err:#b3261e;--warn:#a15c00;--info:#35618f;--ok:#2e6b3f;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe6;--muted:#a19e95;--line:#33322e;--err:#ff8a80;--warn:#ffb74d;--info:#90caf9;--ok:#81c995;--card:#1f1f1c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:32px 20px 64px}h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:36px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.meta{color:var(--muted);font-size:13px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}.card .v{font-size:32px;font-weight:650}.card .g{font-size:14px;color:var(--muted)}
+.warnbox{border:2px solid var(--warn);border-radius:10px;padding:12px 16px;background:var(--card)}.warnbox li{margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--card)}th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--muted)}code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
+.sev{font-weight:600;white-space:nowrap}.error{color:var(--err)}.warning{color:var(--warn)}.info{color:var(--info)}.okc{color:var(--ok)}
+.tag{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px}
+footer{margin-top:40px;color:var(--muted);font-size:12.5px}
+"#;
+
+fn sev_class(s: &Severity) -> &'static str {
+    match s {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        Severity::Info => "info",
+    }
+}
+
+fn card(out: &mut String, title: &str, s: &ScoreCard) {
+    let _ = write!(
+        out,
+        "<div class=\"card\"><div class=\"g\">{}</div><div class=\"v\">{}/100 <span class=\"g\">{}</span></div>\
+         <div class=\"meta\">{} erreur(s) · {} avertissement(s) · {} info(s){}</div>",
+        escape(title),
+        s.value,
+        s.grade.label(),
+        s.errors,
+        s.warnings,
+        s.infos,
+        if s.partial {
+            " · <strong class=\"warning\">note partielle</strong>"
+        } else {
+            ""
+        }
+    );
+    for cap in &s.caps {
+        let _ = write!(
+            out,
+            "<div class=\"meta error\">Plafond : {}</div>",
+            escape(cap)
+        );
+    }
+    out.push_str("</div>");
+}
+
+pub fn render(report: &Report) -> String {
+    let mut h = String::new();
+    let _ = write!(
+        h,
+        "<!DOCTYPE html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">\
+         <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+         <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:\">\
+         <meta name=\"referrer\" content=\"no-referrer\">\
+         <title>Rapport Vigie — {}</title><style>{CSS}</style></head><body><main>",
+        escape(&report.target)
+    );
+    let _ = write!(
+        h,
+        "<h1>Rapport Vigie</h1><div class=\"meta\"><code>{}</code> · Vigie {} · {} · {} fichier(s) · hors ligne, sans IA</div>",
+        escape(&report.target),
+        report.tool_version,
+        escape(&report.generated_at),
+        report.files_analyzed
+    );
+
+    h.push_str("<div class=\"cards\">");
+    card(&mut h, "Sécurité", &report.security);
+    card(&mut h, "Qualité (hors sécurité)", &report.quality);
+    if let Some(b) = &report.baseline {
+        let _ = write!(
+            h,
+            "<div class=\"card\"><div class=\"g\">Baseline</div><div class=\"v\">{} <span class=\"g\">nouveau(x)</span></div>\
+             <div class=\"meta\">{} déjà connu(s) · {} corrigé(s)</div></div>",
+            b.new, b.known, b.fixed
+        );
+    }
+    h.push_str("</div>");
+
+    let incomplete: Vec<_> = report.incomplete_checks().collect();
+    if !incomplete.is_empty() {
+        h.push_str("<h2>⚠️ Contrôles non effectués ou partiels</h2><div class=\"warnbox\"><ul>");
+        for c in incomplete {
+            let (cls, mark) = if c.status == CheckStatus::Skipped {
+                ("error", "non effectué")
+            } else {
+                ("warning", "partiel")
+            };
+            let _ = write!(
+                h,
+                "<li><strong class=\"{cls}\">{mark}</strong> — {} : {}</li>",
+                escape(&c.label),
+                escape(&c.detail)
+            );
+        }
+        h.push_str("</ul></div>");
+    }
+
+    h.push_str("<h2>Par phase</h2><table><thead><tr><th>Phase</th><th>Erreurs</th><th>Avertissements</th><th>Infos</th></tr></thead><tbody>");
+    for p in &report.by_phase {
+        let _ = write!(
+            h,
+            "<tr><td>{}</td><td class=\"error\">{}</td><td class=\"warning\">{}</td><td class=\"info\">{}</td></tr>",
+            escape(p.label),
+            p.errors,
+            p.warnings,
+            p.infos
+        );
+    }
+    h.push_str("</tbody></table>");
+
+    let _ = write!(h, "<h2>Constats ({})</h2>", report.findings.len());
+    if report.findings.is_empty() {
+        h.push_str("<p class=\"okc\">Aucun constat sur le périmètre effectivement contrôlé.</p>");
+    } else {
+        h.push_str("<table><thead><tr><th>Gravité</th><th>Phase</th><th>Emplacement</th><th>Règle</th><th>Message</th></tr></thead><tbody>");
+        for f in &report.findings {
+            let _ = write!(
+                h,
+                "<tr><td class=\"sev {}\">{}{}</td><td>{}</td><td><code>{}:{}</code></td><td><code>{}</code></td><td>{}</td></tr>",
+                sev_class(&f.severity),
+                severity_label(&f.severity),
+                if f.novelty == Some(Novelty::New) {
+                    "<span class=\"tag\">nouveau</span>"
+                } else {
+                    ""
+                },
+                f.phase.number().map_or("—".to_owned(), |n| n.to_string()),
+                escape(&f.path),
+                f.line,
+                escape(&f.rule),
+                escape(&f.message)
+            );
+        }
+        h.push_str("</tbody></table>");
+    }
+
+    if !report.suppressed.is_empty() {
+        let _ = write!(
+            h,
+            "<h2>Exclusions appliquées ({})</h2><table><thead><tr><th>Emplacement</th><th>Règle</th><th>Justification</th><th>Expire le</th></tr></thead><tbody>",
+            report.suppressed.len()
+        );
+        for s in &report.suppressed {
+            let _ = write!(
+                h,
+                "<tr><td><code>{}:{}</code></td><td><code>{}</code></td><td>{}</td><td>{}</td></tr>",
+                escape(&s.finding.path),
+                s.finding.line,
+                escape(&s.finding.rule),
+                escape(&s.reason),
+                escape(&s.expires)
+            );
+        }
+        h.push_str("</tbody></table>");
+    }
+
+    h.push_str(
+        "<footer>Un constat est un signal à vérifier, pas une preuve d'exploitation. \
+         L'absence de constat ne vaut que pour les contrôles effectués. \
+         Vigie est un fork de Herald (async-herald), AGPL-3.0-only.</footer></main></body></html>\n",
+    );
+    h
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{build, sample, source};
+    use super::super::{Options, Report};
+    use super::*;
+
+    #[test]
+    fn html_is_standalone_and_escapes_untrusted_text() {
+        let mut response = sample();
+        response.files[0].issues[0].message = "<script>alert(1)</script>".into();
+        let report = Report::build(
+            &response,
+            Options {
+                root: Some(std::path::Path::new("/p")),
+                target: "/p\"><img>".into(),
+                generated_at: "t".into(),
+                files_analyzed: 1,
+                phases: None,
+                ignore: None,
+                baseline: None,
+                source: &source,
+            },
+        );
+        let html = render(&report);
+        assert!(!html.contains("<script>"));
+        assert!(!html.contains("<img>"));
+        assert!(html.contains("&lt;script&gt;"));
+        for external in ["http://", "https://", "src=\"", "<link"] {
+            assert!(!html.contains(external), "{external}");
+        }
+        assert!(html.contains("Content-Security-Policy"));
+        assert!(render(&build(None, None, None)).contains("Contrôles non effectués"));
+    }
+}

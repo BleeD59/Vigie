@@ -11,6 +11,7 @@ pub mod language;
 pub mod parser;
 pub mod paths;
 pub mod prod_scope;
+pub mod report;
 pub mod rules;
 pub mod sca;
 pub mod score;
