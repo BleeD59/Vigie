@@ -16,7 +16,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use walkdir::{DirEntry, WalkDir};
 
 use vigie_engine::config::Config;
 use vigie_engine::dependencies::manifest;
@@ -395,24 +394,54 @@ async fn scan(target: &Path, as_json: bool, online: bool) -> ExitCode {
     }
 }
 
+/// Dossiers jamais analysés (dépendances installées, métadonnées git).
+const SKIP_DIRS: &[&str] = &[
+    "node_modules",
+    ".git",
+    "vendor",
+    ".venv",
+    "venv",
+    "__pycache__",
+];
+
+/// Fichiers du projet : respecte `.gitignore` (sorties de build ignorées),
+/// inclut les fichiers cachés (`.github/`, `.cursor/`…). Les secrets sont
+/// cherchés séparément dans tous les fichiers, build compris.
 fn collect_files(p: &Path, config: &Config) -> Vec<FileInput> {
     if p.is_file() {
         return read_file(p).into_iter().collect();
     }
-    WalkDir::new(p)
-        .into_iter()
-        .filter_entry(|e| !is_hidden(e) && !is_ignored(e.path(), &config.ignore))
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().is_file())
+    let walker = ignore::WalkBuilder::new(p)
+        .hidden(false)
+        .git_ignore(true)
+        .git_global(false)
+        .git_exclude(true)
+        .require_git(false)
+        .filter_entry(|e| {
+            !(e.file_type().is_some_and(|t| t.is_dir())
+                && e.file_name()
+                    .to_str()
+                    .is_some_and(|n| SKIP_DIRS.contains(&n)))
+        })
+        .build();
+    walker
+        .flatten()
+        .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+        .filter(|e| !is_ignored(e.path(), &config.ignore))
         .map(|e| {
             let path = e.path();
-            let code = if is_supported(path) || is_manifest(path) {
+            let display = path.display().to_string();
+            let wanted = is_supported(path)
+                || is_manifest(path)
+                || vigie_engine::builtins::devops::is_dockerfile(&display)
+                || vigie_engine::builtins::devops::is_ci_workflow(&display);
+            let code = if wanted {
                 fs::read_to_string(path).unwrap_or_default()
             } else {
                 String::new()
             };
             FileInput {
-                path: path.display().to_string(),
+                path: display,
                 code,
             }
         })
@@ -432,15 +461,6 @@ fn is_ignored(path: &Path, patterns: &[String]) -> bool {
         let pat = pat.trim_matches('/');
         !pat.is_empty() && path.components().any(|c| c.as_os_str() == pat)
     })
-}
-
-fn is_hidden(entry: &DirEntry) -> bool {
-    entry.file_type().is_dir()
-        && entry
-            .file_name()
-            .to_str()
-            .map(|s| s != "." && s.starts_with('.'))
-            .unwrap_or(false)
 }
 
 fn read_file(p: &Path) -> Option<FileInput> {

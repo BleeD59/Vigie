@@ -19,6 +19,7 @@ pub struct Config {
     pub rules: RulesConfig,
     pub thresholds: Thresholds,
     pub bases: BasesConfig,
+    pub secrets: SecretsConfig,
     /// Sources `.herald` à exécuter (chargées depuis la base). Vide = catalogue
     /// compilé dans le binaire. Non sérialisé (injecté côté serveur).
     #[serde(skip)]
@@ -49,6 +50,25 @@ impl Default for BasesConfig {
     fn default() -> Self {
         Self {
             freshness_days: DEFAULT_FRESHNESS_DAYS,
+        }
+    }
+}
+
+/// Recherche de secrets.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct SecretsConfig {
+    /// Parcourir tout l'historique git (toutes les branches).
+    pub history: bool,
+    /// Budget de temps du parcours de l'historique, en secondes.
+    pub history_budget_secs: u64,
+}
+
+impl Default for SecretsConfig {
+    fn default() -> Self {
+        Self {
+            history: true,
+            history_budget_secs: 120,
         }
     }
 }

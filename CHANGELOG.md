@@ -8,6 +8,19 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- **Secrets** : détecteurs par fournisseur (AWS, GitHub, GitLab, Slack,
+  Stripe, Google/Firebase, comptes de service GCP, Azure, OpenAI, Anthropic,
+  Supabase `service_role` et `sb_secret_`, npm, PyPI, SendGrid, Twilio,
+  Telegram, Mailgun, Shopify, clés privées, identifiants dans les URL),
+  détection par entropie sur les affectations évocatrices avec liste
+  d'exclusions (gabarits, UUID, empreintes d'intégrité, clés `anon`).
+- Parcours de **tout l'historique git** (toutes les références, gitoxide) :
+  un secret retiré du code reste signalé avec le commit et le fichier.
+- Cibles : fichiers cachés (`.env*`, `.cursor/`, `.claude/`, configs MCP),
+  sorties de build (`dist/`, `build/`, `.next/`), sourcemaps, Dockerfile.
+- Message systématique « RÉVOQUER ET REMPLACER : la suppression du code ne
+  suffit pas », secrets toujours masqués dans les rapports.
+- Configuration `[secrets] history` / `history_budget_secs`.
 - **Mise à jour signée des bases** (`vigie update`, bouton « Mettre à jour les
   bases » de l'app) : téléchargement depuis les releases `bases-AAAAMMJJ`,
   signature minisign vérifiée avec la clé de Vigie compilée dans le binaire,
@@ -36,6 +49,12 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   (avec et sans base).
 
 ### Corrigé
+- CLI : les dossiers cachés (`.github/`…) étaient ignorés et le contenu des
+  Dockerfile et workflows n'était pas lu : les règles DevOps ne s'appliquaient
+  jamais. Le parcours respecte désormais `.gitignore`.
+- `workflow-unpinned-action` signalait une action épinglée par SHA suivie
+  d'un commentaire de version (`@<sha> # v4.2.2`).
+- `sql-string-format` se déclenchait sur le mot « update » d'un message.
 - Hors ligne, les erreurs réseau d'OSV et des registres étaient avalées
   (zéro alerte au lieu d'un avertissement) : le moteur n'a plus de client
   réseau par défaut (vérifié en CI).

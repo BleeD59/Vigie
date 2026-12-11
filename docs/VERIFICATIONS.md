@@ -13,7 +13,7 @@ mais elle conditionne sa redistribution dans l'image Docker « full ».
 
 | Crate | Version | Licence | Usage prévu | Statut |
 |---|---|---|---|---|
-| `gix` (gitoxide) | 0.91.0 (MSRV 1.95) | MIT OR Apache-2.0 | Parcours de l'historique git (secrets) | ✅ (choix motivé : pur Rust, pas de libgit2/OpenSSL à lier, important pour les binaires statiques et l'image Docker ; CVE-2026-82253 corrigée dans les versions ≥ 0.73, [osv.dev](https://osv.dev/vulnerability/CVE-2026-82253)) |
+| `gix` (gitoxide) | 0.91.0 (MSRV 1.95), fonctionnalités `sha1`, `revision`, `max-performance` uniquement (aucun transport réseau, vérifié par `cargo info gix@0.91.0 -v`) | MIT OR Apache-2.0 | Parcours de l'historique git (secrets) | ✅ (choix motivé : pur Rust, pas de libgit2/OpenSSL à lier, important pour les binaires statiques et l'image Docker ; CVE-2026-82253 corrigée dans les versions ≥ 0.73, [osv.dev](https://osv.dev/vulnerability/CVE-2026-82253)) |
 | `git2` | 0.22.0-rc.1 (stable 0.21) | MIT OR Apache-2.0 | Écarté | ✅ (dépend de libgit2 en C ; dernière version publiée = release candidate) |
 | `rusqlite` | 0.44.0 disponible ; **0.37 utilisée** (feature `bundled`) | MIT | Base OSV locale, index de paquets | ✅ moteur et app doivent partager la même version (une seule `libsqlite3-sys` liée) : montée commune à faire séparément |
 | `minisign-verify` | 0.3.2 | MIT | Vérification des signatures des bases et de l'app | ✅ ([docs.rs](https://docs.rs/crate/minisign-verify/latest) : zéro dépendance, Ed25519) ; API `PublicKey::from_base64` / `Signature::decode` vérifiée dans les sources 0.3.2 ; aller-retour signé par `minisign` 0.11 testé |
@@ -32,6 +32,15 @@ mais elle conditionne sa redistribution dans l'image Docker « full ».
 | `ureq` | 3.6.0 | MIT OR Apache-2.0 | HTTP de `vigie update` et du mode `--online` (fonctionnalité `online` du moteur, absente par défaut) | ✅ |
 | `reqwest` | 0.13.5 | MIT OR Apache-2.0 | Retiré du moteur (PR b) | ✅ |
 | `tree-sitter` | 0.27.2 (moteur : 0.25) | MIT | Montée de version à évaluer séparément (grammaires) | 🔜 hors périmètre initial |
+
+## Formats de secrets
+
+Les détecteurs (`crates/vigie-engine/src/secrets/detectors.rs`) reprennent les
+préfixes publics des jetons, recoupés avec la configuration par défaut de
+gitleaks (MIT, v8.30.1). Les jetons de test sont assemblés à l'exécution
+(aucun secret au format valide n'est versionné, la protection de push de GitHub
+resterait ainsi silencieuse). 🔜 Revue des formats à chaque montée de version
+de gitleaks (comparaison de `config/gitleaks.toml`).
 
 ## Sources de données
 
