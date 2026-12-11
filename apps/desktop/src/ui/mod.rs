@@ -4,6 +4,7 @@ mod alerts;
 mod analysis;
 mod analysis_run;
 mod app;
+mod bases;
 mod components;
 mod dependencies;
 mod dependency_modal;

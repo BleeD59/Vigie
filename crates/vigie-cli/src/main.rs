@@ -4,7 +4,9 @@
 //!   vigie scan [chemin] --json     sortie JSON (compatible Herald)
 //!   vigie scan [chemin] --online   vulnérabilités via l'API OSV (réseau)
 //!   vigie status                   état et fraîcheur des bases locales
-//!   vigie bases build …            construit une base OSV depuis des exports
+//!   vigie update [--rollback]      met à jour les bases (signées) ou revient en arrière
+//!   vigie bundle export|import F   bases pour une machine isolée (air-gap)
+//!   vigie bases build|sign …       construction et signature (CI de publication)
 //!
 //! Code de sortie : 0 sans erreur, 1 si au moins une erreur est trouvée,
 //! 2 en cas d'usage invalide ou de cible illisible.
@@ -23,6 +25,8 @@ use vigie_engine::language::Language;
 use vigie_engine::sca::{AdvisorySource, osv};
 use vigie_engine::types::{AnalyzeRequest, CheckStatus, FileInput, Severity};
 use vigie_engine::util::date;
+use vigie_update::store::Store;
+use vigie_update::{UpdateOutcome, github};
 
 const WIDTH: usize = 80;
 
@@ -55,10 +59,39 @@ enum Command {
     },
     /// Affiche l'état et la fraîcheur des bases locales.
     Status,
+    /// Met à jour les bases de connaissances (réseau, sur demande uniquement).
+    /// Toute mise à jour non signée par la clé de Vigie est refusée.
+    Update {
+        /// Revient à la version précédente des bases.
+        #[arg(long, conflicts_with = "from")]
+        rollback: bool,
+        /// Installe depuis un dossier local (miroir interne) au lieu de GitHub.
+        #[arg(long, value_name = "DOSSIER")]
+        from: Option<PathBuf>,
+    },
+    /// Transfert des bases vers une machine isolée.
+    Bundle {
+        #[command(subcommand)]
+        command: BundleCommand,
+    },
     /// Gestion des bases locales (construction, pour la CI de publication).
     Bases {
         #[command(subcommand)]
         command: BasesCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum BundleCommand {
+    /// Exporte la version active des bases dans une archive signée.
+    Export {
+        /// Fichier à créer (`bases.vigiebundle`).
+        file: PathBuf,
+    },
+    /// Vérifie puis installe une archive produite par `vigie bundle export`.
+    Import {
+        /// Archive à importer.
+        file: PathBuf,
     },
 }
 
@@ -77,6 +110,14 @@ enum BasesCommand {
         #[arg(long)]
         date: Option<u64>,
     },
+    /// Calcule les SHA-256, compresse et signe une version de bases.
+    /// Clé secrète : variable VIGIE_MINISIGN_KEY (contenu du fichier `.key`),
+    /// mot de passe : VIGIE_MINISIGN_PASSWORD.
+    Sign {
+        /// Dossier produit par `vigie bases build`.
+        #[arg(long)]
+        dir: PathBuf,
+    },
 }
 
 #[tokio::main]
@@ -85,9 +126,14 @@ async fn main() -> ExitCode {
     match cli.command {
         Command::Scan { path, json, online } => scan(&path, json, online).await,
         Command::Status => status(),
+        Command::Update { rollback, from } => update(rollback, from.as_deref()),
+        Command::Bundle { command } => bundle(command),
         Command::Bases {
             command: BasesCommand::Build { osv_zip, out, date },
         } => bases_build(&osv_zip, &out, date),
+        Command::Bases {
+            command: BasesCommand::Sign { dir },
+        } => bases_sign(&dir),
     }
 }
 
@@ -109,7 +155,115 @@ fn status() -> ExitCode {
     if let BaseState::Present { ecosystems, .. } = &state {
         println!("       écosystèmes : {}", ecosystems.join(", "));
     }
+    if let Ok(store) = Store::user() {
+        let versions = store.versions();
+        if !versions.is_empty() {
+            println!("Versions installées (retour arrière : `vigie update --rollback`) :");
+            for v in versions {
+                let mark = if v.active { "*" } else { " " };
+                println!(
+                    "  {mark} {} (créée le {})",
+                    v.id,
+                    date::date_label(v.created)
+                );
+            }
+        }
+    }
     ExitCode::SUCCESS
+}
+
+fn fail(message: impl std::fmt::Display) -> ExitCode {
+    eprintln!("vigie: {message}");
+    ExitCode::from(2)
+}
+
+fn update(rollback: bool, from: Option<&Path>) -> ExitCode {
+    let store = match Store::user() {
+        Ok(store) => store,
+        Err(e) => return fail(e),
+    };
+    if rollback {
+        return match store.rollback() {
+            Ok(id) => {
+                println!("Bases revenues à la version {id}.");
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e),
+        };
+    }
+    if let Some(dir) = from {
+        return match vigie_update::install_from_dir(&store, dir) {
+            Ok(m) => {
+                println!(
+                    "Bases {} installées et vérifiées (signature, SHA-256).",
+                    m.version
+                );
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(format!("mise à jour refusée : {e}")),
+        };
+    }
+    let token_file = vigie_engine::paths::data_dir().map(|d| d.join("github-token"));
+    let client = github::Client::new(github::token(token_file.as_deref()));
+    println!(
+        "Recherche de la dernière version des bases sur {}/{}…",
+        github::OWNER,
+        github::REPO
+    );
+    match vigie_update::update_bases(&store, &client) {
+        Ok(UpdateOutcome::UpToDate(id)) => {
+            println!("Bases déjà à jour (version {id}).");
+            ExitCode::SUCCESS
+        }
+        Ok(UpdateOutcome::Installed(m)) => {
+            println!(
+                "Bases {} installées et vérifiées (signature, SHA-256).",
+                m.version
+            );
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(format!("mise à jour impossible, bases inchangées : {e}")),
+    }
+}
+
+fn bundle(command: BundleCommand) -> ExitCode {
+    let store = match Store::user() {
+        Ok(store) => store,
+        Err(e) => return fail(e),
+    };
+    match command {
+        BundleCommand::Export { file } => match vigie_update::bundle::export(&store, &file) {
+            Ok(id) => {
+                println!("Bases {id} exportées dans {}.", file.display());
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(e),
+        },
+        BundleCommand::Import { file } => match vigie_update::bundle::import(&store, &file) {
+            Ok(id) => {
+                println!("Bases {id} importées et vérifiées (signature, SHA-256).");
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(format!("import refusé : {e}")),
+        },
+    }
+}
+
+fn bases_sign(dir: &Path) -> ExitCode {
+    let Ok(key) = std::env::var("VIGIE_MINISIGN_KEY") else {
+        return fail("VIGIE_MINISIGN_KEY absent (contenu du fichier de clé secrète minisign)");
+    };
+    let password = std::env::var("VIGIE_MINISIGN_PASSWORD").ok();
+    if let Err(e) = vigie_update::release::prepare(dir, true) {
+        return fail(e);
+    }
+    match vigie_update::release::sign(dir, &key, password) {
+        Ok(()) => {
+            println!("Manifeste signé : {}", dir.join(kb::MANIFEST_SIG).display());
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(e),
+    }
 }
 
 fn bases_build(zips: &[String], out: &Path, date_arg: Option<u64>) -> ExitCode {
@@ -158,6 +312,7 @@ fn bases_build(zips: &[String], out: &Path, date_arg: Option<u64>) -> ExitCode {
             files: vec![kb::FileEntry {
                 path: kb::OSV_FILE.into(),
                 sha256: String::new(),
+                ..Default::default()
             }],
         }],
     };
@@ -171,6 +326,9 @@ fn bases_build(zips: &[String], out: &Path, date_arg: Option<u64>) -> ExitCode {
     if let Err(e) = std::fs::write(out.join(kb::MANIFEST), text) {
         eprintln!("vigie: {e}");
         return ExitCode::from(2);
+    }
+    if let Err(e) = vigie_update::release::prepare(out, false) {
+        return fail(e);
     }
     eprintln!(
         "Base OSV construite : {} fiches, écosystèmes {}",

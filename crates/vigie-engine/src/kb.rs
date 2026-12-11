@@ -3,9 +3,15 @@
 //! Disposition (voir `docs/ARCHITECTURE.md` §4) :
 //!
 //! ```text
-//! <data>/bases/current/manifest.json   version active
-//! <data>/bases/current/osv.sqlite      base OSV
+//! <data>/bases/CURRENT                     identifiant de la version active
+//! <data>/bases/<version>/manifest.json      manifeste (+ manifest.json.minisig)
+//! <data>/bases/<version>/osv.sqlite         base OSV
 //! ```
+//!
+//! Le pointeur `CURRENT` (fichier texte, remplacé atomiquement) permet de
+//! basculer d'une version à l'autre et de revenir en arrière sans lien
+//! symbolique (non garanti sous Windows). Un dossier `current/` est accepté
+//! à défaut (bases construites à la main).
 //!
 //! `manifest.json` décrit chaque base (nom, date, fichiers et SHA-256). Son
 //! intégrité (signature minisign, SHA-256) est vérifiée à l'installation par
@@ -20,8 +26,35 @@ use crate::util::date;
 
 /// Nom du manifeste d'une version de bases.
 pub const MANIFEST: &str = "manifest.json";
-/// Nom du dossier de la version active.
-pub const CURRENT: &str = "current";
+/// Pointeur vers la version active (contient son identifiant).
+pub const CURRENT: &str = "CURRENT";
+/// Dossier de version accepté à défaut de pointeur.
+pub const CURRENT_DIR: &str = "current";
+/// Signature minisign du manifeste.
+pub const MANIFEST_SIG: &str = "manifest.json.minisig";
+
+/// Dossier de la version active sous `bases_root`, s'il y en a une.
+pub fn active_dir(bases_root: &Path) -> Option<PathBuf> {
+    if let Ok(text) = std::fs::read_to_string(bases_root.join(CURRENT)) {
+        let id = text.trim();
+        if is_version_id(id) {
+            return Some(bases_root.join(id));
+        }
+    }
+    let fallback = bases_root.join(CURRENT_DIR);
+    fallback.is_dir().then_some(fallback)
+}
+
+/// Identifiant de version sûr (pas de séparateur de chemin, pas de `..`).
+pub fn is_version_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id != "."
+        && id != ".."
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+}
 /// Nom de la base OSV.
 pub const OSV_BASE: &str = "osv";
 /// Fichier SQLite de la base OSV.
@@ -57,8 +90,16 @@ pub struct BaseEntry {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct FileEntry {
+    /// Fichier installé (relatif au dossier de la version).
     pub path: String,
+    /// SHA-256 (hexadécimal) du fichier installé.
     pub sha256: String,
+    /// Fichier publié dans la release, s'il diffère (`osv.sqlite.gz`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset: Option<String>,
+    /// SHA-256 du fichier publié.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asset_sha256: Option<String>,
 }
 
 /// État d'une base pour l'analyse en cours.
@@ -106,7 +147,14 @@ impl Bases {
     /// Bases du répertoire de données (`VIGIE_HOME` ou dossier du système).
     pub fn installed() -> Self {
         match crate::paths::bases_dir() {
-            Some(dir) => Self::open(&dir.join(CURRENT)),
+            Some(dir) => match active_dir(&dir) {
+                Some(active) => Self::open(&active),
+                None => Self {
+                    dir,
+                    manifest: None,
+                    error: Some("aucune base installée".to_owned()),
+                },
+            },
             None => Self {
                 dir: PathBuf::new(),
                 manifest: None,
@@ -190,6 +238,7 @@ mod tests {
                 files: vec![FileEntry {
                     path: OSV_FILE.into(),
                     sha256: String::new(),
+                    ..FileEntry::default()
                 }],
             }],
         };
@@ -223,5 +272,18 @@ mod tests {
         assert!(matches!(stale, BaseState::Present { stale: true, .. }));
         assert!(stale.describe(7).contains("plus ancienne que 7 jours"));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn current_pointer_selects_the_version() {
+        let root = std::env::temp_dir().join(format!("vigie-kb-ptr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("v1")).unwrap();
+        assert_eq!(active_dir(&root), None);
+        std::fs::write(root.join(CURRENT), "v1\n").unwrap();
+        assert_eq!(active_dir(&root), Some(root.join("v1")));
+        std::fs::write(root.join(CURRENT), "../etc").unwrap();
+        assert_eq!(active_dir(&root), None);
+        std::fs::remove_dir_all(&root).ok();
     }
 }

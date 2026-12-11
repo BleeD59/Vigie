@@ -41,7 +41,7 @@ jobs:
             base="${{ github.event.before }}"
           fi
           if [ -z "$base" ] || ! git cat-file -e "$base" 2>/dev/null \
-             || git diff --name-only "$base" HEAD | grep -qE '^(apps/desktop/|crates/vigie-engine/|Cargo\.(toml|lock)$)'; then
+             || git diff --name-only "$base" HEAD | grep -qE '^(apps/desktop/|crates/vigie-(engine|update)/|Cargo\.(toml|lock)$)'; then
             echo "desktop=true" >> "$GITHUB_OUTPUT"
           else
             echo "desktop=false" >> "$GITHUB_OUTPUT"
@@ -69,9 +69,9 @@ jobs:
             exit 1
           fi
       - name: Clippy
-        run: cargo clippy -p vigie-engine -p vigie-cli --all-targets --locked
+        run: cargo clippy -p vigie-engine -p vigie-update -p vigie-cli --all-targets --locked
       - name: Tests
-        run: cargo test -p vigie-engine -p vigie-cli --locked
+        run: cargo test -p vigie-engine -p vigie-update -p vigie-cli --locked
       - name: Auto-audit (Vigie s'analyse lui-même)
         run: cargo run -q -p vigie-cli --locked -- scan crates
 

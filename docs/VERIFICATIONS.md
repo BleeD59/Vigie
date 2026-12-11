@@ -16,11 +16,13 @@ mais elle conditionne sa redistribution dans l'image Docker « full ».
 | `gix` (gitoxide) | 0.91.0 (MSRV 1.95) | MIT OR Apache-2.0 | Parcours de l'historique git (secrets) | ✅ (choix motivé : pur Rust, pas de libgit2/OpenSSL à lier, important pour les binaires statiques et l'image Docker ; CVE-2026-82253 corrigée dans les versions ≥ 0.73, [osv.dev](https://osv.dev/vulnerability/CVE-2026-82253)) |
 | `git2` | 0.22.0-rc.1 (stable 0.21) | MIT OR Apache-2.0 | Écarté | ✅ (dépend de libgit2 en C ; dernière version publiée = release candidate) |
 | `rusqlite` | 0.44.0 disponible ; **0.37 utilisée** (feature `bundled`) | MIT | Base OSV locale, index de paquets | ✅ moteur et app doivent partager la même version (une seule `libsqlite3-sys` liée) : montée commune à faire séparément |
-| `minisign-verify` | 0.3.2 | MIT | Vérification des signatures des bases et de l'app | ✅ ([docs.rs](https://docs.rs/crate/minisign-verify/latest) : zéro dépendance, Ed25519) |
-| `minisign` | 0.11.0 | MIT | Signature côté CI (outil de publication) | ✅ |
+| `minisign-verify` | 0.3.2 | MIT | Vérification des signatures des bases et de l'app | ✅ ([docs.rs](https://docs.rs/crate/minisign-verify/latest) : zéro dépendance, Ed25519) ; API `PublicKey::from_base64` / `Signature::decode` vérifiée dans les sources 0.3.2 ; aller-retour signé par `minisign` 0.11 testé |
+| `minisign` | 0.11.0 | MIT | Signature côté CI (`vigie bases sign`) | ✅ ; algorithme par défaut SLH-DSA (post-quantique) : Vigie impose `KeyAlgorithm::Ed25519` (clé de Vigie générée par `rsign generate -E`, rsign2 0.7.0, MIT) pour rester compatible avec minisign 0.x et `minisign-verify` |
 | `directories` | 6.0.0 | MIT OR Apache-2.0 | Répertoires de données par OS (XDG, Application Support, AppData) | ✅ |
 | `zip` | 9.9.0 | MIT | Lecture des dumps OSV `all.zip` (feature `deflate-flate2-zlib-rs` seule, vérifiée par `cargo info zip@9.9.0`) | ✅ |
 | `sha2` | 0.11.3 | MIT OR Apache-2.0 | SHA-256 des bases et bundles | ✅ |
+| `tar` | 0.4.46 | MIT OR Apache-2.0 | Bundles air-gap | ✅ ; noms d'entrées revalidés par Vigie (pas de chemin, pas de `..`), entrées non-fichiers refusées |
+| `flate2` | 1.1.11 | MIT OR Apache-2.0 | Compression `.gz` des bases publiées | ✅ |
 | `cyclonedx-bom` | 0.9.0 | Apache-2.0 | Génération SBOM CycloneDX | 🔜 PR (b) : vérifier la version de spécification produite (1.5/1.6) |
 | `serde-sarif` | 0.8.0 | MIT | Types SARIF 2.1.0 | 🔜 PR (g) : vérifier la conformité au schéma OASIS |
 | `strsim` | 0.11.1 | MIT | Damerau-Levenshtein (typosquatting) | ✅ |
@@ -56,6 +58,14 @@ Dernières versions relevées le 2026-12-11 par `git ls-remote --tags` sur les d
 | TruffleHog | v3.100.1 | AGPL-3.0 | `--json` | `--no-verification` obligatoire (la vérification appelle les API des fournisseurs) ; `git file://…` | ✅ |
 | OWASP ZAP | v2.17.1 | Apache-2.0 | JSON/SARIF via rapports | Cible locale/staging uniquement | 🔜 PR (k) |
 | Nuclei | v3.11.1 (templates v10.5.4) | MIT | `-jsonl`, `-se <fichier>` (SARIF) | `-duc` désactive la vérification de mise à jour ; `-t <dossier>` templates locaux ([docs ProjectDiscovery](https://docs.projectdiscovery.io/opensource/nuclei/running.md)) | ✅ options ; templates `nuclei-templates` sous MIT (redistribuables dans l'image « full ») |
+
+## API GitHub (dépôt privé)
+
+| Élément | Vérification | Statut |
+|---|---|---|
+| Téléchargement d'un asset | `GET /repos/{owner}/{repo}/releases/assets/{asset_id}` avec `Accept: application/octet-stream` ; réponse 200 ou 302 à gérer ([docs.github.com](https://Help.GitHub.com/en/rest/releases/assets)) | ✅ |
+| Permissions du jeton | Fine-grained : « Contents » en lecture ([docs.github.com](https://docs.github.com/ru/rest/releases/assets)) | ✅ |
+| Jeton jamais transmis au stockage après redirection | `ureq` 3.6 : `redirect_auth_headers` vaut `Never` par défaut (sources `config.rs`), fixé explicitement par Vigie | ✅ |
 
 ## Signature et publication
 

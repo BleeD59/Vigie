@@ -24,6 +24,8 @@ pub(super) enum SettingsTab {
     #[default]
     Appearance,
     Analysis,
+    /// Bases de connaissances et mises à jour (`bases.rs`).
+    Bases,
     Data,
     About,
 }
@@ -264,6 +266,7 @@ impl VigieApp {
             .child(match tab {
                 SettingsTab::Appearance => appearance_section.into_any_element(),
                 SettingsTab::Analysis => analysis_section.into_any_element(),
+                SettingsTab::Bases => self.render_bases_section(theme, cx),
                 SettingsTab::Data => data_section.into_any_element(),
                 SettingsTab::About => about_section.into_any_element(),
             })
@@ -339,6 +342,11 @@ fn settings_tabs(
             "settings-tab-analysis",
             "Analyse",
             SettingsTab::Analysis,
+        ))
+        .child(tab(
+            "settings-tab-bases",
+            "Bases & mises à jour",
+            SettingsTab::Bases,
         ))
         .child(tab("settings-tab-data", "Données", SettingsTab::Data))
         .child(tab("settings-tab-about", "À propos", SettingsTab::About))

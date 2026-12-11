@@ -348,6 +348,7 @@ mod tests {
                 files: vec![FileEntry {
                     path: kb::OSV_FILE.into(),
                     sha256: String::new(),
+                    ..Default::default()
                 }],
             }],
         };

@@ -1,0 +1,90 @@
+# Publication quotidienne des bases de connaissances signées.
+#
+# 1. Télécharge les exports officiels OSV par écosystème
+#    (https://osv-vulnerabilities.storage.googleapis.com/<ECOSYSTEM>/all.zip,
+#    voir docs/VERIFICATIONS.md) après avoir vérifié que chaque écosystème
+#    figure dans ecosystems.txt ;
+# 2. construit la base SQLite (`vigie bases build`) ;
+# 3. calcule les SHA-256, compresse et signe le manifeste avec la clé minisign
+#    de Vigie (`vigie bases sign`, secrets VIGIE_MINISIGN_KEY / _PASSWORD) ;
+# 4. publie la release `bases-AAAAMMJJ` que `vigie update` télécharge.
+
+name: Bases
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bases
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Construire, signer et publier
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write # création de la release de bases
+    env:
+      OSV_BUCKET: https://osv-vulnerabilities.storage.googleapis.com
+      ECOSYSTEMS: "npm PyPI crates.io Go Packagist"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Compiler vigie
+        run: cargo build --release --locked -p vigie-cli
+
+      - name: Télécharger les exports OSV
+        run: |
+          set -euo pipefail
+          mkdir -p osv
+          curl -fsSL --retry 3 "$OSV_BUCKET/ecosystems.txt" -o osv/ecosystems.txt
+          for eco in $ECOSYSTEMS; do
+            if ! grep -qx "$eco" osv/ecosystems.txt; then
+              echo "::error::écosystème $eco absent de ecosystems.txt"
+              exit 1
+            fi
+            curl -fsSL --retry 3 "$OSV_BUCKET/$eco/all.zip" -o "osv/$eco.zip"
+            unzip -tq "osv/$eco.zip"
+          done
+
+      - name: Construire la base
+        run: |
+          set -euo pipefail
+          args=()
+          for eco in $ECOSYSTEMS; do args+=(--osv-zip "$eco=osv/$eco.zip"); done
+          ./target/release/vigie bases build --out out "${args[@]}"
+
+      - name: Signer
+        env:
+          VIGIE_MINISIGN_KEY: ${{ secrets.VIGIE_MINISIGN_KEY }}
+          VIGIE_MINISIGN_PASSWORD: ${{ secrets.VIGIE_MINISIGN_PASSWORD }}
+        run: ./target/release/vigie bases sign --dir out
+
+      - name: Vérifier comme un client (signature de Vigie, SHA-256)
+        run: |
+          set -euo pipefail
+          export VIGIE_HOME="$RUNNER_TEMP/verify"
+          ./target/release/vigie update --from out
+          ./target/release/vigie status
+
+      - name: Publier la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="bases-$(date -u +%Y%m%d)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release delete "$tag" --yes --cleanup-tag
+          fi
+          gh release create "$tag" \
+            --title "Bases Vigie $(date -u +%Y-%m-%d)" \
+            --notes "Bases de connaissances signées (minisign, clé 8E3164C640174549). Installation : \`vigie update\`." \
+            out/manifest.json out/manifest.json.minisig out/*.gz
