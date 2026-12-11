@@ -46,6 +46,15 @@ pub fn cache_dir() -> Option<PathBuf> {
     project_dirs().map(|p| p.cache_dir().to_path_buf())
 }
 
+/// Répertoire de configuration **de l'utilisateur** (jamais celle du projet
+/// audité) : plugins externes autorisés, chemins de leurs binaires.
+pub fn config_dir() -> Option<PathBuf> {
+    if let Some(home) = std::env::var_os(HOME_ENV).filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(home).join("config"));
+    }
+    project_dirs().map(|p| p.config_dir().to_path_buf())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -8,6 +8,11 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- **Plugins externes optionnels** (`vigie scan --plugins …`, `vigie plugins`,
+  `<config>/plugins.toml` de l'utilisateur) : gitleaks, TruffleHog, Trivy,
+  Checkov, Opengrep, lancés hors ligne dans un dossier temporaire, résultats
+  SARIF importés ; binaires et règles du projet audité refusés ; plugin
+  absent ou en échec signalé comme contrôle non effectué.
 - **Checklist OWASP ASVS 5.0.0** (`vigie scan --asvs L1|L2|L3`, entrée
   `asvs` de l'action) : 345 exigences embarquées (CSV officiel), statut par
   exigence — écart détecté, aucun écart détecté (vérification partielle),

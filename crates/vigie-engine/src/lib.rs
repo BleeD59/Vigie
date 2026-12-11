@@ -12,6 +12,7 @@ pub mod language;
 pub mod mcp;
 pub mod parser;
 pub mod paths;
+pub mod plugins;
 pub mod prod_scope;
 pub mod report;
 pub mod rules;
