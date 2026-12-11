@@ -15,7 +15,7 @@ pub mod collect;
 pub mod cve;
 pub mod fix_command;
 pub mod local_rules;
-pub mod lockfile;
+
 pub mod monorepo;
 pub mod repo;
 pub mod rule_check;
@@ -215,6 +215,7 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
     let mut engine_request = AnalyzeRequest {
         files,
         git: workspace::git_context(request.path),
+        root: Some(request.path.to_path_buf()),
     };
     // Chaque fichier terminé alimente le fil d'annonces de l'interface.
     let files_started = Instant::now();

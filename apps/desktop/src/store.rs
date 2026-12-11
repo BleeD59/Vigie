@@ -829,31 +829,6 @@ pub fn clear_local_data() {
 
 // ── Cache OSV ──────────────────────────────────────────────────────────────
 
-/// Fiche OSV en cache et date de récupération.
-pub fn osv_cached(id: &str) -> Option<(String, u64)> {
-    let conn = db()?;
-    log(
-        "cache OSV",
-        conn.query_row(
-            "SELECT data, fetched_at FROM osv_cache WHERE id = ?1",
-            params![id],
-            |r| Ok((r.get(0)?, r.get::<_, i64>(1)?.max(0) as u64)),
-        )
-        .optional(),
-    )?
-}
-
-pub fn osv_cache_put(id: &str, data: &str, fetched_at: u64) {
-    let Some(conn) = db() else { return };
-    log(
-        "cache OSV",
-        conn.execute(
-            "INSERT OR REPLACE INTO osv_cache (id, data, fetched_at) VALUES (?1, ?2, ?3)",
-            params![id, data, fetched_at as i64],
-        ),
-    );
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -961,9 +936,6 @@ mod tests {
         assert!(setting("cve_on_start", true));
         set_setting("cve_on_start", false);
         assert!(!setting("cve_on_start", true));
-
-        osv_cache_put("GHSA-1", "{}", 42);
-        assert_eq!(osv_cached("GHSA-1"), Some(("{}".to_owned(), 42)));
 
         save_projects(&[]);
         assert!(load_projects().unwrap().is_empty());

@@ -87,12 +87,52 @@ pub struct Score {
     pub infos: usize,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Deserialize)]
 pub struct AnalyzeRequest {
     pub files: Vec<FileInput>,
     /// Optional git context — enables `branch:`/`commit:` rules.
     #[serde(default)]
     pub git: Option<GitContext>,
+    /// Racine du projet sur le disque : permet de lire les lockfiles et les
+    /// fichiers que `files` ne contient pas (analyse de dépendances).
+    #[serde(default)]
+    pub root: Option<std::path::PathBuf>,
+}
+
+/// État d'un contrôle de l'analyse. Un contrôle qui n'a pas pu s'exécuter
+/// n'est jamais passé sous silence : il apparaît dans la section « Contrôles
+/// non effectués » du rapport.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckStatus {
+    /// Effectué normalement.
+    Done,
+    /// Effectué partiellement ou avec une base périmée.
+    Degraded,
+    /// Non effectué.
+    Skipped,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CheckReport {
+    /// Identifiant stable (`sca-osv`, `sca-lockfiles`, `time-budget`…).
+    pub id: String,
+    /// Libellé lisible du contrôle.
+    pub label: String,
+    pub status: CheckStatus,
+    /// Raison, date de la base, action à mener.
+    pub detail: String,
+}
+
+impl CheckReport {
+    pub fn new(id: &str, label: &str, status: CheckStatus, detail: impl Into<String>) -> Self {
+        Self {
+            id: id.to_owned(),
+            label: label.to_owned(),
+            status,
+            detail: detail.into(),
+        }
+    }
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -119,6 +159,16 @@ pub struct AnalyzeResponse {
     pub files: Vec<FileResult>,
     pub total_issues: usize,
     pub score: Score,
+    /// Contrôles exécutés, dégradés ou non effectués (ajout Vigie, absent du
+    /// JSON de Herald).
+    pub checks: Vec<CheckReport>,
+}
+
+impl AnalyzeResponse {
+    /// Contrôles non effectués ou dégradés.
+    pub fn incomplete_checks(&self) -> impl Iterator<Item = &CheckReport> {
+        self.checks.iter().filter(|c| c.status != CheckStatus::Done)
+    }
 }
 
 pub struct FnRule {

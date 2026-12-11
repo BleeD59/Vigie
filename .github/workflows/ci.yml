@@ -59,6 +59,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Format
         run: cargo fmt --all --check
+      - name: Moteur sans client réseau
+        # Aucun appel réseau pendant une analyse : le moteur par défaut ne
+        # doit dépendre d'aucune bibliothèque HTTP (le mode --online est une
+        # fonctionnalité optionnelle activée par le CLI).
+        run: |
+          if cargo tree -p vigie-engine -e normal --locked | grep -iE '\b(ureq|reqwest|hyper|rustls)\b'; then
+            echo "::error::vigie-engine dépend d'un client réseau"
+            exit 1
+          fi
       - name: Clippy
         run: cargo clippy -p vigie-engine -p vigie-cli --all-targets --locked
       - name: Tests

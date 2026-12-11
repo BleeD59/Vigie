@@ -1,0 +1,12 @@
+{
+  "id": "GHSA-462w-v97r-4m45",
+  "modified": "2024-01-01T00:00:00Z",
+  "published": "2019-04-10T00:00:00Z",
+  "aliases": ["CVE-2019-10906"],
+  "summary": "Jinja2 sandbox escape via string formatting",
+  "affected": [{
+    "package": {"ecosystem": "PyPI", "name": "jinja2"},
+    "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.10.1"}]}]
+  }],
+  "database_specific": {"severity": "HIGH", "cwe_ids": ["CWE-693"]}
+}

@@ -4,14 +4,17 @@ pub mod config;
 pub mod dependencies;
 pub mod dsl;
 pub mod helpers;
+pub mod kb;
 pub mod language;
 pub mod parser;
 pub mod paths;
 pub mod prod_scope;
 pub mod rules;
+pub mod sca;
 pub mod score;
 pub mod semantic;
 pub mod types;
+pub mod util;
 
 use std::time::{Duration, Instant};
 
@@ -19,7 +22,7 @@ use rayon::prelude::*;
 
 use crate::config::Config;
 use crate::language::Language;
-use crate::types::{AnalyzeRequest, AnalyzeResponse, FileResult, Issue};
+use crate::types::{AnalyzeRequest, AnalyzeResponse, CheckReport, CheckStatus, FileResult, Issue};
 
 /// Budget pour l'étape la plus coûteuse (parsing + règles sur tous les
 /// fichiers) : sans plafond, un monorepo à plusieurs milliers de fichiers
@@ -36,6 +39,16 @@ pub async fn analyze(req: &AnalyzeRequest, config: &Config) -> AnalyzeResponse {
     analyze_with_progress(req, config, &|_, _| {}).await
 }
 
+/// Comme [`analyze`], avec une source d'avis de sécurité explicite (base
+/// locale d'un dossier donné, ou API en ligne avec la fonctionnalité `online`).
+pub async fn analyze_with(
+    req: &AnalyzeRequest,
+    config: &Config,
+    advisories: &sca::AdvisorySource,
+) -> AnalyzeResponse {
+    run(req, config, advisories, &|_, _| {})
+}
+
 /// Comme [`analyze`], en appelant `on_file` après l'analyse de chaque fichier,
 /// avec ses relevés propres (hors analyses transverses, faites à la fin).
 /// Les fichiers sont analysés en parallèle : `on_file` est appelé depuis les
@@ -48,6 +61,16 @@ pub async fn analyze_with_progress(
     config: &Config,
     on_file: &(dyn Fn(&str, &[Issue]) + Sync),
 ) -> AnalyzeResponse {
+    run(req, config, &sca::AdvisorySource::default(), on_file)
+}
+
+fn run(
+    req: &AnalyzeRequest,
+    config: &Config,
+    advisories: &sca::AdvisorySource,
+    on_file: &(dyn Fn(&str, &[Issue]) + Sync),
+) -> AnalyzeResponse {
+    let mut checks: Vec<CheckReport> = Vec::new();
     // Règles de la base si fournies (data-driven), sinon catalogue compilé.
     let compiled = if config.rule_sources.is_empty() {
         None
@@ -100,11 +123,21 @@ pub async fn analyze_with_progress(
     });
 
     if over_budget() {
-        eprintln!(
-            "[analyze] budget de {}s dépassé sur {} fichiers — rapport partiel",
-            ANALYZE_BUDGET.as_secs(),
-            req.files.len()
-        );
+        let skipped = per_file
+            .iter()
+            .zip(&req.files)
+            .filter(|(i, _)| i.is_empty())
+            .count();
+        checks.push(CheckReport::new(
+            "time-budget",
+            "Analyse de tous les fichiers",
+            CheckStatus::Degraded,
+            format!(
+                "budget de {}s dépassé sur {} fichiers : rapport partiel (jusqu'à {skipped} fichiers non analysés)",
+                ANALYZE_BUDGET.as_secs(),
+                req.files.len()
+            ),
+        ));
     }
 
     let all_manifests: Vec<(usize, Vec<dependencies::Dependency>)> = req
@@ -124,48 +157,47 @@ pub async fn analyze_with_progress(
     for (i, issue) in dependencies::to_duplicate_version_issues(&flat_deps) {
         per_file[i].push(issue);
     }
+    for (i, deps) in &all_manifests {
+        per_file[*i].extend(dependencies::to_wildcard_issues(deps));
+    }
 
-    let dep_futures = all_manifests.into_iter().map(|(i, deps)| {
-        // Purement local (pas de réseau) : posé tout de suite, pas besoin
-        // du dédoublonnage global ci-dessous (qui suppose le format de
-        // message des relevés réseau).
-        per_file[i].extend(dependencies::to_wildcard_issues(&deps));
-        async move {
-            (
-                i,
-                dependencies::to_issues(&dependencies::check_all(deps).await),
-            )
-        }
-    });
-    // Dédoublonnage GLOBAL par nom de dépendance : dans un workspace, un même
-    // paquet peut figurer dans plusieurs manifests. On ne garde qu'un relevé par
-    // dépendance (la pire sévérité), en conservant un ordre stable.
-    let sev_rank = |s: &crate::types::Severity| match s {
-        crate::types::Severity::Error => 2,
-        crate::types::Severity::Warning => 1,
-        crate::types::Severity::Info => 0,
-    };
-    let mut dep_order: Vec<String> = Vec::new();
-    let mut dep_best: std::collections::HashMap<String, (usize, Issue)> =
-        std::collections::HashMap::new();
-    for (i, issues) in futures::future::join_all(dep_futures).await {
-        for iss in issues {
-            let name = iss.message.split(" (").next().unwrap_or("").to_string();
-            match dep_best.get(&name) {
-                Some((_, ex)) if sev_rank(&ex.severity) >= sev_rank(&iss.severity) => {}
-                Some(_) => {
-                    dep_best.insert(name, (i, iss));
-                }
-                None => {
-                    dep_order.push(name.clone());
-                    dep_best.insert(name, (i, iss));
+    // Vulnérabilités des dépendances : base OSV locale, hors ligne.
+    let outcome = sca::audit(
+        req.root.as_deref(),
+        &req.files,
+        advisories,
+        config.bases.freshness_days,
+        util::date::unix_now(),
+    );
+    checks.extend(outcome.checks);
+    let mut extra_files: Vec<FileResult> = Vec::new();
+    for (source, issue) in outcome.issues {
+        let on_disk = req.root.as_deref().map(|root| root.join(&source));
+        let index = req.files.iter().position(|f| {
+            f.path == source || on_disk.as_deref() == Some(std::path::Path::new(&f.path))
+        });
+        match index {
+            Some(i) => per_file[i].push(issue),
+            None => {
+                // Même forme de chemin que les fichiers fournis : préfixés par
+                // la racine (CLI) ou relatifs à elle (app de bureau).
+                let prefixed = req.root.as_deref().is_some_and(|root| {
+                    req.files
+                        .iter()
+                        .any(|f| std::path::Path::new(&f.path).starts_with(root))
+                });
+                let path = match on_disk {
+                    Some(p) if prefixed => p.display().to_string(),
+                    _ => source,
+                };
+                match extra_files.iter_mut().find(|f| f.path == path) {
+                    Some(file) => file.issues.push(issue),
+                    None => extra_files.push(FileResult {
+                        path,
+                        issues: vec![issue],
+                    }),
                 }
             }
-        }
-    }
-    for name in dep_order {
-        if let Some((i, iss)) = dep_best.remove(&name) {
-            per_file[i].push(iss);
         }
     }
 
@@ -183,6 +215,7 @@ pub async fn analyze_with_progress(
             }
         })
         .collect();
+    files.extend(extra_files);
 
     // Repo-global git-metadata rules (branch / commit messages).
     if let Some(git) = &req.git {
@@ -213,6 +246,7 @@ pub async fn analyze_with_progress(
         files,
         total_issues,
         score,
+        checks,
     }
 }
 
@@ -242,6 +276,7 @@ mod tests {
                 branch: None,
                 commits: vec!["wip".into(), "wip: more".into(), "fixup! oops".into()],
             }),
+            root: None,
         };
         let res = analyze(&req, &Config::default()).await;
         let wip_hits = git_issues(&res)
@@ -265,6 +300,7 @@ mod tests {
                 branch: Some("johns-random-branch".into()),
                 commits: vec!["feat: add login".into()],
             }),
+            root: None,
         };
         let res = analyze(&req, &Config::default()).await;
         let rules: Vec<&str> = git_issues(&res).iter().map(|i| i.rule.as_str()).collect();
@@ -286,6 +322,7 @@ mod tests {
                 code: "const x = 1;".into(),
             }],
             git: None,
+            root: None,
         };
         let res = analyze(&req, &Config::default()).await;
         assert!(res.files.iter().all(|f| f.path != "(git)"));

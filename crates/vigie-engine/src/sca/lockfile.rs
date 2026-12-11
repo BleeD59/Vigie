@@ -8,8 +8,9 @@
 //!
 //! Formats lus : `package-lock.json` / `npm-shrinkwrap.json` (v1 à v3),
 //! `yarn.lock` (v1 et Berry), `pnpm-lock.yaml` (v5 à v9), `Cargo.lock`,
-//! `poetry.lock`, `uv.lock`, `Pipfile.lock`, `composer.lock` et `go.mod`
-//! (versions exactes, `// indirect` pour les transitives).
+//! `poetry.lock`, `uv.lock`, `Pipfile.lock`, `composer.lock`, `go.mod`
+//! (versions exactes, `// indirect` pour les transitives) et `go.sum` (pour
+//! les modules absents d'un `go.mod` antérieur à Go 1.17).
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -44,6 +45,7 @@ const LOCKFILES: &[(&str, Parser)] = &[
     ("Pipfile.lock", pipfile_lock),
     ("composer.lock", composer_lock),
     ("go.mod", go_mod),
+    ("go.sum", go_sum),
 ];
 
 fn file_name(path: &str) -> &str {
@@ -62,6 +64,22 @@ pub fn parse(path: &str, text: &str) -> Option<Vec<Locked>> {
         .iter()
         .find(|(file, _)| *file == name)
         .map(|(_, parse)| parse(text))
+}
+
+/// Erreur de syntaxe d'un lockfile structuré (JSON / TOML). Un lockfile
+/// illisible ne doit pas passer pour un projet sans dépendance.
+pub fn syntax_error(path: &str, text: &str) -> Option<String> {
+    match file_name(path) {
+        "package-lock.json" | "npm-shrinkwrap.json" | "Pipfile.lock" | "composer.lock" => {
+            serde_json::from_str::<serde_json::Value>(text)
+                .err()
+                .map(|e| e.to_string())
+        }
+        "Cargo.lock" | "poetry.lock" | "uv.lock" => toml::from_str::<toml::Value>(text)
+            .err()
+            .map(|e| e.to_string()),
+        _ => None,
+    }
 }
 
 /// Une version exploitable par OSV : commence par un chiffre, sans URL ni chemin.
@@ -422,13 +440,39 @@ fn go_mod(text: &str) -> Vec<Locked> {
             continue;
         };
         let mut parts = require.split_whitespace();
-        if let (Some(name), Some(version)) = (parts.next(), parts.next()) {
-            if let Some(found) = locked("Go", name, version, Some(!indirect)) {
-                out.push(found);
-            }
+        if let (Some(name), Some(version)) = (parts.next(), parts.next())
+            && let Some(found) = locked("Go", name, version, Some(!indirect))
+        {
+            out.push(found);
         }
     }
     out
+}
+
+/// `go.sum` : `module version[/go.mod] h1:…`. Seules les lignes sans
+/// `/go.mod` correspondent à un module téléchargé ; on garde la plus haute
+/// version de chaque module (celle que la sélection minimale retient le plus
+/// souvent). Moins fiable que `go.mod`, utilisé seulement en complément.
+fn go_sum(text: &str) -> Vec<Locked> {
+    let mut best: BTreeMap<&str, &str> = BTreeMap::new();
+    for line in text.lines() {
+        let mut parts = line.split_whitespace();
+        let (Some(module), Some(version)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        if version.ends_with("/go.mod") {
+            continue;
+        }
+        let keep = best.get(module).is_none_or(|current| {
+            super::version::compare("Go", version, current) == Some(std::cmp::Ordering::Greater)
+        });
+        if keep {
+            best.insert(module, version);
+        }
+    }
+    best.into_iter()
+        .filter_map(|(module, version)| locked("Go", module, version, None))
+        .collect()
 }
 
 // ── Dépendances directes hors moteur ───────────────────────────────────────
@@ -692,5 +736,26 @@ source = "git+https://github.com/x/forked#abc"
             vec![("Packagist", "symfony/console".to_owned())]
         );
         assert_eq!(normalized("PyPI", "Jinja2__Ext.x"), "jinja2-ext-x");
+    }
+
+    #[test]
+    fn go_sum_keeps_downloaded_modules_highest_version() {
+        let text = "golang.org/x/net v0.17.0 h1:abc=\n\
+                    golang.org/x/net v0.17.0/go.mod h1:def=\n\
+                    golang.org/x/net v0.23.0 h1:ghi=\n\
+                    golang.org/x/text v0.3.0/go.mod h1:jkl=\n";
+        let found = parse("go.sum", text).unwrap();
+        assert_eq!(
+            versions(&found),
+            [("golang.org/x/net".into(), "0.23.0".into(), None)]
+        );
+    }
+
+    #[test]
+    fn syntax_errors_are_reported_for_structured_lockfiles() {
+        assert!(syntax_error("package-lock.json", "{ oups").is_some());
+        assert!(syntax_error("Cargo.lock", "[[package]\nname=").is_some());
+        assert!(syntax_error("package-lock.json", "{}").is_none());
+        assert!(syntax_error("yarn.lock", "n'importe quoi").is_none());
     }
 }
