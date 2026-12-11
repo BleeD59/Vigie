@@ -21,4 +21,9 @@ garantit leur détection. Les secrets sont factices.
 | Autorisation côté client | `web/src/Answer.jsx` | `localStorage.getItem('isAdmin')` |
 | Fail-open (A10:2025) | `web/src/auth.js` | `catch (e) { next(); }` |
 | JWT non vérifié | `web/src/auth.js` | `jwt.decode()` |
+| Client LLM dans le navigateur | `web/src/chat.js` | `dangerouslyAllowBrowser: true`, `NEXT_PUBLIC_OPENAI_API_KEY` |
+| Injection de prompt (LLM01:2026) | `web/src/chat.js` | `${req.body.company}` dans le message `system` |
+| Sortie LLM exécutée (LLM10:2026, ASI05) | `web/src/chat.js` | `eval(completion…)` |
+| Outil MCP → shell (ASI05) | `api/agent_server.py` | `@mcp.tool` + `shell=True` |
+| Configuration MCP | `.vscode/mcp.json` | paquet non épinglé, disque entier, HTTP, Docker privilégié |
 | Secrets (fichiers, MCP, build, historique) | ajoutés par le test dans une copie temporaire | jetons factices assemblés à l'exécution (rien de sensible versionné) |

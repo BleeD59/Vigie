@@ -115,12 +115,17 @@ pub fn render(report: &Report) -> String {
             };
             let _ = writeln!(
                 md,
-                "| {}{novelty} | {} | `{}:{}` | `{}` | {} |",
+                "| {}{novelty} | {} | `{}:{}` | `{}`{} | {} |",
                 severity_label(&f.severity),
                 f.phase.number().map_or("—".to_owned(), |n| n.to_string()),
                 f.path.replace('`', "'"),
                 f.line,
                 f.rule,
+                if f.references.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", f.references.join(", "))
+                },
                 escape(&f.message)
             );
         }

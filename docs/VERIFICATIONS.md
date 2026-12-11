@@ -24,7 +24,7 @@ mais elle conditionne sa redistribution dans l'image Docker « full ».
 | `tar` | 0.4.46 | MIT OR Apache-2.0 | Bundles air-gap | ✅ ; noms d'entrées revalidés par Vigie (pas de chemin, pas de `..`), entrées non-fichiers refusées |
 | `flate2` | 1.1.11 | MIT OR Apache-2.0 | Compression `.gz` des bases publiées | ✅ |
 | `cyclonedx-bom` | 0.9.0 | Apache-2.0 | Génération SBOM CycloneDX | 🔜 PR (b) : vérifier la version de spécification produite (1.5/1.6) |
-| `serde-sarif` | 0.8.0 | MIT | Types SARIF 2.1.0 | 🔜 PR (g) : vérifier la conformité au schéma OASIS |
+| `serde-sarif` | 0.8.0 | MIT | Types SARIF 2.1.0 | ❌ non retenu : SARIF écrit directement (`report/sarif.rs`), sous-ensemble GitHub vérifié |
 | `strsim` | 0.11.1 | MIT | Damerau-Levenshtein (typosquatting) | ✅ |
 | `clap` | 4.6.10 | MIT OR Apache-2.0 | CLI `vigie` | ✅ |
 | `ignore` / `globset` | 0.4.35 / 0.4.22 | Unlicense OR MIT | Parcours de fichiers (lockfiles), `.vigieignore` | ✅ |
@@ -49,7 +49,8 @@ de gitleaks (comparaison de `config/gitleaks.toml`).
 | OSV, dumps par écosystème | `https://osv-vulnerabilities.storage.googleapis.com/<ECOSYSTEM>/all.zip`, liste dans `…/ecosystems.txt`, incrémental `…/<ECOSYSTEM>/modified_id.csv` ([doc OSV « Data sources »](https://google.github.io/osv.dev/data)) | Variable selon la source amont (GHSA : CC-BY-4.0, PyPA : CC-BY-4.0, RustSec : CC0…) | Oui : dump téléchargé par `vigie update`, base SQLite locale | ✅ URL. ⚠️ OSV ne signe pas ses dumps : intégrité assurée par la chaîne Vigie (voir ARCHITECTURE §4). Noms exacts des écosystèmes (`npm`, `PyPI`, `crates.io`, `Go`, `Packagist`) : 🔜 PR (b) depuis `ecosystems.txt` (hôte bloqué depuis l'environnement de développement). |
 | OWASP ASVS 5.0.0 | CSV officiel : `https://github.com/OWASP/ASVS/raw/v5.0.0/5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.csv` ([README OWASP/ASVS](https://github.com/OWASP/ASVS)) | CC BY-SA 4.0 | Oui (fichier embarqué/téléchargé) | ✅ version 5.0.0 stable ([owasp.org](https://owasp.org/projects/asvs)). Colonnes exactes : 🔜 PR (i). Attribution CC BY-SA à afficher dans l'app et le rapport. |
 | OWASP Top 10:2025 | A01 Broken Access Control … A10 Mishandling of Exceptional Conditions ([owasp.org](https://owasp.org/Top10/2025/0x00_2025-Introduction/)) | CC BY-SA 4.0 | Oui (table embarquée) | ✅ liste finale ; mapping CWE par catégorie : 🔜 PR (g) |
-| OWASP Top 10 for Agentic Applications 2026 | ASI01 Agent Goal Hijack … ASI10, publié le 2025-12-09 ([genai.owasp.org](https://genai.owasp.org/top-10-for-agentic-applications-2026/)) | CC BY-SA 4.0 | Oui | ✅ ASI01-ASI06 confirmés ; libellés ASI07-ASI10 : 🔜 PR (h) |
+| OWASP Top 10 for Agentic Applications 2026 | ASI01 Agent Goal Hijack … ASI10, publié le 2025-12-09 ([genai.owasp.org](https://genai.owasp.org/top-10-for-agentic-applications-2026/)) | CC BY-SA 4.0 | Oui | ✅ ASI01–ASI10 confirmés : Goal Hijack, Tool Misuse, Identity & Privilege Abuse, Agentic Supply Chain, Unexpected Code Execution, Memory & Context Poisoning, Insecure Inter-Agent Communication, Cascading Failures, Human-Agent Trust Exploitation, Rogue Agents ([genai.owasp.org](https://genai.owasp.org/agentic-applications-2026/), [TechRepublic](https://www.techrepublic.com/article/news-owasp-ai-agent-risk-list/)) |
+| OWASP Top 10 for LLM Applications **2026** | Publié le 2026-08-04 (remplace 2025) : LLM01 Prompt Injection, LLM02 Sensitive Information Disclosure, LLM03 Excessive Agency, LLM04 Supply Chain, LLM05 Data and Model Poisoning, LLM06 Unbounded Consumption, LLM07 Misinformation, LLM08 Hidden Context Exposure, LLM09 Vector and Embedding Weaknesses, LLM10 Improper Output Handling ([owasp.org](https://owasp.org/www-project-top-10-for-large-language-model-applications/), [table 2025→2026](https://guptadeepak.com/owasp-top-10-for-llm-applications-mapped-to-controls/), recoupée par [Forcepoint](https://www.forcepoint.com/tr/blog/insights/owasp-llm-top-10)) | CC BY-SA 4.0 | Oui (références dans les règles) | ✅ ; la page principale d'OWASP affichait encore 2025 fin octobre 2026 (source secondaire) |
 | CWE (MITRE) | Export XML/CSV | Conditions d'usage MITRE (libre avec attribution) | Oui | 🔜 PR (g) |
 | Noms npm | `https://replicate.npmjs.com/registry/_all_docs`, `limit` ≤ 10 000, pagination par `startkey` (`skip` refusé depuis la refonte de l'API de réplication de 2025 : nouveaux points d'accès au 18/03/2025, anciens retirés le 29/05/2025) ([discussion npm](https://github.com/orgs/community/discussions/152515), [limites](https://apis.io/rate-limits/npm/npm-rate-limits/)) | Métadonnées publiques du registre | Oui (index local) | ✅ |
 | npm populaires | Paquet `npm-high-impact` (MIT) : paquets à ≥ 1 M téléchargements/semaine ou ≥ 500 dépendants ([dépôt](https://www.Github.com/wooorm/npm-high-impact)) | MIT | Oui | ✅ |
@@ -72,6 +73,15 @@ Dernières versions relevées le 2026-12-11 par `git ls-remote --tags` sur les d
 | TruffleHog | v3.100.1 | AGPL-3.0 | `--json` | `--no-verification` obligatoire (la vérification appelle les API des fournisseurs) ; `git file://…` | ✅ |
 | OWASP ZAP | v2.17.1 | Apache-2.0 | JSON/SARIF via rapports | Cible locale/staging uniquement | 🔜 PR (k) |
 | Nuclei | v3.11.1 (templates v10.5.4) | MIT | `-jsonl`, `-se <fichier>` (SARIF) | `-duc` désactive la vérification de mise à jour ; `-t <dossier>` templates locaux ([docs ProjectDiscovery](https://docs.projectdiscovery.io/opensource/nuclei/running.md)) | ✅ options ; templates `nuclei-templates` sous MIT (redistribuables dans l'image « full ») |
+
+## LLM et MCP
+
+| Élément | Vérification | Statut |
+|---|---|---|
+| `dangerouslyAllowBrowser` | Option du SDK `openai` (JS/TS), `false` par défaut ; l'activer expose la clé d'API dans le navigateur ([openai-node](https://unpkg.com/openai@4.79.0/src/index.ts), [JSR 6.49.0](https://jsr.io/@openai/openai@6.49.0/doc/~/ClientOptions.dangerouslyAllowBrowser)) | ✅ (autres SDK exposant la même option : non vérifiés, la règle ne dépend que du nom de l'option) |
+| Fichiers de configuration MCP | `.mcp.json` (Claude Code / format portable, clé `mcpServers`), `.cursor/mcp.json` (`mcpServers`), `.vscode/mcp.json` (clé **`servers`**, JSON avec commentaires), `claude_desktop_config.json` (`mcpServers`) ([VS Code](https://code.visualstudio.com/docs/agents/reference/mcp-configuration), [récapitulatif](https://www.requesty.ai/blog/mcp-json-config)) | ✅ |
+| Références de variables | `${env:NOM}`, `${input:id}` (VS Code/Cursor), `${NOM}` (format portable) — non signalées comme secrets en clair | ✅ |
+| SDK MCP Python | `FastMCP` + décorateur `@mcp.tool()` | ✅ (exemples de la documentation FastMCP) |
 
 ## Supabase / Firebase
 

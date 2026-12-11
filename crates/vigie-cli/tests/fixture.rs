@@ -545,3 +545,48 @@ fn reports_sarif_html_md_baseline_and_vigieignore() {
     assert_eq!(check(&json, "vigieignore")["status"], "degraded");
     std::fs::remove_dir_all(&home).ok();
 }
+
+#[test]
+fn llm_and_mcp_flaws_with_owasp_references() {
+    let home = temp_home("llm");
+    let project = home.join("app");
+    copy_fixture(&project);
+    let out = vigie(&home)
+        .args(["scan", "--json"])
+        .arg(&project)
+        .output()
+        .unwrap();
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let findings = json["vigie"]["findings"].as_array().unwrap();
+    let find = |rule: &str, file: &str| {
+        findings
+            .iter()
+            .find(|f| f["rule"] == rule && f["path"].as_str().unwrap().ends_with(file))
+    };
+    for (rule, file) in [
+        ("llm-client-in-browser", "web/src/chat.js"),
+        ("llm-api-key-public-env", "web/src/chat.js"),
+        ("llm-system-prompt-user-input", "web/src/chat.js"),
+        ("llm-output-to-exec", "web/src/chat.js"),
+        ("mcp-tool-shell-exec", "api/agent_server.py"),
+        ("mcp-filesystem-broad", ".vscode/mcp.json"),
+        ("mcp-remote-plaintext", ".vscode/mcp.json"),
+        ("mcp-docker-privileged", ".vscode/mcp.json"),
+    ] {
+        let f = find(rule, file).unwrap_or_else(|| panic!("{rule} absent de {file}"));
+        assert_eq!(f["phase"], "llm", "{rule}");
+    }
+    // Deux serveurs non épinglés (npx et docker), pas le serveur épinglé.
+    let unpinned = findings
+        .iter()
+        .filter(|f| f["rule"] == "mcp-server-unpinned")
+        .count();
+    assert_eq!(unpinned, 2);
+    let exec = find("llm-output-to-exec", "web/src/chat.js").unwrap();
+    assert_eq!(
+        exec["references"],
+        serde_json::json!(["LLM10:2026", "ASI05"])
+    );
+    assert_eq!(check(&json, "llm-mcp-config")["status"], "done");
+    std::fs::remove_dir_all(&home).ok();
+}

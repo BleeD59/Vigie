@@ -35,7 +35,7 @@ const SKIP: &[&str] = &[
     ".next",
 ];
 
-fn files(root: &Path) -> Vec<String> {
+pub(crate) fn files(root: &Path) -> Vec<String> {
     let mut out = Vec::new();
     let walker = ignore::WalkBuilder::new(root)
         .hidden(false)

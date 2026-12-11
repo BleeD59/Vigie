@@ -61,6 +61,14 @@ fn truncate(text: &str, max: usize) -> String {
     s
 }
 
+fn refs_text(f: &Finding) -> String {
+    if f.references.is_empty() {
+        String::new()
+    } else {
+        format!(" OWASP : {}.", f.references.join(", "))
+    }
+}
+
 fn is_file_path(path: &str) -> bool {
     !(path.starts_with('(') || path.contains("://"))
 }
@@ -93,6 +101,7 @@ pub fn render(report: &Report) -> Value {
             if let Some(n) = f.phase.number() {
                 tags.push(format!("vigie-phase-{n}"));
             }
+            tags.extend(f.references.iter().map(|r| super::standards::tag(r)));
             let mut properties = json!({ "tags": tags, "precision": "medium" });
             if let Some(sev) = security_severity(f) {
                 properties["security-severity"] = json!(sev);
@@ -104,8 +113,8 @@ pub fn render(report: &Report) -> Value {
                 "fullDescription": { "text": truncate(&f.message, 1024) },
                 "defaultConfiguration": { "level": level(&f.severity) },
                 "help": {
-                    "text": format!("{} — règle Vigie `{}`.", f.phase.label(), f.rule),
-                    "markdown": format!("**{}** — règle Vigie `{}`.", f.phase.label(), f.rule),
+                    "text": format!("{} — règle Vigie `{}`.{}", f.phase.label(), f.rule, refs_text(f)),
+                    "markdown": format!("**{}** — règle Vigie `{}`.{}", f.phase.label(), f.rule, refs_text(f)),
                 },
                 "properties": properties,
             })

@@ -1,0 +1,34 @@
+# Vigie — OWASP ASI05 (Unexpected Code Execution) / ASI02 (Tool Misuse) :
+# outil MCP qui exécute une commande shell construite à partir de ses
+# arguments (fournis par le modèle, donc par un éventuel attaquant).
+rule mcp-tool-shell-exec {
+  meta {
+    type: security
+    severity: error
+    message: "Outil MCP qui lance une commande shell : ses arguments viennent du modèle (injection de prompt → exécution de commande) — passez un tableau d'arguments sans shell, validez contre une liste blanche [OWASP ASI05, ASI02]"
+  }
+  dedupe line
+
+  lang js, ts {
+    pattern (call_expression) @match
+    where @match ~ /^[\w.]*\.(tool|registerTool)\s*\(/
+      and @match ~ /\b(exec|execSync)\s*\(|\bspawn(Sync)?\s*\([^)]*shell\s*:\s*true/
+  }
+
+  lang py {
+    pattern (decorated_definition) @match
+    where @match ~ /@[\w.]*\.tool\b/
+      and @match ~ /(os\.system|os\.popen|subprocess\.\w+\([^)]*shell\s*=\s*True)/
+  }
+
+  tests {
+    js {
+      "server.tool('run', { cmd: z.string() }, async ({ cmd }) => { execSync(cmd); return { content: [] }; });" => fail
+      "server.registerTool('ls', {}, async ({ dir }) => { const out = execFileSync('ls', [dir]); return out; });" => pass
+    }
+    py {
+      "@mcp.tool()\ndef run(cmd: str) -> str:\n    return subprocess.check_output(cmd, shell=True)" => fail
+      "@mcp.tool()\ndef ls(path: str) -> str:\n    return subprocess.check_output(['ls', path])" => pass
+    }
+  }
+}

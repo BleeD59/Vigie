@@ -1,0 +1,24 @@
+# Vigie — OWASP LLM02:2026 : clé d'un fournisseur LLM dans une variable
+# d'environnement exposée au navigateur par le framework.
+rule llm-api-key-public-env {
+  meta {
+    type: security
+    severity: error
+    message: "Clé d'API LLM dans une variable publique (NEXT_PUBLIC_, VITE_, REACT_APP_, EXPO_PUBLIC_, PUBLIC_) : elle est intégrée au bundle JavaScript — gardez-la côté serveur et révoquez-la [OWASP LLM02:2026]"
+  }
+  dedupe line
+
+  lang js, ts {
+    pattern (member_expression) @match
+    where @match ~ /\b(NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|PUBLIC|NUXT_PUBLIC|GATSBY)_[A-Z0-9_]*(OPENAI|ANTHROPIC|CLAUDE|MISTRAL|GROQ|GEMINI|GOOGLE_AI|COHERE|DEEPSEEK|TOGETHER|PERPLEXITY|OPENROUTER|XAI|HUGGINGFACE|HF)[A-Z0-9_]*_(API_)?(KEY|TOKEN|SECRET)\b/
+  }
+
+  tests {
+    js {
+      "const key = process.env.NEXT_PUBLIC_OPENAI_API_KEY;" => fail
+      "const key = import.meta.env.VITE_ANTHROPIC_API_KEY;" => fail
+      "const key = process.env.OPENAI_API_KEY;" => pass
+      "const url = process.env.NEXT_PUBLIC_API_URL;" => pass
+    }
+  }
+}

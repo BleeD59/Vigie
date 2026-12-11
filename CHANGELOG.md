@@ -8,6 +8,15 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- **Phase 6 — LLM et MCP** : règles `llm-client-in-browser`,
+  `llm-api-key-public-env`, `llm-system-prompt-user-input`,
+  `llm-output-to-exec`, `mcp-tool-shell-exec` (JS/TS/Python) ; analyse des
+  configurations MCP versionnées (`.mcp.json`, `.cursor/mcp.json`,
+  `.vscode/mcp.json` en JSONC, `claude_desktop_config.json`) : serveurs non
+  épinglés, accès disque complet, HTTP en clair, Docker privilégié, jetons en
+  clair.
+- Références **OWASP** par constat (Top 10:2025, LLM Top 10 2026, Agentic
+  Top 10 2026) dans le JSON, les étiquettes SARIF et les rapports HTML/MD.
 - **Rapports** : `vigie scan --format terminal|json|sarif|html|md [-o FICHIER]`.
   SARIF 2.1.0 compatible GitHub code scanning (gravité `security-severity`,
   empreintes, contrôles non effectués en notifications), HTML autonome (sans
