@@ -1,0 +1,18 @@
+Vigie
+=====
+
+Vigie est un fork de Herald (async-herald), © ses auteurs, AGPL-3.0-only.
+
+  Projet d'origine : Herald
+  Dépôt            : https://github.com/async-herald/herald
+  Licence          : GNU Affero General Public License v3.0 only (AGPL-3.0-only)
+  Commit de base   : e4fbcac0cec58583c0de55cb4abdd9e4f6fa8ca4 (2026-11-28, tag le plus
+                     proche : v0.2.5)
+  Mentions d'origine conservées : fichier LICENSE, métadonnées de copyright
+                     (ex. apps/desktop/assets/windows/herald.rc : "Its Async").
+
+Vigie est distribué sous la même licence, AGPL-3.0-only (voir LICENSE).
+Les modifications apportées par Vigie sont © les contributeurs de Vigie
+(https://github.com/BleeD59/Vigie) et publiées sous AGPL-3.0-only.
+
+L'historique git complet de Herald est conservé dans ce dépôt.
