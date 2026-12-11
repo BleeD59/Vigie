@@ -7,17 +7,22 @@ license = "AGPL-3.0-only"
 
 [dependencies]
 directories = "6"
-futures = "0.3"
+ignore = "0.4"
 include_dir = "0.7.4"
 rayon = "1.12.0"
 regex = "1.12.3"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# Base OSV locale (SQLite embarqué, aucune bibliothèque système).
+rusqlite = { version = "0.37", features = ["bundled"] }
 semver = "1"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
 streaming-iterator = "0.1.9"
 tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "time"] }
 toml = "0.8"
+# Mode --online uniquement (fonctionnalité `online`, désactivée par défaut).
+ureq = { version = "3.6", features = ["json"], optional = true }
+# Lecture des exports OSV `all.zip`.
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 tree-sitter = "0.25"
 tree-sitter-c = "0.24.2"
 tree-sitter-c-sharp = "0.23.5"
@@ -37,3 +42,9 @@ tree-sitter-rust = "0.23"
 tree-sitter-swift = "0.7.3"
 tree-sitter-typescript = "0.23"
 tree-sitter-zig = "1.1.2"
+
+[features]
+default = []
+# Interrogation de l'API OSV en ligne (`vigie scan --online`). Le moteur par
+# défaut ne contient aucun client réseau.
+online = ["dep:ureq"]

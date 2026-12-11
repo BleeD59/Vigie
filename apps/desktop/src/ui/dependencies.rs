@@ -167,7 +167,7 @@ impl VigieApp {
                 )
                 .into_any_element()
         } else {
-            Button::new("recheck-deps", "Revérifier auprès d'OSV", theme)
+            Button::new("recheck-deps", "Revérifier (base OSV locale)", theme)
                 .variant(ButtonVariant::Ghost)
                 .on_click(cx.listener(|app, _, _, cx| app.recheck_dependencies(cx)))
                 .into_any_element()
@@ -229,6 +229,16 @@ impl VigieApp {
                             .clone()
                             .filter(|_| !checking)
                             .map(|err| div().text_color(theme.danger).child(err)),
+                    )
+                    // Base absente ou périmée : toujours dit, jamais implicite.
+                    .children(
+                        cve::base_notice()
+                            .filter(|_| self.dependency_tab.check_error.is_none())
+                            .map(|notice| {
+                                div()
+                                    .text_color(theme.danger)
+                                    .child(format!("Base OSV locale : {notice}."))
+                            }),
                     ),
             )
             .child(
@@ -312,7 +322,7 @@ fn rows<'a>(deps: &'a [Dependency], alerts: &'a [Advisory], project: &PathBuf) -
 fn source_sentence(deps: &[Dependency]) -> String {
     let lockfiles: BTreeSet<&str> = deps
         .iter()
-        .filter(|dep| dep.resolved && crate::engine::lockfile::is_lockfile(&dep.source))
+        .filter(|dep| dep.resolved && crate::engine::cve::is_lockfile(&dep.source))
         .map(|dep| file_name(&dep.source))
         .collect();
     let unresolved = deps.iter().filter(|dep| !dep.resolved).count();

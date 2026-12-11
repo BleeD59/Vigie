@@ -1,10 +1,8 @@
+//! Dépendances déclarées dans les manifestes et règles locales associées
+//! (versions non figées, versions divergentes). Les vulnérabilités sont
+//! traitées hors ligne par `crate::sca`.
+
 pub mod manifest;
-pub mod osv;
-pub mod registry;
-
-use std::time::Duration;
-
-use futures::stream::{self, StreamExt};
 
 use crate::category::Category;
 use crate::types::{Issue, Severity as IssueSeverity};
@@ -38,175 +36,11 @@ impl PackageManager {
     }
 }
 
-/// URL de l'advisory (GitHub pour les GHSA, OSV sinon).
-fn advisory_url(id: &str) -> String {
-    if id.starts_with("GHSA") {
-        format!("https://github.com/advisories/{id}")
-    } else {
-        format!("https://osv.dev/vulnerability/{id}")
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct Dependency {
     pub manager: PackageManager,
     pub name: String,
     pub version_spec: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Severity {
-    Unknown,
-    Low,
-    Medium,
-    High,
-    Critical,
-}
-
-#[derive(Debug, Clone)]
-pub struct Advisory {
-    pub id: String,
-    pub severity: Severity,
-    pub summary: String,
-}
-
-#[derive(Debug, Clone)]
-pub struct DependencyStatus {
-    pub dep: Dependency,
-    pub latest: Option<String>,
-    pub is_outdated: bool,
-    pub advisories: Vec<Advisory>,
-}
-
-const CONCURRENCY: usize = 10;
-
-/// Budget global pour TOUT le manifest (toutes dépendances confondues). Un
-/// registre/OSV lent retimeout à 5s par appel, mais avec beaucoup de
-/// dépendances (buffer_unordered à 10 en vol) ça peut quand même s'accumuler
-/// — mieux vaut renvoyer les statuts déjà obtenus que de laisser tout le
-/// rapport bloqué en attendant les derniers.
-const CHECK_ALL_BUDGET: Duration = Duration::from_secs(20);
-
-pub async fn check_all(deps: Vec<Dependency>) -> Vec<DependencyStatus> {
-    let client = reqwest::Client::builder()
-        .user_agent("herald/0.1 (dependency-checker)")
-        .timeout(Duration::from_secs(5))
-        .build()
-        .unwrap_or_default();
-
-    let checks = stream::iter(deps)
-        .map(|dep| check_one(&client, dep))
-        .buffer_unordered(CONCURRENCY);
-
-    tokio::time::timeout(CHECK_ALL_BUDGET, checks.collect())
-        .await
-        .unwrap_or_default()
-}
-
-async fn check_one(client: &reqwest::Client, dep: Dependency) -> DependencyStatus {
-    let current = clean_version(&dep.version_spec);
-
-    // Une contrainte partielle (`tokio = "1"`, `^4`) ne dit rien de la version
-    // installée : l'interroger comme `1.0.0` produit des faux positifs.
-    let exact = semver::Version::parse(&current).is_ok();
-    let (latest, advisories) =
-        tokio::join!(registry::latest(client, dep.manager, &dep.name), async {
-            if exact {
-                osv::query(client, &dep.name, &current, dep.manager.osv_ecosystem()).await
-            } else {
-                Vec::new()
-            }
-        },);
-
-    DependencyStatus {
-        is_outdated: is_outdated(&current, latest.as_deref()),
-        dep,
-        latest,
-        advisories,
-    }
-}
-
-fn clean_version(spec: &str) -> String {
-    spec.trim_start_matches(|c: char| !c.is_ascii_digit())
-        .to_string()
-}
-
-fn is_outdated(current: &str, latest: Option<&str>) -> bool {
-    match (
-        semver::Version::parse(current).ok(),
-        latest.and_then(|l| semver::Version::parse(l).ok()),
-    ) {
-        (Some(cur), Some(lat)) => lat > cur,
-        _ => false,
-    }
-}
-
-fn sev_rank(s: Severity) -> u8 {
-    match s {
-        Severity::Unknown => 0,
-        Severity::Low => 1,
-        Severity::Medium => 2,
-        Severity::High => 3,
-        Severity::Critical => 4,
-    }
-}
-
-/// UN seul relevé par dépendance à problème (pas de doublon) : la vulnérabilité
-/// la plus grave si elle est vulnérable, sinon « obsolète ». Les dépendances
-/// saines (à jour, sans advisory) ne produisent rien.
-pub fn to_issues(statuses: &[DependencyStatus]) -> Vec<Issue> {
-    let mut issues = Vec::new();
-
-    for s in statuses {
-        if let Some(worst) = s.advisories.iter().max_by_key(|a| sev_rank(a.severity)) {
-            let extra = s.advisories.len() - 1;
-            let suffix = match extra {
-                0 => String::new(),
-                1 => " (+1 autre)".to_string(),
-                n => format!(" (+{n} autres)"),
-            };
-            // Suffixes parsables côté front : « · maj: <version> » + « · doc: <url> ».
-            let maj = s
-                .latest
-                .as_deref()
-                .map(|l| format!(" · maj: {l}"))
-                .unwrap_or_default();
-            issues.push(Issue {
-                rule: "vulnerable-dependency".into(),
-                category: Category::Dependencies,
-                severity: map_severity(worst.severity),
-                message: format!(
-                    "{} ({}): {} [{}]{}{} · doc: {}",
-                    s.dep.name,
-                    s.dep.version_spec,
-                    worst.summary,
-                    worst.id,
-                    suffix,
-                    maj,
-                    advisory_url(&worst.id)
-                ),
-                line: 0,
-                column: 0,
-            });
-        } else if s.is_outdated {
-            issues.push(Issue {
-                rule: "outdated-dependency".into(),
-                category: Category::Dependencies,
-                severity: IssueSeverity::Info,
-                message: format!(
-                    "{} ({}) obsolète · maj: {} · doc: {}",
-                    s.dep.name,
-                    s.dep.version_spec,
-                    s.latest.as_deref().unwrap_or("?"),
-                    s.dep.manager.doc_url(&s.dep.name)
-                ),
-                line: 0,
-                column: 0,
-            });
-        }
-    }
-
-    issues
 }
 
 /// Version non figée (`"*"`, `"latest"`…) : le paquet réellement installé peut
@@ -284,12 +118,4 @@ pub fn to_duplicate_version_issues(all: &[(usize, Dependency)]) -> Vec<(usize, I
 fn is_wildcard_spec(spec: &str) -> bool {
     let s = spec.trim().trim_start_matches(['^', '~', '=']).trim();
     s.eq_ignore_ascii_case("*") || s.eq_ignore_ascii_case("latest") || s == "x" || s == "x.x.x"
-}
-
-fn map_severity(sev: Severity) -> IssueSeverity {
-    match sev {
-        Severity::Critical | Severity::High => IssueSeverity::Error,
-        Severity::Medium => IssueSeverity::Warning,
-        Severity::Low | Severity::Unknown => IssueSeverity::Info,
-    }
 }

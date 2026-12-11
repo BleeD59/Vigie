@@ -7,6 +7,33 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Ajouté
+- Analyse des dépendances **hors ligne** : base OSV locale (SQLite) construite
+  depuis les exports officiels `<ECOSYSTEM>/all.zip` (`vigie bases build`),
+  évaluation des plages SEMVER/ECOSYSTEM, versions comparées par écosystème.
+- Lockfiles lus par le moteur (repris de l'app) : package-lock, npm-shrinkwrap,
+  yarn.lock, pnpm-lock, Cargo.lock, poetry.lock, uv.lock, Pipfile.lock,
+  composer.lock, go.mod et désormais go.sum ; dépendances transitives
+  vérifiées par le CLI comme par l'app.
+- Section « Contrôles non effectués ou partiels » (champ JSON `checks`) :
+  base absente, base périmée (seuil `freshness_days`), écosystème non couvert,
+  lockfile illisible, budget de temps dépassé.
+- `vigie status` (état et fraîcheur des bases) et `vigie scan --online`
+  (API OSV, seul mode réseau, à la demande).
+- Dépôt de test `tests/fixtures/vulnerable-app` et tests d'intégration
+  (avec et sans base).
+
+### Corrigé
+- Hors ligne, les erreurs réseau d'OSV et des registres étaient avalées
+  (zéro alerte au lieu d'un avertissement) : le moteur n'a plus de client
+  réseau par défaut (vérifié en CI).
+- Une contrainte partielle (`tokio = "1"`) était vérifiée comme `1.0.0`
+  (faux positif critique).
+
+### Supprimé
+- Vérification « dépendance obsolète » par les registres en ligne (signalée
+  comme contrôle non effectué).
+
 ### Modifié
 - Renommage complet de Herald en Vigie : crates `vigie-engine` et `vigie-cli`
   (binaire `vigie`), app de bureau `vigie-desktop` (« Vigie »).

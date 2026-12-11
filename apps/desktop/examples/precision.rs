@@ -95,7 +95,11 @@ fn main() {
             rule_sources: sources.clone(),
             ..Config::default()
         };
-        let request = AnalyzeRequest { files, git: None };
+        let request = AnalyzeRequest {
+            files,
+            git: None,
+            root: None,
+        };
         let response = runtime.block_on(vigie_engine::analyze(&request, &config));
         let code: BTreeMap<&str, &str> = request
             .files

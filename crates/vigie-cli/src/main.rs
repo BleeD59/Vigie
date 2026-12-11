@@ -1,7 +1,10 @@
 //! CLI Vigie : audit local de code avec le moteur `vigie-engine`, sans IA.
 //!
-//!   vigie scan [chemin]          analyse un fichier ou un dossier (défaut : ".")
-//!   vigie scan [chemin] --json   sortie JSON (compatible Herald)
+//!   vigie scan [chemin]            analyse un fichier ou un dossier (défaut : ".")
+//!   vigie scan [chemin] --json     sortie JSON (compatible Herald)
+//!   vigie scan [chemin] --online   vulnérabilités via l'API OSV (réseau)
+//!   vigie status                   état et fraîcheur des bases locales
+//!   vigie bases build …            construit une base OSV depuis des exports
 //!
 //! Code de sortie : 0 sans erreur, 1 si au moins une erreur est trouvée,
 //! 2 en cas d'usage invalide ou de cible illisible.
@@ -15,8 +18,11 @@ use walkdir::{DirEntry, WalkDir};
 
 use vigie_engine::config::Config;
 use vigie_engine::dependencies::manifest;
+use vigie_engine::kb::{self, BaseState, Bases};
 use vigie_engine::language::Language;
-use vigie_engine::types::{AnalyzeRequest, FileInput, Severity};
+use vigie_engine::sca::{AdvisorySource, osv};
+use vigie_engine::types::{AnalyzeRequest, CheckStatus, FileInput, Severity};
+use vigie_engine::util::date;
 
 const WIDTH: usize = 80;
 
@@ -41,6 +47,35 @@ enum Command {
         /// Sortie JSON (format Herald, enrichi).
         #[arg(long)]
         json: bool,
+        /// Interroge l'API OSV en ligne pour les vulnérabilités des dépendances
+        /// (seuls noms, écosystèmes et versions sont envoyés). Sans cette
+        /// option, aucun accès réseau.
+        #[arg(long)]
+        online: bool,
+    },
+    /// Affiche l'état et la fraîcheur des bases locales.
+    Status,
+    /// Gestion des bases locales (construction, pour la CI de publication).
+    Bases {
+        #[command(subcommand)]
+        command: BasesCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum BasesCommand {
+    /// Construit une base OSV et son manifeste à partir d'exports officiels
+    /// `<ECOSYSTEM>/all.zip` déjà téléchargés (aucun accès réseau).
+    Build {
+        /// Export d'un écosystème : `npm=chemin/all.zip` (option répétable).
+        #[arg(long = "osv-zip", value_name = "ECOSYSTEME=ZIP", required = true)]
+        osv_zip: Vec<String>,
+        /// Dossier de sortie (créé) : `osv.sqlite` + `manifest.json`.
+        #[arg(long)]
+        out: PathBuf,
+        /// Date des données (secondes Unix) ; défaut : maintenant.
+        #[arg(long)]
+        date: Option<u64>,
     },
 }
 
@@ -48,8 +83,101 @@ enum Command {
 async fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
-        Command::Scan { path, json } => scan(&path, json).await,
+        Command::Scan { path, json, online } => scan(&path, json, online).await,
+        Command::Status => status(),
+        Command::Bases {
+            command: BasesCommand::Build { osv_zip, out, date },
+        } => bases_build(&osv_zip, &out, date),
     }
+}
+
+fn status() -> ExitCode {
+    let config = Config::load(Path::new("."));
+    let bases = Bases::installed();
+    let now = date::unix_now();
+    println!("Bases locales : {}", bases.dir().display());
+    let state = bases.state(kb::OSV_BASE, kb::OSV_FILE, config.bases.freshness_days, now);
+    let mark = match &state {
+        BaseState::Missing { .. } => "x",
+        BaseState::Present { stale: true, .. } => "!",
+        BaseState::Present { .. } => "ok",
+    };
+    println!(
+        "  {mark} OSV : {}",
+        state.describe(config.bases.freshness_days)
+    );
+    if let BaseState::Present { ecosystems, .. } = &state {
+        println!("       écosystèmes : {}", ecosystems.join(", "));
+    }
+    ExitCode::SUCCESS
+}
+
+fn bases_build(zips: &[String], out: &Path, date_arg: Option<u64>) -> ExitCode {
+    let built_at = date_arg.unwrap_or_else(date::unix_now);
+    if let Err(e) = std::fs::create_dir_all(out) {
+        eprintln!("vigie: impossible de créer {} : {e}", out.display());
+        return ExitCode::from(2);
+    }
+    let db_path = out.join(kb::OSV_FILE);
+    let mut builder = match osv::Builder::create(&db_path) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("vigie: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    for spec in zips {
+        let Some((ecosystem, zip)) = spec.split_once('=') else {
+            eprintln!("vigie: --osv-zip attend ECOSYSTEME=chemin, reçu « {spec} »");
+            return ExitCode::from(2);
+        };
+        match builder.add_zip(ecosystem, Path::new(zip)) {
+            Ok(n) => eprintln!("  {ecosystem} : {n} fiches"),
+            Err(e) => {
+                eprintln!("vigie: {zip} : {e}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let info = match builder.finish(built_at) {
+        Ok(info) => info,
+        Err(e) => {
+            eprintln!("vigie: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let manifest = kb::Manifest {
+        format: 1,
+        version: date::iso_date(built_at),
+        created: built_at,
+        bases: vec![kb::BaseEntry {
+            name: kb::OSV_BASE.into(),
+            date: built_at,
+            source: "https://osv-vulnerabilities.storage.googleapis.com/<ECOSYSTEM>/all.zip".into(),
+            ecosystems: info.ecosystems.clone(),
+            files: vec![kb::FileEntry {
+                path: kb::OSV_FILE.into(),
+                sha256: String::new(),
+            }],
+        }],
+    };
+    let text = match serde_json::to_string_pretty(&manifest) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("vigie: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if let Err(e) = std::fs::write(out.join(kb::MANIFEST), text) {
+        eprintln!("vigie: {e}");
+        return ExitCode::from(2);
+    }
+    eprintln!(
+        "Base OSV construite : {} fiches, écosystèmes {}",
+        info.vulns,
+        info.ecosystems.join(", ")
+    );
+    ExitCode::SUCCESS
 }
 
 /// Dossier dont la configuration s'applique : la cible si c'est un dossier,
@@ -65,7 +193,7 @@ fn config_dir(target: &Path) -> PathBuf {
     }
 }
 
-async fn scan(target: &Path, as_json: bool) -> ExitCode {
+async fn scan(target: &Path, as_json: bool, online: bool) -> ExitCode {
     if !target.exists() {
         eprintln!("vigie: cible introuvable : {}", target.display());
         return ExitCode::from(2);
@@ -77,8 +205,18 @@ async fn scan(target: &Path, as_json: bool) -> ExitCode {
         return ExitCode::from(2);
     }
 
-    let request = AnalyzeRequest { files, git: None };
-    let response = vigie_engine::analyze(&request, &config).await;
+    let root = target.is_dir().then(|| target.to_path_buf());
+    let request = AnalyzeRequest {
+        files,
+        git: None,
+        root,
+    };
+    let source = if online {
+        AdvisorySource::Online(Bases::installed())
+    } else {
+        AdvisorySource::Local(Bases::installed())
+    };
+    let response = vigie_engine::analyze_with(&request, &config, &source).await;
 
     if as_json {
         match serde_json::to_string_pretty(&response) {
@@ -199,6 +337,23 @@ fn print_human(response: &vigie_engine::types::AnalyzeResponse) {
                 "  {icon} {location:<40}  {:<40}  {}",
                 issue.message, issue.rule
             );
+        }
+        println!();
+    }
+
+    let incomplete: Vec<_> = response.incomplete_checks().collect();
+    if !incomplete.is_empty() {
+        let prefix = "== CONTRÔLES NON EFFECTUÉS OU PARTIELS ";
+        println!(
+            "{prefix}{}\n",
+            "=".repeat(WIDTH.saturating_sub(prefix.chars().count()))
+        );
+        for check in incomplete {
+            let mark = match check.status {
+                CheckStatus::Skipped => "x non effectué",
+                _ => "! partiel",
+            };
+            println!("  {mark} — {} : {}", check.label, check.detail);
         }
         println!();
     }
