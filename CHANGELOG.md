@@ -143,6 +143,9 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   comme contrôle non effectué).
 
 ### Modifié
+- README définitif : installation, mode air-gap, mise à jour des bases,
+  lecture du rapport, intégration continue, crédits Herald et liste de ce
+  que Vigie ne couvre pas.
 - Code de sortie de `vigie scan` piloté par `--fail-on` (défaut : erreur).
 - Dépôt public : jeton GitHub facultatif pour `vigie update`.
 - Les releases de bases ne sont plus marquées « Latest ».
