@@ -126,8 +126,9 @@ Les plugins sont lancés avec leurs options hors ligne (VERIFICATIONS.md), dans 
 | App de bureau « Vigie » | GPUI, mêmes bases | idem (notarisation macOS hors périmètre tant qu'il n'y a pas de compte Apple Developer) |
 | Image `ghcr.io/bleed59/vigie:full` | CLI + plugins (Opengrep, Trivy, Checkov, gitleaks, TruffleHog, ZAP, Nuclei) + bases | cosign + SBOM attesté. Semgrep **règles exclues** (licence). |
 
-## 8. Décisions à valider
+## 8. Décisions validées (2026-12-11)
 
-1. **Visibilité du dépôt** : BleeD59/Vigie est privé. Les releases (bases, binaires) et l'image ghcr.io d'un dépôt privé exigent un jeton pour être téléchargées, ce qui casse `vigie update` sans compte. → dépôt public recommandé (cohérent avec l'AGPL).
-2. **Clé minisign de Vigie** : à générer par le mainteneur, la clé privée stockée en secret GitHub (`VIGIE_MINISIGN_KEY`), la clé publique commitée et compilée dans le binaire.
-3. **CI de l'app de bureau** : GPUI exige des dépendances système (Linux : libxkbcommon, Vulkan…). La CI construit le moteur et le CLI sur Linux, l'app sur macOS comme Herald.
+1. **Dépôt privé** : les releases (bases, binaires) d'un dépôt privé exigent une authentification. `vigie update` utilise donc un jeton GitHub en lecture seule fourni par l'utilisateur (`VIGIE_GITHUB_TOKEN`, ou `github_token_file` dans `vigie.toml`), jamais écrit dans les logs ni les rapports. L'image `ghcr.io/bleed59/vigie` est privée (`docker login ghcr.io` requis). Le mode air-gap (`vigie bundle`) n'en dépend pas.
+2. **Clé minisign de Vigie** : Ed25519, identifiant `8E3164C640174549`, clé publique `RWRJRRdAxmQxju8q8N8ZQfmpGX8+wfZ4epA4SZgNcXimbaFJtbOACS9h` (fichier `keys/vigie.pub`, compilée dans le binaire). Clé privée chiffrée et mot de passe en secrets GitHub (`VIGIE_MINISIGN_KEY`, `VIGIE_MINISIGN_PASSWORD`). Les tests utilisent une clé de test distincte.
+3. **Fusion des PR** : squash merge par l'agent quand la CI est verte.
+4. **CI** : moteur et CLI sur Linux (`ubuntu-24.04`) à chaque PR ; app de bureau sur macOS seulement quand `apps/desktop/**` change (minutes macOS décomptées ×10 sur un dépôt privé).
