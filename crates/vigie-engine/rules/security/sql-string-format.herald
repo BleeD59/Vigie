@@ -7,24 +7,27 @@ rule sql-string-format {
   dedupe line
   lang rust {
     pattern (macro_invocation) @match
-    where @match ~ /(?i)\b(select|insert\s+into|update|delete\s+from)\b/
+    where @match ~ /(?i)\b(select\b[\s\S]*\bfrom|insert\s+into|update\s+[`"\w.]+\s+set|delete\s+from)\b/
       and @match ~ /\{[a-zA-Z0-9_]*\}/
   }
   lang py {
     pattern (string) @match
-    where @match ~ /(?i)\b(select|insert\s+into|update|delete\s+from)\b/
+    where @match ~ /(?i)\b(select\b[\s\S]*\bfrom|insert\s+into|update\s+[`"\w.]+\s+set|delete\s+from)\b/
       and @match ~ /\{[a-zA-Z0-9_]*\}/
   }
   lang go {
     pattern (call_expression) @match
     where @match ~ /Sprintf\s*\(/
-      and @match ~ /(?i)\b(select|insert\s+into|update|delete\s+from)\b/
+      and @match ~ /(?i)\b(select\b[\s\S]*\bfrom|insert\s+into|update\s+[`"\w.]+\s+set|delete\s+from)\b/
   }
 
   tests {
     rust {
       "fn q() { let s = format!(\"SELECT * FROM t WHERE id = {}\", id); }" => fail
       "fn q() { let s = format!(\"hello {}\", name); }" => pass
+      "fn q() { let s = format!(\"UPDATE users SET name = '{}'\", n); }" => fail
+      "fn m() { let s = format!(\"base absente — exécutez `vigie update` ({n} dépendances)\"); }" => pass
+      "fn m() { let s = format!(\"select the {item} you want\"); }" => pass
     }
     py {
       "q = f\"SELECT * FROM t WHERE id = {uid}\"" => fail
