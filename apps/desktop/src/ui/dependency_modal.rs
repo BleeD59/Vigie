@@ -12,7 +12,7 @@ use gpui::{
     SharedString, Task, div, prelude::*, px,
 };
 
-use super::app::HeraldApp;
+use super::app::VigieApp;
 use super::components::{Button, ButtonVariant, Icon, IconName, SeverityLabel};
 use super::home::count_label;
 use crate::engine::cve::{self, Dependency};
@@ -53,7 +53,7 @@ pub(super) struct DependencyModal {
     _ticker: Option<Task<()>>,
 }
 
-impl HeraldApp {
+impl VigieApp {
     /// Ouvre la modale d'un paquet du projet affiché.
     pub(super) fn open_dependency_modal(
         &mut self,
@@ -335,7 +335,7 @@ impl HeraldApp {
                 .text_size(metrics::TEXT_SM)
                 .text_color(theme.ink_muted)
                 .child(format!(
-                    "Herald ne connaît pas encore l'outil de l'écosystème {}.",
+                    "Vigie ne connaît pas encore l'outil de l'écosystème {}.",
                     dep.ecosystem
                 )),
         };

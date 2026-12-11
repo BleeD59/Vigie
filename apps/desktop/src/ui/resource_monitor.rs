@@ -1,4 +1,4 @@
-//! Ressources consommées par Herald pendant une analyse : une barre d'état en bas
+//! Ressources consommées par Vigie pendant une analyse : une barre d'état en bas
 //! de la fenêtre affiche la mémoire vive du processus, une courbe de la mémoire
 //! depuis le lancement, le pic, la part due à l'analyse et le processeur. À la
 //! fin, elle garde le bilan (courbe, pic, durée) jusqu'à la fermeture de la carte.
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use gpui::{FontWeight, PathBuilder, Pixels, Task, canvas, div, point, prelude::*, px};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
-use super::app::HeraldApp;
+use super::app::VigieApp;
 use crate::theme::{Theme, fonts, metrics};
 
 const SAMPLE_EVERY: Duration = Duration::from_millis(500);
@@ -29,7 +29,7 @@ const SPARK_H: Pixels = px(16.);
 const SPARK_STROKE: Pixels = px(1.5);
 const SPARK_BASE: Pixels = px(1.);
 
-/// Une mesure du processus Herald.
+/// Une mesure du processus Vigie.
 #[derive(Clone, Copy)]
 struct Sample {
     /// Mémoire résidente, en octets.
@@ -146,7 +146,7 @@ impl ResourceTrace {
 }
 
 /// Mesure les ressources tant que l'analyse en cours n'est pas terminée.
-pub(super) fn spawn_monitor(cx: &mut Context<HeraldApp>) -> Task<()> {
+pub(super) fn spawn_monitor(cx: &mut Context<VigieApp>) -> Task<()> {
     cx.spawn(async move |this, cx| {
         let mut sampler = Sampler::new();
         loop {
@@ -179,7 +179,7 @@ pub(super) fn spawn_monitor(cx: &mut Context<HeraldApp>) -> Task<()> {
     })
 }
 
-impl HeraldApp {
+impl VigieApp {
     /// Barre d'état en bas de la fenêtre, tant qu'une analyse est affichée.
     pub(super) fn render_resource_bar(&self, theme: Theme) -> Option<gpui::AnyElement> {
         let run = self.analysis_run.as_ref()?;
@@ -213,7 +213,7 @@ impl HeraldApp {
                     .child(if over {
                         "Ressources de l'analyse"
                     } else {
-                        "Ressources de Herald"
+                        "Ressources de Vigie"
                     }),
             );
         if !over {

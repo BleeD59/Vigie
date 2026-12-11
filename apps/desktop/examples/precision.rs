@@ -23,10 +23,10 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
-use herald_engine::category::Category;
-use herald_engine::config::Config;
-use herald_engine::dependencies::manifest;
-use herald_engine::types::AnalyzeRequest;
+use vigie_engine::category::Category;
+use vigie_engine::config::Config;
+use vigie_engine::dependencies::manifest;
+use vigie_engine::types::AnalyzeRequest;
 
 const CONTEXT_LINES: usize = 2;
 const MAX_LINE_CHARS: usize = 180;
@@ -47,11 +47,11 @@ fn main() {
         .enable_all()
         .build()
         .expect("runtime Tokio");
-    // `HERALD_PRECISION_BASELINE=1` : règles du moteur seules, sans filtre ni
+    // `VIGIE_PRECISION_BASELINE=1` : règles du moteur seules, sans filtre ni
     // règles de l'app (mesure de référence).
-    let keep_all = std::env::var_os("HERALD_PRECISION_BASELINE").is_some();
+    let keep_all = std::env::var_os("VIGIE_PRECISION_BASELINE").is_some();
     let sources: Vec<String> = if keep_all {
-        herald_engine::dsl::builtin_rules()
+        vigie_engine::dsl::builtin_rules()
             .into_iter()
             .map(|rule| rule.source.to_owned())
             .collect()
@@ -96,7 +96,7 @@ fn main() {
             ..Config::default()
         };
         let request = AnalyzeRequest { files, git: None };
-        let response = runtime.block_on(herald_engine::analyze(&request, &config));
+        let response = runtime.block_on(vigie_engine::analyze(&request, &config));
         let code: BTreeMap<&str, &str> = request
             .files
             .iter()

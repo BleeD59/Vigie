@@ -1,4 +1,4 @@
-//! Charte graphique Async Herald : couleurs, polices et métriques.
+//! Charte graphique Vigie : couleurs, polices et métriques.
 //!
 //! Les couleurs reprennent `heraldapp-rs/style/_theme.scss` (or, encre brune,
 //! fond crème).
@@ -123,17 +123,17 @@ pub struct Theme {
     pub danger: Hsla,
     pub track: Hsla,
 
-    /// Emblème animé du Herald (`herald-pro-animated.svg`).
+    /// Emblème animé du Vigie (`herald-pro-animated.svg`).
     pub emblem_wing: Hsla,
     pub emblem_wing_deep: Hsla,
     pub emblem_line: Hsla,
     /// Or du héraut : auréoles, ailes des titres, courbe de la note.
     pub halo: Hsla,
     /// Bandeau « Le héraut annonce » : fond et bordure.
-    pub herald_bg: Hsla,
-    pub herald_border: Hsla,
+    pub vigie_bg: Hsla,
+    pub vigie_border: Hsla,
     /// Texte des titres ornés d'ailes.
-    pub herald_text: Hsla,
+    pub vigie_text: Hsla,
 
     pub code_bg: Hsla,
     pub code_text: Hsla,
@@ -192,9 +192,9 @@ impl Theme {
             emblem_wing_deep: hex(0xF3E6C4),
             emblem_line: hex(0xB8914A),
             halo: hex(0xC8A96A),
-            herald_bg: hex(0xFDF7E6),
-            herald_border: hex(0xE6D6A8),
-            herald_text: hex(0x9A7A3A),
+            vigie_bg: hex(0xFDF7E6),
+            vigie_border: hex(0xE6D6A8),
+            vigie_text: hex(0x9A7A3A),
 
             code_bg: hex(0xFBF8F1),
             code_text: hex(0x2B2318),
@@ -239,9 +239,9 @@ impl Theme {
             emblem_wing_deep: hex(0x3A301F),
             emblem_line: hex(0xC8A96A),
             halo: hex(0xC8A96A),
-            herald_bg: hex(0x2A2317),
-            herald_border: hex(0x4A3D22),
-            herald_text: hex(0xE0BE72),
+            vigie_bg: hex(0x2A2317),
+            vigie_border: hex(0x4A3D22),
+            vigie_text: hex(0xE0BE72),
 
             code_bg: hex(0x201C16),
             code_text: hex(0xE6DFD2),

@@ -1,6 +1,6 @@
 use std::fmt;
 
-/// Note de A+ à F, mêmes paliers que `score::grade_of` du moteur `herald-engine`.
+/// Note de A+ à F, mêmes paliers que `score::grade_of` du moteur `vigie-engine`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Grade {
     APlus,
@@ -130,7 +130,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn score_boundaries_match_herald_scale() {
+    fn score_boundaries_match_vigie_scale() {
         assert_eq!(Grade::from_score(100), Grade::APlus);
         assert_eq!(Grade::from_score(97), Grade::APlus);
         assert_eq!(Grade::from_score(96), Grade::A);
@@ -147,7 +147,7 @@ mod tests {
         for score in 0..=100u8 {
             assert_eq!(
                 Grade::from_score(score).label(),
-                herald_engine::score::grade_of(u32::from(score)).label()
+                vigie_engine::score::grade_of(u32::from(score)).label()
             );
         }
     }

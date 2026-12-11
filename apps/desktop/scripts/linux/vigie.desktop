@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Vigie
+GenericName=Analyse de code
+Comment=Analyse de code locale
+Exec=vigie-desktop
+Icon=async-vigie
+Terminal=false
+Categories=Development;
+StartupWMClass=vigie-desktop

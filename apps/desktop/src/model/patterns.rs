@@ -1,4 +1,4 @@
-//! Patterns de conception suivis par Herald (catégorie « Pattern » du moteur) :
+//! Patterns de conception suivis par Vigie (catégorie « Pattern » du moteur) :
 //! pour chacun, les règles qui le vérifient, un schéma « à éviter / à faire »,
 //! pourquoi il compte et deux astuces. L'onglet « Patterns » d'un projet en fait
 //! une boîte par pattern, avec les endroits du code qui s'en écartent.

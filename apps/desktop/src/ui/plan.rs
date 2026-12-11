@@ -4,7 +4,7 @@
 use gpui::{AnyElement, FontWeight, Window, div, prelude::*, px};
 
 use super::analysis::{rerun_button, severity_color, short_points};
-use super::app::{HeraldApp, WorkspaceView};
+use super::app::{VigieApp, WorkspaceView};
 use super::components::{Button, ButtonVariant, Icon, IconName, grade_color};
 use super::home::count_label;
 use crate::export::Format;
@@ -31,7 +31,7 @@ const CHECK_SIZE: gpui::Pixels = px(16.);
 const GAIN_WIDTH: gpui::Pixels = px(56.);
 const BIG_GRADE: gpui::Pixels = px(120.);
 
-impl HeraldApp {
+impl VigieApp {
     /// Ouvre le groupe `gi` dans l'onglet Code, sur sa première occurrence.
     pub(super) fn open_group_in_code(
         &mut self,
@@ -226,7 +226,6 @@ impl HeraldApp {
             .flex_col()
             .gap(metrics::SPACE_2)
             .child(rerun_button(
-                self.usage(),
                 self.is_analyzing(&project.path),
                 true,
                 theme,
@@ -304,7 +303,8 @@ impl HeraldApp {
             }
         };
         let name = crate::export::file_name(&project.name, report, format);
-        let directory = dirs::download_dir()
+        let directory = directories::UserDirs::new()
+            .and_then(|d| d.download_dir().map(std::path::Path::to_path_buf))
             .or_else(crate::paths::home_dir)
             .unwrap_or_default();
         let target = cx.prompt_for_new_path(&directory, Some(&name));
@@ -330,7 +330,7 @@ fn filter_notice(
     category: Category,
     empty: bool,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement {
     div()
         .flex()
@@ -385,7 +385,7 @@ fn plan_row(
     open: bool,
     report: &AnalysisReport,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> AnyElement {
     let group = &report.groups()[gi];
     let resolved = report.is_group_resolved(gi);
@@ -543,7 +543,7 @@ fn plan_detail(
     report: &AnalysisReport,
     root: &std::path::Path,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> AnyElement {
     let group = &report.groups()[gi];
     let first = &report.issues[group.occurrences[0]];
@@ -701,7 +701,7 @@ fn panel_toggle(
     id: &'static str,
     icon: IconName,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement {
     div()
         .id(id)
@@ -720,7 +720,7 @@ fn panel_toggle(
 fn collapsed_aside(
     report: &AnalysisReport,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> AnyElement {
     let grade = Grade::from_score(report.projected_score());
     div()
@@ -877,7 +877,7 @@ fn score_aside(
 }
 
 /// « Faux positif » (ouvre la modale de signalement) et « Ouvrir ».
-fn row_actions(gi: usize, theme: Theme, cx: &mut Context<HeraldApp>) -> AnyElement {
+fn row_actions(gi: usize, theme: Theme, cx: &mut Context<VigieApp>) -> AnyElement {
     div()
         .flex()
         .items_center()

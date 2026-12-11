@@ -18,11 +18,6 @@ impl ProgressBar {
             track: theme.track,
         }
     }
-
-    pub fn fill(mut self, fill: Hsla) -> Self {
-        self.fill = fill;
-        self
-    }
 }
 
 impl RenderOnce for ProgressBar {

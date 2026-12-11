@@ -2,14 +2,14 @@
 
 use gpui::{ClickEvent, FontWeight, SharedString, Window, div, prelude::*, px};
 
-use super::app::{ALERTS_ENABLED, HeraldApp, Screen};
-use super::components::{GradeText, Icon, IconName, Logo, ProgressBar};
+use super::app::{ALERTS_ENABLED, Screen, VigieApp};
+use super::components::{GradeText, Icon, IconName, Logo};
 use crate::theme::{Theme, fonts, metrics};
 
 const SIDEBAR_WIDTH: gpui::Pixels = px(232.);
 const LOGO_SIZE: gpui::Pixels = px(26.);
 
-impl HeraldApp {
+impl VigieApp {
     pub(super) fn render_sidebar(
         &self,
         theme: Theme,
@@ -86,7 +86,7 @@ impl HeraldApp {
                             .font_family(fonts::DISPLAY)
                             .font_weight(FontWeight::BOLD)
                             .text_size(metrics::TEXT_MD)
-                            .child("Async Herald"),
+                            .child("Vigie"),
                     ),
             )
             .child(nav)
@@ -216,48 +216,13 @@ impl HeraldApp {
             })
     }
 
-    /// Compte et quota d'analyses du jour (version officielle), mention « local ».
+    /// Accès aux réglages et mention « local, sans IA ».
     fn render_plan(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let account_row = self.render_account_row(theme, cx);
-        let quota = match self.usage() {
-            Some(usage) => Some({
-                let warning = match usage.remaining() {
-                    Some(0) => Some("Quota atteint, il revient demain.".to_owned()),
-                    Some(1) if usage.is_low() => Some("Il reste 1 analyse aujourd'hui.".to_owned()),
-                    Some(n) if usage.is_low() => {
-                        Some(format!("Il reste {n} analyses aujourd'hui."))
-                    }
-                    _ => None,
-                };
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(metrics::SPACE_2)
-                    .child(div().text_size(metrics::TEXT_SM).child(usage.label()))
-                    // Pas de jauge sans limite (comptes admin).
-                    .when(usage.limit.is_some(), |this| {
-                        this.child(
-                            ProgressBar::new(usage.ratio(), theme)
-                                .when(usage.is_low(), |bar| bar.fill(theme.danger)),
-                        )
-                    })
-                    .children(warning.map(|text| {
-                        div()
-                            .text_size(metrics::TEXT_SM)
-                            .text_color(theme.danger)
-                            .child(text)
-                    }))
-                    .into_any_element()
-            }),
-            None => self.quota_note().map(|note| {
-                div()
-                    .text_size(metrics::TEXT_SM)
-                    .text_color(theme.ink_soft)
-                    .child(note)
-                    .into_any_element()
-            }),
-        };
-
+        let account_row = div().flex().justify_end().child(settings_link(
+            self.screen == super::app::Screen::Settings,
+            theme,
+            cx,
+        ));
         div()
             .flex()
             .flex_col()
@@ -266,8 +231,7 @@ impl HeraldApp {
             .pt(metrics::SPACE_4)
             .border_t_1()
             .border_color(theme.border_soft)
-            .children(quota)
-            .children(account_row)
+            .child(account_row)
             .child(
                 div()
                     .flex()
@@ -285,7 +249,7 @@ impl HeraldApp {
 pub(super) fn settings_link(
     active: bool,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement {
     div()
         .id("nav-settings")

@@ -1,7 +1,7 @@
-//! Règles maintenues par Herald Desktop (`rules/` à la racine du dépôt).
+//! Règles maintenues par Vigie Desktop (`rules/` à la racine du dépôt).
 //!
 //! Une règle de `rules/` remplace, à identifiant égal, celle du catalogue
-//! (herald.codes ou moteur) : c'est ainsi qu'une règle corrigée après la mesure
+//! (catalogue du moteur) : c'est ainsi qu'une règle corrigée après la mesure
 //! de précision (`examples/precision.rs`) s'applique sans toucher au moteur.
 //! `rules/precision.json` garde la précision mesurée de chaque règle de
 //! sécurité ; sous [`MIN_PRECISION`], ses relevés sont « À revoir » et ne
@@ -36,7 +36,7 @@ fn collect(dir: &'static Dir<'static>, out: &mut HashMap<String, &'static str>) 
         let Some(source) = file.contents_utf8() else {
             continue;
         };
-        match herald_engine::dsl::parse_meta(source) {
+        match vigie_engine::dsl::parse_meta(source) {
             Ok(meta) => {
                 out.insert(meta.id, source);
             }
@@ -54,7 +54,7 @@ pub fn merge(base: Vec<String>) -> Vec<String> {
     let local = sources();
     base.into_iter()
         .map(|source| {
-            herald_engine::dsl::parse_meta(&source)
+            vigie_engine::dsl::parse_meta(&source)
                 .ok()
                 .and_then(|meta| local.get(&meta.id))
                 .map_or(source, |local| (*local).to_owned())
@@ -65,7 +65,7 @@ pub fn merge(base: Vec<String>) -> Vec<String> {
 /// Catalogue intégré au moteur (hors ligne), avec les règles de l'app.
 pub fn builtin_sources() -> Vec<String> {
     merge(
-        herald_engine::dsl::builtin_rules()
+        vigie_engine::dsl::builtin_rules()
             .into_iter()
             .map(|rule| rule.source.to_owned())
             .collect(),
@@ -161,7 +161,7 @@ pub fn outside_attack_surface(rule: &str, path: &str, code: &str) -> bool {
     // Fichier de test isolé (`api.test.ts`, `keypair_test.go`, `.env.test`) :
     // le moteur garde exprès les règles de secrets dans les tests, la mesure
     // n'y a trouvé que des clés et des jetons de test.
-    herald_engine::prod_scope::is_non_prod_file(path)
+    vigie_engine::prod_scope::is_non_prod_file(path)
         || file.starts_with(".env.test")
         || file.contains(".min.")
         || is_minified(code)
@@ -272,7 +272,7 @@ pub(crate) fn examples(source: &str) -> Vec<(String, String, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use herald_engine::language::Language;
+    use vigie_engine::language::Language;
 
     /// Chaque règle de `rules/` relève ses cas `fail` et aucun de ses cas
     /// `pass` (dont les faux positifs trouvés sur le corpus).
@@ -283,7 +283,7 @@ mod tests {
         for (id, source) in sources() {
             for (lang, code, should_flag) in examples(source) {
                 let language = Language::from_name(&lang).expect("langage connu");
-                let flagged = herald_engine::dsl::run_source(source, &code, language)
+                let flagged = vigie_engine::dsl::run_source(source, &code, language)
                     .expect("règle valide")
                     .iter()
                     .any(|issue| &issue.rule == id);
@@ -323,7 +323,7 @@ mod tests {
     /// dans l'identifiant, qui la ferait ignorer silencieusement.
     #[test]
     fn local_rules_replace_engine_rules() {
-        let engine: Vec<String> = herald_engine::dsl::builtin_rules()
+        let engine: Vec<String> = vigie_engine::dsl::builtin_rules()
             .into_iter()
             .map(|rule| rule.id)
             .collect();
@@ -435,7 +435,7 @@ mod tests {
     /// les décisions de la dernière mesure.
     #[test]
     fn precision_file_drives_review() {
-        let known: Vec<String> = herald_engine::rules::list()
+        let known: Vec<String> = vigie_engine::rules::list()
             .into_iter()
             .map(|(id, _)| id)
             .collect();

@@ -1,16 +1,16 @@
 # Contribuer
 
-Merci de contribuer à Herald ! Le moyen le plus utile de contribuer : **ajouter
+Merci de contribuer à Vigie ! Le moyen le plus utile de contribuer : **ajouter
 des règles** `.herald`.
 
 ## Ajouter une règle
 
-1. Crée un fichier dans `crates/herald-engine/rules/<catégorie>/<id>.herald`.
+1. Crée un fichier dans `crates/vigie-engine/rules/<catégorie>/<id>.herald`.
    Catégories : `security`, `architecture`, `codesmell`, `reliability`,
    `performance`, `testing`, `pro-pattern`, `git`, `php`.
 2. Décris la **forme** du code à détecter et affine avec des conditions `when` /
    `where`. La grammaire complète est dans
-   [`crates/herald-engine/src/dsl/README.md`](crates/herald-engine/src/dsl/README.md).
+   [`crates/vigie-engine/src/dsl/README.md`](crates/vigie-engine/src/dsl/README.md).
 3. Ajoute des **tests inline** (`tests { … => fail | pass }`) : c'est la preuve
    « zéro faux positif ». Exemple :
 
@@ -29,9 +29,9 @@ des règles** `.herald`.
 ## Vérifier
 
 ```bash
-cargo build
-cargo test           # exécute la suite du moteur
-./target/debug/herald examples/   # essaie ta règle sur du code
+cargo build -p vigie-cli
+cargo test -p vigie-engine   # exécute la suite du moteur
+./target/debug/vigie scan examples/   # essaie ta règle sur du code
 ```
 
 Une règle n'est acceptée que si **tous ses exemples passent** et qu'elle ne

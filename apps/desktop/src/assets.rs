@@ -76,7 +76,7 @@ static FILES: &[(&str, &[u8])] = embed![
     "icons/sparkles.svg",
 ];
 
-/// Polices de la charte Herald (licence SIL OFL 1.1, voir `assets/fonts/OFL.md`).
+/// Polices de la charte Vigie (licence SIL OFL 1.1, voir `assets/fonts/OFL.md`).
 static FONTS: &[(&str, &[u8])] = embed![
     "fonts/inter-400.ttf",
     "fonts/inter-500.ttf",

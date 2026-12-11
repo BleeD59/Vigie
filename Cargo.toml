@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/herald-engine", "crates/herald-cli", "apps/desktop"]
+members = ["crates/vigie-engine", "crates/vigie-cli", "apps/desktop"]
 
 # Dépendances optimisées même en développement : GPUI non optimisé rend
 # l'éditeur et le défilement de l'app de bureau très lents. Le code des crates

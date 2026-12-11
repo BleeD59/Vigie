@@ -28,7 +28,7 @@ impl Severity {
     }
 }
 
-/// Catégorie de règle du moteur, avec les mêmes libellés que herald.codes.
+/// Catégorie de règle du moteur, avec les libellés de Herald.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Category {
     Security,
@@ -52,7 +52,7 @@ impl Category {
         Self::Tests,
     ];
 
-    /// Nom de catégorie du moteur et de l'API (`Category::name` de `herald-engine`).
+    /// Nom de catégorie du moteur et de l'API (`Category::name` de `vigie-engine`).
     pub fn from_engine(name: &str) -> Option<Self> {
         Some(match name {
             "security" => Self::Security,
@@ -110,7 +110,7 @@ impl Issue {
     }
 }
 
-/// Titre lisible tiré de l'identifiant d'une règle, comme sur herald.codes
+/// Titre lisible tiré de l'identifiant d'une règle, comme dans Herald
 /// (`leaked-secret` → « Leaked secret »).
 pub fn humanize_rule(id: &str) -> String {
     let text = id.replace(['-', '_'], " ");

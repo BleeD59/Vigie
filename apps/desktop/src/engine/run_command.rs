@@ -109,9 +109,9 @@ mod tests {
     fn runs_in_the_project_folder_and_reports_failure() {
         let dir = std::env::temp_dir();
         let output = Arc::new(Mutex::new(String::new()));
-        let fine = run(&dir, "echo herald-ok", Arc::clone(&output)).unwrap();
+        let fine = run(&dir, "echo vigie-ok", Arc::clone(&output)).unwrap();
         assert!(fine);
-        assert!(output.lock().unwrap().contains("herald-ok"));
+        assert!(output.lock().unwrap().contains("vigie-ok"));
         let failed = run(&dir, "exit 3", Arc::clone(&output)).unwrap();
         assert!(!failed);
     }

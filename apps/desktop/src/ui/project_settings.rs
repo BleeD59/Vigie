@@ -1,10 +1,10 @@
 //! Onglet « Paramètres » d'un projet : fichiers ignorés, règles désactivées
 //! et seuils. Deux modes, selon `engine::settings` :
 //!
-//! - **sans `herald.config.json`** (par défaut) : les réglages sont gardés dans
+//! - **sans `vigie.toml`** (par défaut) : les réglages sont gardés dans
 //!   l'app, sur cette machine, et rien n'est écrit dans le projet. La page les
 //!   montre en pastilles retirables ;
-//! - **avec `herald.config.json`** : le fichier fait foi. Il est affiché tel
+//! - **avec `vigie.toml`** : le fichier fait foi. Il est affiché tel
 //!   quel avec une note sur les lignes importantes, se modifie dans l'onglet
 //!   Code ou avec les pastilles « + », qui l'écrivent.
 
@@ -12,10 +12,10 @@ use gpui::{
     AnyElement, Entity, Focusable, FontWeight, Hsla, SharedString, Subscription, div, prelude::*,
     px,
 };
-use herald_engine::config::CONFIG_FILE;
 use serde_json::{Map, Value};
+use vigie_engine::config::CONFIG_FILE;
 
-use super::app::HeraldApp;
+use super::app::VigieApp;
 use super::components::{Button, ButtonVariant, Icon, IconName, TextInput, TextInputEvent};
 use super::home::surface;
 use crate::engine::settings::{self, Source};
@@ -96,7 +96,7 @@ pub(super) struct SettingsTab {
     _subscriptions: Vec<Subscription>,
 }
 
-impl HeraldApp {
+impl VigieApp {
     fn settings_source(&self) -> Option<(std::path::PathBuf, Source)> {
         let path = self.project()?.path.clone();
         let source = settings::source(&path);
@@ -111,7 +111,15 @@ impl HeraldApp {
         };
         match source {
             Source::File(_) => {
-                if let Err(err) = std::fs::write(path.join(CONFIG_FILE), text) {
+                let toml = match settings::json_to_toml(text) {
+                    Ok(toml) => toml,
+                    Err(err) => {
+                        self.settings_tab.error =
+                            Some(format!("Réglages invalides : {err}").into());
+                        return false;
+                    }
+                };
+                if let Err(err) = std::fs::write(path.join(CONFIG_FILE), toml) {
                     self.settings_tab.error =
                         Some(format!("Impossible d'écrire {CONFIG_FILE} : {err}").into());
                     return false;
@@ -287,7 +295,7 @@ impl HeraldApp {
                 .rounded(metrics::RADIUS_LG)
                 .bg(theme.accent_soft)
                 .border_1()
-                .border_color(theme.herald_border)
+                .border_color(theme.vigie_border)
                 .child(
                     div()
                         .flex_1()
@@ -456,7 +464,7 @@ impl HeraldApp {
             .into_any_element()
     }
 
-    /// `herald.config.json` présent : le fichier tel quel, qui fait foi.
+    /// `vigie.toml` présent : le fichier tel quel, qui fait foi.
     fn file_settings(&self, text: &str, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let parsed = serde_json::from_str::<Value>(text);
         surface(theme)
@@ -507,7 +515,7 @@ impl HeraldApp {
                         .text_size(metrics::TEXT_SM)
                         .text_color(theme.danger)
                         .child(format!(
-                            "Ligne {} : {err}. Tant que le fichier est invalide, Herald utilise les réglages recommandés.",
+                            "Ligne {} : {err}. Tant que le fichier est invalide, Vigie utilise les réglages recommandés.",
                             err.line()
                         )),
                 )
@@ -611,7 +619,7 @@ impl HeraldApp {
     }
 }
 
-impl HeraldApp {
+impl VigieApp {
     /// Propositions sous le champ « Désactiver la règle » : identifiant et
     /// titre ; un clic la désactive.
     fn rule_list(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -729,7 +737,7 @@ fn chip(
     removing: Removing,
     mono: bool,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> AnyElement {
     div()
         .flex()
@@ -771,7 +779,7 @@ fn pill(
     label: &'static str,
     adding: Adding,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement {
     div()
         .id(id)
@@ -1008,7 +1016,7 @@ mod tests {
         assert_eq!(value["rules"]["disable"][0], "console-log");
         assert_eq!(value["thresholds"]["maxFileLines"], 800);
         // Le moteur relit bien le fichier écrit.
-        let config: herald_engine::config::Config = serde_json::from_str(&text).unwrap();
+        let config: vigie_engine::config::Config = serde_json::from_str(&text).unwrap();
         assert_eq!(config.thresholds.max_file_lines, 800);
         assert_eq!(config.rules.disable, vec!["console-log"]);
     }
@@ -1055,7 +1063,7 @@ mod tests {
         let text = remove_setting(&text, &Removing::Ignore("dist".into())).unwrap();
         let text = remove_setting(&text, &Removing::Rule("console-log".into())).unwrap();
         let text = remove_setting(&text, &Removing::Threshold("maxParams")).unwrap();
-        let config: herald_engine::config::Config = serde_json::from_str(&text).unwrap();
+        let config: vigie_engine::config::Config = serde_json::from_str(&text).unwrap();
         assert!(config.ignore.is_empty());
         assert!(config.rules.disable.is_empty());
         assert_eq!(config.thresholds.max_params, 0);

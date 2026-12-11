@@ -53,11 +53,11 @@ pub fn render(
     let blocks = blocks(project, report, advisories);
     match format {
         Format::Markdown => Ok(markdown(&blocks).into_bytes()),
-        Format::Pdf => pdf(&blocks, &format!("Rapport Herald — {project}")),
+        Format::Pdf => pdf(&blocks, &format!("Rapport Vigie — {project}")),
     }
 }
 
-/// `herald-<projet>-<aaaa-mm-jj>.<ext>`.
+/// `vigie-<projet>-<aaaa-mm-jj>.<ext>`.
 pub fn file_name(project: &str, report: &AnalysisReport, format: Format) -> String {
     let slug: String = project
         .chars()
@@ -73,13 +73,13 @@ pub fn file_name(project: &str, report: &AnalysisReport, format: Format) -> Stri
     let date = crate::engine::cve::date_label(report.summary.analyzed_at_unix);
     // « 12/03/2024 » → « 2024-03-12 », trié correctement dans un dossier.
     let iso: Vec<&str> = date.split('/').rev().collect();
-    format!("herald-{slug}-{}.{}", iso.join("-"), format.extension())
+    format!("vigie-{slug}-{}.{}", iso.join("-"), format.extension())
 }
 
 fn blocks(project: &str, report: &AnalysisReport, advisories: &[&Advisory]) -> Vec<Block> {
     let summary = &report.summary;
     let mut out = vec![
-        Block::Title(format!("Rapport Herald — {project}")),
+        Block::Title(format!("Rapport Vigie — {project}")),
         Block::Meta(format!(
             "Analysé le {} · {} fichiers · {} langages · {} problèmes",
             crate::engine::cve::date_label(summary.analyzed_at_unix),
@@ -88,7 +88,7 @@ fn blocks(project: &str, report: &AnalysisReport, advisories: &[&Advisory]) -> V
             summary.issue_count
         )),
         Block::Meta(format!(
-            "Généré par Async Herald {} : analyse faite sur la machine, sans IA.",
+            "Généré par Vigie {} : analyse faite sur la machine, sans IA.",
             crate::VERSION
         )),
         Block::Heading("Note".into()),
@@ -428,19 +428,17 @@ mod tests {
     use super::*;
 
     /// Écrit un exemple de rapport PDF pour le relire à l'œil :
-    /// `HERALD_EXPORT_SAMPLE=/tmp/r.pdf cargo test -- --ignored sample_pdf`.
+    /// `VIGIE_EXPORT_SAMPLE=/tmp/r.pdf cargo test -- --ignored sample_pdf`.
     #[test]
     #[ignore]
     fn sample_pdf() {
-        let Some(path) = std::env::var_os("HERALD_EXPORT_SAMPLE") else {
+        let Some(path) = std::env::var_os("VIGIE_EXPORT_SAMPLE") else {
             return;
         };
         let mut blocks = vec![
-            Block::Title("Rapport Herald — demo-repo".into()),
+            Block::Title("Rapport Vigie — demo-repo".into()),
             Block::Meta("Analysé le 11/11/2026 · 42 fichiers · 4 langages · 205 problèmes".into()),
-            Block::Meta(
-                "Généré par Async Herald 0.1.2 : analyse faite sur la machine, sans IA.".into(),
-            ),
+            Block::Meta("Généré par Vigie 0.1.2 : analyse faite sur la machine, sans IA.".into()),
             Block::Heading("Note".into()),
             Block::Paragraph("F — 5/100 (+2 depuis l'analyse précédente)".into()),
             Block::Heading("Par catégorie".into()),
@@ -472,7 +470,7 @@ mod tests {
         blocks.push(Block::Item(
             "lodash 4.17.15 — CVE-2020-8203 (Critique) : Prototype pollution in lodash — corrigé en 4.17.19".into(),
         ));
-        std::fs::write(path, pdf(&blocks, "Rapport Herald — demo-repo").unwrap()).unwrap();
+        std::fs::write(path, pdf(&blocks, "Rapport Vigie — demo-repo").unwrap()).unwrap();
     }
 
     #[test]
@@ -491,7 +489,7 @@ mod tests {
     #[test]
     fn markdown_and_pdf_render_the_same_blocks() {
         let blocks = vec![
-            Block::Title("Rapport Herald — démo".into()),
+            Block::Title("Rapport Vigie — démo".into()),
             Block::Meta("Analysé le 11/11/2026".into()),
             Block::Heading("Problèmes".into()),
             Block::Subheading("Secret en dur — Critique ×2".into()),
@@ -501,11 +499,11 @@ mod tests {
             Block::Heading("Dépendances vulnérables".into()),
         ];
         let md = markdown(&blocks);
-        assert!(md.starts_with("# Rapport Herald — démo\n"));
+        assert!(md.starts_with("# Rapport Vigie — démo\n"));
         assert!(md.contains("### Secret en dur — Critique ×2\n"));
         assert!(md.contains("- src/config.js:12\n- src/db.js:3\n\n## Dépendances"));
 
-        let bytes = pdf(&blocks, "Rapport Herald — démo").unwrap();
+        let bytes = pdf(&blocks, "Rapport Vigie — démo").unwrap();
         assert!(bytes.starts_with(b"%PDF-"));
         // Beaucoup de lignes : plusieurs pages, sans erreur.
         let many: Vec<Block> = (0..400)

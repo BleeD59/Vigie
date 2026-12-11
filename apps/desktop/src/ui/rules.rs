@@ -2,7 +2,7 @@
 
 use gpui::{AnyElement, FontWeight, SharedString, div, prelude::*, px};
 
-use super::app::{HeraldApp, Screen};
+use super::app::{Screen, VigieApp};
 use super::components::{Button, ButtonVariant, IconName, SeverityLabel};
 use super::home::{count_label, page_title, surface};
 use crate::model::{Category, Rule, RuleCatalog, RuleOrigin, rule_text, rule_title};
@@ -19,7 +19,7 @@ const SWITCH_KNOB: gpui::Pixels = px(14.);
 /// Règles officielles affichées par page.
 const PAGE_SIZE: usize = 20;
 
-impl HeraldApp {
+impl VigieApp {
     /// Ouvre l'écran et charge les règles la première fois.
     pub(super) fn open_rules(&mut self, cx: &mut Context<Self>) {
         self.screen = Screen::Rules;
@@ -30,7 +30,7 @@ impl HeraldApp {
         cx.notify();
     }
 
-    /// Recharge le catalogue (herald.codes, ou moteur hors ligne) sans bloquer l'interface.
+    /// Recharge le catalogue du moteur sans bloquer l'interface.
     pub(super) fn load_rules(&mut self, cx: &mut Context<Self>) {
         if self.rules_loading {
             return;
@@ -90,8 +90,7 @@ impl HeraldApp {
         let meta = match &self.rules {
             Some(catalog) => {
                 let origin = match catalog.origin {
-                    RuleOrigin::Online => "catalogue herald.codes",
-                    RuleOrigin::Builtin => "hors ligne, catalogue intégré au moteur",
+                    RuleOrigin::Builtin => "catalogue intégré au moteur",
                 };
                 let mut meta = format!(
                     "{} actives sur {} · {origin}",
@@ -442,7 +441,7 @@ fn page_button(
     label: &'static str,
     target: Option<usize>,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement {
     let button = Button::new(id, label, theme).variant(ButtonVariant::Ghost);
     match target {

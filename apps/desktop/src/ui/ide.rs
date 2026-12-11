@@ -14,7 +14,7 @@ use gpui::{
     SharedString, Subscription, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
 
-use super::app::{HeraldApp, WorkspaceView};
+use super::app::{VigieApp, WorkspaceView};
 use super::components::{
     Button, ButtonVariant, CodeArea, CodeAreaEvent, Diagnostic, Icon, IconName, SeverityLabel,
 };
@@ -326,7 +326,7 @@ fn tree_contains_dir(nodes: &[TreeNode], path: &str) -> bool {
     })
 }
 
-impl HeraldApp {
+impl VigieApp {
     fn ide_mut(&mut self) -> Option<&mut Ide> {
         let path = self.project()?.path.clone();
         if !self.ides.contains_key(&path) {
@@ -1064,7 +1064,7 @@ fn explorer_row(
     row: &ExplorerRow,
     active: bool,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> AnyElement {
     let path = row.path.clone();
     let is_dir = row.is_dir;
@@ -1160,7 +1160,7 @@ fn explorer_row(
 fn explorer_filter(
     only_problems: bool,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement {
     let item = |id: &'static str, label: &'static str, value: bool| {
         let active = only_problems == value;

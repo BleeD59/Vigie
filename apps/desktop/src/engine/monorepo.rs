@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use herald_engine::types::FileInput;
+use vigie_engine::types::FileInput;
 
 /// Fichiers qui font d'un dossier un paquet.
 const MANIFESTS: &[&str] = &[
@@ -246,7 +246,7 @@ fn declared_name<'a>(dir: &str, code: &impl Fn(&str) -> Option<&'a str>) -> Opti
 #[cfg(test)]
 mod tests {
     use super::{Package, detect, package_of};
-    use herald_engine::types::FileInput;
+    use vigie_engine::types::FileInput;
 
     fn file(path: &str, code: &str) -> FileInput {
         FileInput {

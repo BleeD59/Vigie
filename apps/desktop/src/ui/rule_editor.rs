@@ -11,7 +11,7 @@ use gpui::{
     AnyElement, Entity, Focusable, FontWeight, SharedString, Subscription, div, prelude::*, px,
 };
 
-use super::app::HeraldApp;
+use super::app::VigieApp;
 use super::components::{
     Button, ButtonVariant, CodeArea, CodeAreaEvent, Icon, IconName, SeverityLabel,
 };
@@ -61,7 +61,7 @@ pub(super) struct RuleEditor {
     _subscription: Subscription,
 }
 
-impl HeraldApp {
+impl VigieApp {
     /// Relit les règles personnelles (à l'ouverture de l'écran Règles).
     pub(super) fn reload_custom_rules(&mut self) {
         self.custom_rules = store::custom_rules();
@@ -95,7 +95,7 @@ impl HeraldApp {
                 PageKind::Official {
                     id: id.to_owned(),
                     // Une règle écrite en Rust n'a pas de source `.herald`.
-                    editable: herald_engine::dsl::parse_meta(&official.source).is_ok(),
+                    editable: vigie_engine::dsl::parse_meta(&official.source).is_ok(),
                     overridden: custom.is_some(),
                 },
                 custom.map_or_else(|| official.source.to_string(), |c| c.source),
@@ -120,14 +120,10 @@ impl HeraldApp {
         };
         let mut taken: HashSet<String> = match &self.rules {
             Some(catalog) => catalog.rules.iter().map(|r| r.id.to_string()).collect(),
-            None => herald_engine::dsl::builtin_rules()
+            None => vigie_engine::dsl::builtin_rules()
                 .into_iter()
                 .map(|r| r.id)
-                .chain(
-                    herald_engine::rules::extra_rules()
-                        .into_iter()
-                        .map(|r| r.id),
-                )
+                .chain(vigie_engine::rules::extra_rules().into_iter().map(|r| r.id))
                 .collect(),
         };
         taken.extend(self.custom_rules.iter().map(|r| r.id.clone()));
@@ -543,7 +539,7 @@ impl HeraldApp {
     }
 }
 
-impl HeraldApp {
+impl VigieApp {
     /// Panneau latéral par-dessus la liste des règles : la page de la règle
     /// ouverte (aperçu, ou édition). Un clic à côté le ferme, sauf pendant une
     /// modification (pour ne rien perdre).
@@ -658,9 +654,9 @@ fn custom_rule_row(
     rule: &CustomRule,
     replaces_official: bool,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> AnyElement {
-    let meta = herald_engine::dsl::parse_meta(&rule.source).ok();
+    let meta = vigie_engine::dsl::parse_meta(&rule.source).ok();
     let severity = meta.as_ref().map_or(crate::model::Severity::Info, |m| {
         crate::model::Severity::from_engine(&m.severity)
     });

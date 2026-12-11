@@ -14,9 +14,9 @@ use gpui::{
     prelude::*, px, relative, svg,
 };
 
-use super::app::{HeraldApp, WorkspaceView};
+use super::app::{VigieApp, WorkspaceView};
 use super::components::{
-    Button, ButtonVariant, ProgressBar, grade_color, herald_banner, herald_banner_with,
+    Button, ButtonVariant, ProgressBar, grade_color, vigie_banner, vigie_banner_with,
 };
 use super::home::{count_label, surface, thousands};
 use crate::model::code_map::{self, Folder, Rect};
@@ -49,7 +49,7 @@ pub(super) fn category_icon(category: Category) -> &'static str {
     }
 }
 
-impl HeraldApp {
+impl VigieApp {
     /// Onglet Général : l'en-tête, la carte d'analyse en cours s'il y en a une,
     /// l'annonce du héraut, puis les quatre axes.
     pub(super) fn render_general_page(
@@ -96,7 +96,7 @@ impl HeraldApp {
                 .map(|next| (next.grade.label(), next.points_needed)),
         );
         let banner = match self.run_progress() {
-            Some(run) => herald_banner_with(
+            Some(run) => vigie_banner_with(
                 "Le héraut analyse",
                 run.title,
                 format!("{} · {}", run.facts, run.detail),
@@ -112,7 +112,7 @@ impl HeraldApp {
                 ),
                 theme,
             ),
-            None => herald_banner(
+            None => vigie_banner(
                 "Le héraut annonce",
                 headline,
                 detail,
@@ -768,10 +768,10 @@ fn trend_line(scores: Vec<u8>, color: Hsla) -> impl IntoElement {
 /// Bascule sur l'onglet qui détaille la catégorie (le Plan filtré si elle n'a
 /// pas d'onglet à elle).
 fn open_category(
-    app: &mut HeraldApp,
+    app: &mut VigieApp,
     category: Category,
     window: &mut gpui::Window,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) {
     match category {
         Category::Pattern => app.set_workspace_view(WorkspaceView::Patterns, window, cx),
@@ -838,7 +838,7 @@ fn folder_tile(
     folder: &Folder,
     rect: Rect,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> AnyElement {
     let small = rect.w * rect.h < SMALL_TILE;
     let meta = format!(
@@ -986,7 +986,7 @@ mod tests {
     }
 
     #[test]
-    fn the_herald_announces_grade_and_criticals() {
+    fn the_vigie_announces_grade_and_criticals() {
         assert_eq!(
             announcement(
                 "Cutctus",

@@ -12,7 +12,7 @@ use std::path::PathBuf;
 
 use gpui::{AnyElement, FontWeight, Hsla, div, prelude::*, px, relative, svg};
 
-use super::app::{HeraldApp, WorkspaceView};
+use super::app::{VigieApp, WorkspaceView};
 use super::components::{Button, ButtonVariant, GradeText, Icon, IconName, ProgressBar};
 use super::home::{count_label, surface};
 use crate::engine::repo::{self, RepoSnapshot};
@@ -104,7 +104,7 @@ const FILE_CHECKS: &[(&str, &str, &[&str])] = &[
     ),
 ];
 
-impl HeraldApp {
+impl VigieApp {
     /// Relit le dépôt du projet affiché, en arrière-plan.
     pub(super) fn refresh_repo(&mut self, cx: &mut Context<Self>) {
         let Some(project) = self.project() else {

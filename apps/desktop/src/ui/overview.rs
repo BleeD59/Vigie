@@ -10,8 +10,8 @@ use gpui::{
     prelude::*, pulsating_between, px,
 };
 
-use super::app::HeraldApp;
-use super::components::{Button, ButtonVariant, IconName, ProgressBar, grade_color, herald_banner};
+use super::app::VigieApp;
+use super::components::{Button, ButtonVariant, IconName, ProgressBar, grade_color, vigie_banner};
 use super::home::{count_label, surface};
 use crate::model::{AnalysisReport, Grade, Project, Severity};
 use crate::theme::{Theme, fonts, metrics};
@@ -186,7 +186,7 @@ pub(super) fn sparkline(scores: Vec<u8>, theme: Theme) -> impl IntoElement {
     )
 }
 
-impl HeraldApp {
+impl VigieApp {
     /// Ouvre la page d'un projet.
     pub(super) fn open_project(&mut self, ix: usize, cx: &mut Context<Self>) {
         if ix >= self.projects.len() {
@@ -291,7 +291,7 @@ impl HeraldApp {
                             ),
                     ),
             )
-            .child(herald_banner(
+            .child(vigie_banner(
                 "Le héraut annonce",
                 headline,
                 detail,
@@ -629,7 +629,7 @@ mod tests {
     }
 
     #[test]
-    fn the_herald_announces_urgent_projects_first() {
+    fn the_vigie_announces_urgent_projects_first() {
         let lines = [
             line("Cutctus", 95, Some(6), 2),
             line("heraldapp-rs", 75, None, 1),

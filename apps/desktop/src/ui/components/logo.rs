@@ -1,6 +1,6 @@
 use gpui::{App, IntoElement, ObjectFit, Pixels, RenderOnce, Styled, StyledImage, Window, img};
 
-/// L'ange Herald (barre latérale et écran vide uniquement).
+/// L'ange Vigie (barre latérale et écran vide uniquement).
 #[derive(IntoElement)]
 pub struct Logo {
     size: Pixels,

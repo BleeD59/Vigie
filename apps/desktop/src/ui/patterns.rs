@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use super::analysis::section_caption;
-use super::app::HeraldApp;
+use super::app::VigieApp;
 use super::components::{Icon, IconName};
 use super::home::{count_label, surface};
 use crate::model::patterns::{self, Diagram, PatternStatus};
@@ -25,7 +25,7 @@ const SHOWN_FINDINGS: usize = 100;
 /// Pseudo-fichier des relevés de l'historique Git (pas de fichier à ouvrir).
 const GIT_PSEUDO_FILE: &str = "Historique Git";
 
-impl HeraldApp {
+impl VigieApp {
     /// La page du pattern ouvert, sinon la grille de tous les patterns.
     pub(super) fn render_patterns(
         &self,
@@ -267,7 +267,7 @@ impl HeraldApp {
 fn pattern_grid(
     statuses: &[PatternStatus],
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> AnyElement {
     let tracked = statuses.iter().filter(|s| s.pattern.is_some()).count();
     let respected = statuses
@@ -313,7 +313,7 @@ fn pattern_card(
     ix: usize,
     status: &PatternStatus,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> AnyElement {
     let name = status.name();
     surface(theme)

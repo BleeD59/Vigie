@@ -1,4 +1,4 @@
-//! Interface GPUI : la vue racine [`HeraldApp`] et ses écrans.
+//! Interface GPUI : la vue racine [`VigieApp`] et ses écrans.
 
 mod alerts;
 mod analysis;
@@ -26,5 +26,5 @@ mod versioning;
 #[path = "local.rs"]
 mod service;
 
-pub use app::HeraldApp;
+pub use app::VigieApp;
 pub use components::bind_input_keys;

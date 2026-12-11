@@ -17,11 +17,10 @@ use gpui::{
     Transformation, canvas, div, point, prelude::*, px, radians, svg,
 };
 
-use super::app::HeraldApp;
+use super::app::VigieApp;
 use super::components::{Button, ButtonVariant, Icon, IconName, ProgressBar};
 use super::home::{count_label, surface};
 use super::resource_monitor::{self, ResourceTrace};
-use super::service::Quota;
 use crate::engine::{self, Analysis, Phase, SharedPhase, cve};
 use crate::model::{Grade, Severity};
 use crate::store;
@@ -67,7 +66,7 @@ pub(super) struct AnalysisRun {
     rules: Option<usize>,
     outcome: Option<Outcome>,
     failure: Option<SharedString>,
-    /// Mémoire et processeur de Herald pendant l'analyse (barre du bas).
+    /// Mémoire et processeur de Vigie pendant l'analyse (barre du bas).
     pub(super) resources: ResourceTrace,
     _analysis: Task<()>,
     _ticker: Task<()>,
@@ -81,7 +80,7 @@ impl AnalysisRun {
     }
 }
 
-impl HeraldApp {
+impl VigieApp {
     /// Avancement de l'analyse en cours de `path`, pour les cartes de la vue d'ensemble.
     pub(super) fn run_snapshot(&self, path: &std::path::Path) -> Option<RunSnapshot> {
         let run = self.analysis_run.as_ref()?;
@@ -123,14 +122,6 @@ impl HeraldApp {
         if self.analysis_run.as_ref().is_some_and(|run| !run.is_over()) {
             return;
         }
-        // Quota du jour atteint : la barre latérale l'indique, rien à lancer.
-        if self.usage().is_some_and(|usage| usage.is_exhausted()) {
-            return;
-        }
-        // Toute première analyse : demander d'abord pour le fil public.
-        if self.ask_public_feed_first(cx) {
-            return;
-        }
         let Some(project) = self.project() else {
             return;
         };
@@ -141,24 +132,19 @@ impl HeraldApp {
 
         let engine_phase = Arc::clone(&phase);
         let engine_path = path.clone();
-        let service = self.analysis_service();
         let analysis = cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    // Version officielle : quota décompté AVANT l'analyse, comme sur le web.
-                    let quota = service.reserve()?;
-                    let analysis = engine::analyze_project(
+                    engine::analyze_project(
                         engine::Request {
                             path: &engine_path,
                             remote: remote.as_deref(),
-                            fetch_rules: true,
                             previous_score,
                         },
                         &engine_phase,
                     )
-                    .map_err(RunError::Analysis)?;
-                    Ok((analysis, quota))
+                    .map_err(RunError::Analysis)
                 })
                 .await;
             this.update(cx, |app, cx| app.complete_analysis(result, cx))
@@ -209,24 +195,17 @@ impl HeraldApp {
     }
 
     /// Range le rapport dans le projet, sur place, et résume le résultat.
-    fn complete_analysis(
-        &mut self,
-        result: Result<(Analysis, Option<Quota>), RunError>,
-        cx: &mut Context<Self>,
-    ) {
+    fn complete_analysis(&mut self, result: Result<Analysis, RunError>, cx: &mut Context<Self>) {
         let Some(run) = &mut self.analysis_run else {
             return;
         };
         let now = Instant::now();
         run.resources.finish();
         match result {
-            Ok((
-                Analysis {
-                    report,
-                    dependencies,
-                },
-                quota,
-            )) => {
+            Ok(Analysis {
+                report,
+                dependencies,
+            }) => {
                 run.enter_step(STEPS - 1, now);
                 let last = run.step_started[STEPS - 1].unwrap_or(now);
                 run.step_took[STEPS - 1] = Some(now - last);
@@ -243,18 +222,14 @@ impl HeraldApp {
                         .count(),
                 });
                 let path = run.path.clone();
-                if let Some(quota) = quota {
-                    self.apply_quota(quota);
-                }
                 if let Some(ix) = self.projects.iter().position(|p| p.path == path) {
                     // Sauvegarde locale : rapport (sans le code) et dépendances.
-                    let local_id = store::save_analysis(&path, &report);
+                    store::save_analysis(&path, &report);
                     self.score_history
                         .insert(path.clone(), store::history(&path));
                     store::save_dependencies(&path, &dependencies);
                     self.dependencies.insert(path.clone(), dependencies.clone());
                     let name = self.projects[ix].name.to_string();
-                    let score = report.summary.score;
                     self.projects[ix].report = Some(report);
                     if ix == self.selected_project {
                         self.reset_selection();
@@ -265,10 +240,10 @@ impl HeraldApp {
                         }
                     }
                     self.refresh_ide(&path, cx);
-                    self.after_analysis(path, name, dependencies, score, local_id, cx);
-                    // Développement : `HERALD_DEV_OPEN=general|list|patterns|code|deps` ouvre l'écran Problèmes.
+                    self.after_analysis(path, name, dependencies, cx);
+                    // Développement : `VIGIE_DEV_OPEN=general|list|patterns|code|deps` ouvre l'écran Problèmes.
                     #[cfg(debug_assertions)]
-                    if let Ok(view) = std::env::var("HERALD_DEV_OPEN") {
+                    if let Ok(view) = std::env::var("VIGIE_DEV_OPEN") {
                         self.workspace_view = match view.as_str() {
                             "code" => super::app::WorkspaceView::Code,
                             "deps" => super::app::WorkspaceView::Dependencies,
@@ -278,8 +253,8 @@ impl HeraldApp {
                             "general" => super::app::WorkspaceView::General,
                             _ => super::app::WorkspaceView::List,
                         };
-                        // `HERALD_DEV_PATTERN=<début du nom>` ouvre la page d'un pattern.
-                        if let Ok(name) = std::env::var("HERALD_DEV_PATTERN") {
+                        // `VIGIE_DEV_PATTERN=<début du nom>` ouvre la page d'un pattern.
+                        if let Ok(name) = std::env::var("VIGIE_DEV_PATTERN") {
                             self.open_pattern = crate::model::patterns::PATTERNS
                                 .iter()
                                 .map(|pattern| pattern.name)
@@ -291,45 +266,31 @@ impl HeraldApp {
                     }
                 }
             }
-            Err(RunError::Quota(message)) => {
-                run.failure = Some(message.into());
-                if let Some(usage) = self.usage_mut() {
-                    usage.used = usage.limit.unwrap_or(usage.used);
-                }
-            }
             Err(RunError::Analysis(message)) => run.failure = Some(message.into()),
         }
         cx.notify();
     }
 
-    /// Après l'analyse, en arrière-plan : enregistre le résumé sur le compte
-    /// (version officielle) et cherche les CVE des dépendances dans la base OSV.
+    /// Après l'analyse, en arrière-plan : cherche les CVE des dépendances.
     fn after_analysis(
         &mut self,
         path: PathBuf,
         name: String,
         dependencies: Vec<cve::Dependency>,
-        score: u8,
-        local_id: Option<i64>,
         cx: &mut Context<Self>,
     ) {
-        let service = self.analysis_service();
         cx.spawn(async move |this, cx| {
-            let (quota, scanned) = cx
+            let scanned = cx
                 .background_executor()
                 .spawn(async move {
-                    let quota = service.record(name.clone(), score, local_id);
                     let scanned = cve::scan(&name, &path, &dependencies);
                     if let Ok(advisories) = &scanned {
                         store::replace_alerts(&path, advisories);
                     }
-                    (quota, scanned)
+                    scanned
                 })
                 .await;
             this.update(cx, |app, cx| {
-                if let Some(quota) = quota {
-                    app.apply_quota(quota);
-                }
                 match scanned {
                     Ok(_) => app.alerts = store::load_alerts(),
                     Err(err) => eprintln!("[cve] {err}"),
@@ -348,11 +309,11 @@ impl HeraldApp {
         }
     }
 
-    /// Développement uniquement : `HERALD_DEV_ANALYZE=<dossier>` ajoute le dossier et
+    /// Développement uniquement : `VIGIE_DEV_ANALYZE=<dossier>` ajoute le dossier et
     /// lance son analyse dès la connexion (vérifier l'affichage sans cliquer).
     pub(super) fn dev_autostart(&mut self, cx: &mut Context<Self>) {
         #[cfg(debug_assertions)]
-        if let Some(path) = std::env::var_os("HERALD_DEV_ANALYZE") {
+        if let Some(path) = std::env::var_os("VIGIE_DEV_ANALYZE") {
             self.add_project(PathBuf::from(path), cx);
             self.start_analysis(cx);
         }
@@ -621,7 +582,7 @@ impl AnalysisRun {
     }
 }
 
-fn close_button(theme: Theme, cx: &mut Context<HeraldApp>) -> impl IntoElement {
+fn close_button(theme: Theme, cx: &mut Context<VigieApp>) -> impl IntoElement {
     div()
         .id("analysis-dismiss")
         .flex_none()
@@ -707,7 +668,7 @@ pub(super) struct RunProgress {
     pub(super) percent: u32,
 }
 
-impl HeraldApp {
+impl VigieApp {
     /// Avancement de l'analyse en cours du projet affiché.
     pub(super) fn run_progress(&self) -> Option<RunProgress> {
         let run = self.analysis_run.as_ref()?;
@@ -802,6 +763,11 @@ pub(super) fn spinner(theme: Theme) -> impl IntoElement {
         )
 }
 
+/// Échec d'une analyse.
+pub(super) enum RunError {
+    Analysis(String),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -819,12 +785,4 @@ mod tests {
         assert_eq!(seconds(Duration::from_millis(2_400)), "2,4 s");
         assert_eq!(seconds(Duration::ZERO), "0,0 s");
     }
-}
-
-/// Échec d'une analyse.
-pub(super) enum RunError {
-    /// Quota du jour atteint (refus du serveur).
-    #[allow(dead_code)]
-    Quota(String),
-    Analysis(String),
 }
