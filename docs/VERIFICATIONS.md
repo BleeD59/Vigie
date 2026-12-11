@@ -1,0 +1,68 @@
+# Vérifications des composants et sources tiers
+
+Chaque composant, option CLI, URL ou licence utilisé par Vigie est vérifié dans une source
+officielle avant usage et consigné ici. Statut : ✅ vérifié · 🔜 à vérifier dans la PR qui
+l'introduit (rien n'est utilisé avant d'être passé à ✅).
+
+Compatibilité AGPL-3.0-only : MIT, Apache-2.0, BSD, ISC, Unlicense, MPL-2.0, LGPL et
+AGPL-3.0 sont compatibles pour un composant **lié**. Un outil externe (plugin) est exécuté
+comme **programme séparé**, installé par l'utilisateur : sa licence ne contamine pas Vigie,
+mais elle conditionne sa redistribution dans l'image Docker « full ».
+
+## Crates Rust (versions relevées le 2026-12-11 via `cargo info`, registre crates.io)
+
+| Crate | Version | Licence | Usage prévu | Statut |
+|---|---|---|---|---|
+| `gix` (gitoxide) | 0.91.0 (MSRV 1.95) | MIT OR Apache-2.0 | Parcours de l'historique git (secrets) | ✅ (choix motivé : pur Rust, pas de libgit2/OpenSSL à lier, important pour les binaires statiques et l'image Docker ; CVE-2026-82253 corrigée dans les versions ≥ 0.73, [osv.dev](https://osv.dev/vulnerability/CVE-2026-82253)) |
+| `git2` | 0.22.0-rc.1 (stable 0.21) | MIT OR Apache-2.0 | Écarté | ✅ (dépend de libgit2 en C ; dernière version publiée = release candidate) |
+| `rusqlite` | 0.44.0 (feature `bundled`) | MIT | Base OSV locale, index de paquets | ✅ (l'app utilise déjà 0.37, à aligner) |
+| `minisign-verify` | 0.3.2 | MIT | Vérification des signatures des bases et de l'app | ✅ ([docs.rs](https://docs.rs/crate/minisign-verify/latest) : zéro dépendance, Ed25519) |
+| `minisign` | 0.11.0 | MIT | Signature côté CI (outil de publication) | ✅ |
+| `directories` | 6.0.0 | MIT OR Apache-2.0 | Répertoires de données par OS (XDG, Application Support, AppData) | ✅ |
+| `zip` | 9.9.0 | MIT | Lecture des dumps OSV `all.zip` | ✅ |
+| `sha2` | 0.11.3 | MIT OR Apache-2.0 | SHA-256 des bases et bundles | ✅ |
+| `cyclonedx-bom` | 0.9.0 | Apache-2.0 | Génération SBOM CycloneDX | 🔜 PR (b) : vérifier la version de spécification produite (1.5/1.6) |
+| `serde-sarif` | 0.8.0 | MIT | Types SARIF 2.1.0 | 🔜 PR (g) : vérifier la conformité au schéma OASIS |
+| `strsim` | 0.11.1 | MIT | Damerau-Levenshtein (typosquatting) | ✅ |
+| `clap` | 4.6.10 | MIT OR Apache-2.0 | CLI `vigie` | ✅ |
+| `ignore` / `globset` | 0.4.35 / 0.4.22 | Unlicense OR MIT | Parcours de fichiers, `.vigieignore` | ✅ (déjà utilisé par l'app) |
+| `csv` | 1.4.0 | Unlicense OR MIT | Import ASVS CSV | ✅ |
+| `ureq` | 3.6.0 | MIT OR Apache-2.0 | HTTP de `vigie update` uniquement | ✅ (déjà utilisé par l'app) |
+| `reqwest` | 0.13.5 | MIT OR Apache-2.0 | Retiré du moteur (plus de réseau pendant l'analyse) | ✅ |
+| `tree-sitter` | 0.27.2 (moteur : 0.25) | MIT | Montée de version à évaluer séparément (grammaires) | 🔜 hors périmètre initial |
+
+## Sources de données
+
+| Source | URL / format | Licence | Mode hors ligne | Statut |
+|---|---|---|---|---|
+| OSV, dumps par écosystème | `https://osv-vulnerabilities.storage.googleapis.com/<ECOSYSTEM>/all.zip`, liste dans `…/ecosystems.txt`, incrémental `…/<ECOSYSTEM>/modified_id.csv` ([doc OSV « Data sources »](https://google.github.io/osv.dev/data)) | Variable selon la source amont (GHSA : CC-BY-4.0, PyPA : CC-BY-4.0, RustSec : CC0…) | Oui : dump téléchargé par `vigie update`, base SQLite locale | ✅ URL. ⚠️ OSV ne signe pas ses dumps : intégrité assurée par la chaîne Vigie (voir ARCHITECTURE §4). Noms exacts des écosystèmes (`npm`, `PyPI`, `crates.io`, `Go`, `Packagist`) : 🔜 PR (b) depuis `ecosystems.txt` (hôte bloqué depuis l'environnement de développement). |
+| OWASP ASVS 5.0.0 | CSV officiel : `https://github.com/OWASP/ASVS/raw/v5.0.0/5.0/docs_en/OWASP_Application_Security_Verification_Standard_5.0.0_en.csv` ([README OWASP/ASVS](https://github.com/OWASP/ASVS)) | CC BY-SA 4.0 | Oui (fichier embarqué/téléchargé) | ✅ version 5.0.0 stable ([owasp.org](https://owasp.org/projects/asvs)). Colonnes exactes : 🔜 PR (i). Attribution CC BY-SA à afficher dans l'app et le rapport. |
+| OWASP Top 10:2025 | A01 Broken Access Control … A10 Mishandling of Exceptional Conditions ([owasp.org](https://owasp.org/Top10/2025/0x00_2025-Introduction/)) | CC BY-SA 4.0 | Oui (table embarquée) | ✅ liste finale ; mapping CWE par catégorie : 🔜 PR (g) |
+| OWASP Top 10 for Agentic Applications 2026 | ASI01 Agent Goal Hijack … ASI10, publié le 2025-12-09 ([genai.owasp.org](https://genai.owasp.org/top-10-for-agentic-applications-2026/)) | CC BY-SA 4.0 | Oui | ✅ ASI01-ASI06 confirmés ; libellés ASI07-ASI10 : 🔜 PR (h) |
+| CWE (MITRE) | Export XML/CSV | Conditions d'usage MITRE (libre avec attribution) | Oui | 🔜 PR (g) |
+| Index de noms npm / PyPI / crates.io / Go | À déterminer (dump crates.io, index « simple » PyPI, index.golang.org, réplication npm) | Variable | Oui (index local) | 🔜 PR (e) |
+
+## Outils externes (plugins optionnels)
+
+Dernières versions relevées le 2026-12-11 par `git ls-remote --tags` sur les dépôts officiels ; licences lues dans le fichier `LICENSE` à la racine de chaque dépôt officiel (HEAD du 2026-12-11).
+
+| Outil | Version | Licence | Sortie | Mode hors ligne (options vérifiées) | Statut |
+|---|---|---|---|---|---|
+| Opengrep | v2.1.0 | LGPL-2.1 ([semgrep.dev](https://docs.semgrep.dev/faq/comparisons/opengrep)) | SARIF/JSON | Règles locales uniquement ; Opengrep ne publie pas de jeu de règles | ✅ licence ; options : 🔜 PR (j) |
+| Semgrep CE | v1.189.0 | Moteur LGPL-2.1 ; règles `semgrep-rules` sous Semgrep Rules License v1.0 (usage interne, pas de revente) | SARIF/JSON | Règles locales | ✅ licence. ⚠️ Les règles Semgrep **ne peuvent pas** être redistribuées dans l'image Docker ni dans les bundles Vigie. |
+| Trivy | v0.77.0 | Apache-2.0 | SARIF/JSON | `--skip-db-update`, `--skip-java-db-update`, `--offline-scan`, `--skip-check-update` ([trivy.dev air-gap](https://trivy.dev/v0.56/docs/advanced/air-gap)) | ✅ options ; ⚠️ Trivy contacte aussi un service de vérification de mises à jour/télémétrie ([trivy.dev](https://trivy.dev/docs/dev/advanced/air-gap/)) : option de désactivation 🔜 PR (j) |
+| Checkov | 3.4.14 | Apache-2.0 | SARIF/JSON | 🔜 PR (j) | 🔜 |
+| gitleaks | v8.30.1 | MIT | `-f sarif` / `json` ; sous-commandes `git` et `dir` ([README](https://github.com/gitleaks/gitleaks)) | Natif (aucun appel réseau) | ✅ |
+| TruffleHog | v3.100.1 | AGPL-3.0 | `--json` | `--no-verification` obligatoire (la vérification appelle les API des fournisseurs) ; `git file://…` | ✅ |
+| OWASP ZAP | v2.17.1 | Apache-2.0 | JSON/SARIF via rapports | Cible locale/staging uniquement | 🔜 PR (k) |
+| Nuclei | v3.11.1 (templates v10.5.4) | MIT | `-jsonl`, `-se <fichier>` (SARIF) | `-duc` désactive la vérification de mise à jour ; `-t <dossier>` templates locaux ([docs ProjectDiscovery](https://docs.projectdiscovery.io/opensource/nuclei/running.md)) | ✅ options ; templates `nuclei-templates` sous MIT (redistribuables dans l'image « full ») |
+
+## Signature et publication
+
+| Outil | Version | Licence | Usage | Statut |
+|---|---|---|---|---|
+| minisign | 2.0.1 | ISC | Signature des bases et des binaires ; clé publique embarquée dans Vigie | ✅ version ; format vérifié via `minisign-verify` |
+| cosign (Sigstore) | v3.1.6 | Apache-2.0 | Signature keyless de l'image ghcr.io et attestation SBOM | 🔜 PR (g)/release : options exactes |
+| Syft | v1.57.2 | Apache-2.0 | SBOM des binaires/image (alternative à `cyclonedx-bom`) | 🔜 |
+| SARIF 2.1.0 | Standard OASIS | — | Format de sortie | 🔜 PR (g) : schéma JSON officiel |
+| CycloneDX | Spécification ECMA-424 | Apache-2.0 | Format SBOM | 🔜 PR (b) |
