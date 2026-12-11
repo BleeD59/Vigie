@@ -55,12 +55,27 @@ jobs:
             unzip -tq "osv/$eco.zip"
           done
 
-      - name: Construire la base
+      - name: Télécharger les index de paquets (slopsquatting)
+        run: |
+          set -euo pipefail
+          mkdir -p packages
+          python3 scripts/fetch-package-indexes.py packages
+          # Paquets npm populaires : npm-high-impact (MIT), installé hors du dépôt.
+          npm install --prefix "$RUNNER_TEMP/npmhi" --no-save --ignore-scripts npm-high-impact
+          (cd "$RUNNER_TEMP/npmhi" && node --input-type=module -e \
+            "import {npmHighImpact} from 'npm-high-impact'; console.log(npmHighImpact.join('\\n'))") \
+            > packages/npm-popular.txt
+          test "$(wc -l < packages/npm-popular.txt)" -gt 1000
+
+      - name: Construire les bases
         run: |
           set -euo pipefail
           args=()
           for eco in $ECOSYSTEMS; do args+=(--osv-zip "$eco=osv/$eco.zip"); done
-          ./target/release/vigie bases build --out out "${args[@]}"
+          ./target/release/vigie bases build --out out "${args[@]}" \
+            --package-names npm=packages/npm-names.txt --popular npm=packages/npm-popular.txt \
+            --package-names PyPI=packages/pypi-names.txt --popular PyPI=packages/pypi-popular.txt \
+            --package-names crates.io=packages/crates-names.txt --popular crates.io=packages/crates-popular.txt
 
       - name: Signer
         env:

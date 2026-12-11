@@ -8,6 +8,17 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- **Slopsquatting** : paquet direct absent de l'index local des registres
+  (npm, PyPI, crates.io) → « paquet inexistant : possible hallucination »
+  (avertissement seulement pour une portée privée ou un registre privé
+  déclaré). Go : contrôle signalé comme non couvert.
+- **Typosquatting** : nom proche d'un paquet populaire (Damerau-Levenshtein,
+  séparateurs `-`/`_`/`.`, préfixes et suffixes trompeurs).
+- Scripts `preinstall`/`install`/`postinstall` (projet et dépendances
+  `hasInstallScript`), dépendances git/URL/fichier, lockfile absent, lockfile
+  non commité.
+- `vigie bases build --package-names ECO=fichier --popular ECO=fichier` et
+  script `scripts/fetch-package-indexes.py` pour la publication.
 - **Secrets** : détecteurs par fournisseur (AWS, GitHub, GitLab, Slack,
   Stripe, Google/Firebase, comptes de service GCP, Azure, OpenAI, Anthropic,
   Supabase `service_role` et `sb_secret_`, npm, PyPI, SendGrid, Twilio,

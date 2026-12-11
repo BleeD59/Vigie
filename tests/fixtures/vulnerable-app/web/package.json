@@ -2,7 +2,13 @@
   "name": "vulnerable-web",
   "version": "1.0.0",
   "private": true,
+  "scripts": {
+    "postinstall": "node scripts/setup.js"
+  },
   "dependencies": {
-    "express": "^4.18.0"
+    "express": "^4.18.0",
+    "loadsh": "^4.17.21",
+    "react-supabase-auth-helpers-pro": "^1.2.0",
+    "left-pad": "github:someone/left-pad"
   }
 }
