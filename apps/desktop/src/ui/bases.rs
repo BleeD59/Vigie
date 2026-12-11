@@ -167,9 +167,9 @@ impl VigieApp {
             ))
             .child(row(
                 "Réseau et confidentialité",
-                "Le réseau n'est utilisé que par ces boutons. Dépôt privé : jeton GitHub en \
-                 lecture dans VIGIE_GITHUB_TOKEN ou dans le fichier github-token du dossier de \
-                 données. Toute mise à jour non signée est refusée.",
+                "Le réseau n'est utilisé que par ces boutons (releases publiques de BleeD59/Vigie). \
+                 Un jeton GitHub facultatif (VIGIE_GITHUB_TOKEN ou fichier github-token du dossier \
+                 de données) évite la limite de débit. Toute mise à jour non signée est refusée.",
                 theme,
                 div(),
             ))
