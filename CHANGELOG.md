@@ -8,6 +8,11 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- **Checklist OWASP ASVS 5.0.0** (`vigie scan --asvs L1|L2|L3`, entrée
+  `asvs` de l'action) : 345 exigences embarquées (CSV officiel), statut par
+  exigence — écart détecté, aucun écart détecté (vérification partielle),
+  contrôle non effectué, à vérifier manuellement — avec les constats en
+  preuve ; JSON, HTML, Markdown et résumé SARIF.
 - **Phase 6 — LLM et MCP** : règles `llm-client-in-browser`,
   `llm-api-key-public-env`, `llm-system-prompt-user-input`,
   `llm-output-to-exec`, `mcp-tool-shell-exec` (JS/TS/Python) ; analyse des

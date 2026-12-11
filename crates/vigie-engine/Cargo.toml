@@ -6,6 +6,8 @@ description = "Moteur d'audit de code Vigie (sans IA, hors ligne) — fork de He
 license = "AGPL-3.0-only"
 
 [dependencies]
+# Lecture de la checklist OWASP ASVS (CSV officiel embarqué).
+csv = "1.4"
 directories = "6"
 # Lecture de l'historique git (secrets), pur Rust, sans réseau.
 gix = { version = "0.91", default-features = false, features = ["sha1", "revision", "max-performance"] }

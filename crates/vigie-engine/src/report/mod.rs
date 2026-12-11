@@ -114,6 +114,9 @@ pub struct Report {
     pub checks: Vec<CheckReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub baseline: Option<BaselineSummary>,
+    /// Checklist OWASP ASVS (`--asvs L1|L2|L3`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asvs: Option<crate::asvs::Checklist>,
 }
 
 /// Paramètres de construction du rapport.
@@ -377,7 +380,14 @@ impl Report {
             suppressed,
             checks,
             baseline,
+            asvs: None,
         }
+    }
+
+    /// Ajoute la checklist ASVS du niveau demandé.
+    pub fn with_asvs(mut self, level: u8) -> Self {
+        self.asvs = Some(crate::asvs::evaluate(level, &self.findings, &self.checks));
+        self
     }
 
     /// Constats qui comptent pour le seuil d'échec : tous, ou seulement les

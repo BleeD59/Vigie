@@ -193,6 +193,14 @@ pub fn render(report: &Report) -> Value {
                 "securityGrade": report.security.grade.label(),
                 "securityScorePartial": report.security.partial,
                 "qualityScore": report.quality.value,
+                "asvs": report.asvs.as_ref().map(|a| json!({
+                    "version": a.version,
+                    "level": a.level,
+                    "failed": a.failed,
+                    "noIssueFound": a.no_issue_found,
+                    "notChecked": a.not_checked,
+                    "manual": a.manual,
+                })),
             },
         }],
     })
