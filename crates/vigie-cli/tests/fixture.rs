@@ -385,3 +385,58 @@ fn hallucinated_typosquatted_and_risky_dependencies() {
     assert_eq!(check(&json, "supply-slopsquatting")["status"], "done");
     std::fs::remove_dir_all(&home).ok();
 }
+
+#[test]
+fn baas_and_ai_generated_code_flaws() {
+    let home = temp_home("baas");
+    // Copie hors de `tests/fixtures/` : le moteur écarte les relevés de
+    // sécurité dans le code de test, sauf les secrets.
+    let project = home.join("app");
+    copy_fixture(&project);
+    let out = vigie(&home)
+        .args(["scan", "--json"])
+        .arg(&project)
+        .output()
+        .unwrap();
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let has = |rule: &str, file: &str| {
+        json["files"].as_array().unwrap().iter().any(|f| {
+            f["path"].as_str().unwrap().ends_with(file)
+                && f["issues"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|i| i["rule"] == rule)
+        })
+    };
+    for (rule, file) in [
+        ("supabase-table-without-rls", "20260101000000_init.sql"),
+        ("supabase-policy-always-true", "20260101000000_init.sql"),
+        ("firebase-rules-open", "firestore.rules"),
+        ("supabase-service-role-public-env", "web/src/Answer.jsx"),
+        ("dangerously-set-inner-html", "web/src/Answer.jsx"),
+        ("client-side-authorization", "web/src/Answer.jsx"),
+        ("fail-open-auth", "web/src/auth.js"),
+        ("jwt-decode-without-verify", "web/src/auth.js"),
+    ] {
+        assert!(has(rule, file), "{rule} absent de {file}");
+    }
+    // La table protégée n'est pas signalée.
+    let flagged_profiles = issues(&json, "supabase-table-without-rls")
+        .iter()
+        .any(|i| i["message"].as_str().unwrap().contains("profiles"));
+    assert!(!flagged_profiles);
+    std::fs::remove_dir_all(&home).ok();
+}
+
+#[test]
+fn rule_examples_all_pass() {
+    let home = temp_home("rule-tests");
+    let out = vigie(&home).arg("test").output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    std::fs::remove_dir_all(&home).ok();
+}

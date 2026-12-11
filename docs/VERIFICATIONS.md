@@ -73,6 +73,14 @@ Dernières versions relevées le 2026-12-11 par `git ls-remote --tags` sur les d
 | OWASP ZAP | v2.17.1 | Apache-2.0 | JSON/SARIF via rapports | Cible locale/staging uniquement | 🔜 PR (k) |
 | Nuclei | v3.11.1 (templates v10.5.4) | MIT | `-jsonl`, `-se <fichier>` (SARIF) | `-duc` désactive la vérification de mise à jour ; `-t <dossier>` templates locaux ([docs ProjectDiscovery](https://docs.projectdiscovery.io/opensource/nuclei/running.md)) | ✅ options ; templates `nuclei-templates` sous MIT (redistribuables dans l'image « full ») |
 
+## Supabase / Firebase
+
+| Élément | Vérification | Statut |
+|---|---|---|
+| API REST Supabase | `GET <url>/rest/v1/<table>?select=*` avec en-têtes `apikey` et `Authorization: Bearer` ([docs Supabase](https://supabase.com/docs/guides/api/creating-routes)) ; seule la clé publishable/anon peut figurer côté client, et seulement si la RLS est active ([guide 2026](https://www.activepieces.com/blog/supabase-api-keys-limits-and-errors-2026-guide)) | ✅ |
+| Nouveau format de clés | `sb_publishable_…` (publique), `sb_secret_…` (secrète, détectée comme secret) | ✅ |
+| Règles Firebase | Syntaxe `allow <ops>: if <condition>;`, mode test `request.time < timestamp.date(…)` | 🔜 confrontation à la documentation Firebase lors de la revue des faux positifs |
+
 ## API GitHub (dépôt privé)
 
 | Élément | Vérification | Statut |

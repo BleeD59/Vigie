@@ -15,6 +15,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+mod supabase_probe;
+
 use clap::{Parser, Subcommand};
 
 use vigie_engine::config::Config;
@@ -55,6 +57,17 @@ enum Command {
         /// option, aucun accès réseau.
         #[arg(long)]
         online: bool,
+        /// URL d'une instance Supabase à tester en lecture seule (HTTPS).
+        #[arg(long, requires = "supabase_anon_key")]
+        supabase_url: Option<String>,
+        /// Clé anon (publique) de cette instance.
+        #[arg(long, requires = "supabase_url")]
+        supabase_anon_key: Option<String>,
+    },
+    /// Exécute les cas de test (`tests { … }`) de toutes les règles `.herald`.
+    Test {
+        /// Ne garder que les règles dont l'identifiant contient ce texte.
+        filter: Option<String>,
     },
     /// Affiche l'état et la fraîcheur des bases locales.
     Status,
@@ -129,7 +142,17 @@ enum BasesCommand {
 async fn main() -> ExitCode {
     let cli = Cli::parse();
     match cli.command {
-        Command::Scan { path, json, online } => scan(&path, json, online).await,
+        Command::Scan {
+            path,
+            json,
+            online,
+            supabase_url,
+            supabase_anon_key,
+        } => {
+            let probe = supabase_url.zip(supabase_anon_key);
+            scan(&path, json, online, probe).await
+        }
+        Command::Test { filter } => rule_tests(filter.as_deref()),
         Command::Status => status(),
         Command::Update { rollback, from } => update(rollback, from.as_deref()),
         Command::Bundle { command } => bundle(command),
@@ -407,7 +430,38 @@ fn config_dir(target: &Path) -> PathBuf {
     }
 }
 
-async fn scan(target: &Path, as_json: bool, online: bool) -> ExitCode {
+fn rule_tests(filter: Option<&str>) -> ExitCode {
+    let outcomes: Vec<_> = vigie_engine::dsl::run_examples()
+        .into_iter()
+        .filter(|o| filter.is_none_or(|f| o.rule.contains(f)))
+        .collect();
+    let failures: Vec<_> = outcomes
+        .iter()
+        .filter(|o| o.expected_flag != o.got_flag)
+        .collect();
+    for o in &failures {
+        println!(
+            "  x {} [{}] attendu {} : {}",
+            o.rule,
+            o.target,
+            if o.expected_flag { "fail" } else { "pass" },
+            o.value
+        );
+    }
+    println!("{} cas, {} en échec", outcomes.len(), failures.len());
+    if failures.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+async fn scan(
+    target: &Path,
+    as_json: bool,
+    online: bool,
+    supabase: Option<(String, String)>,
+) -> ExitCode {
     if !target.exists() {
         eprintln!("vigie: cible introuvable : {}", target.display());
         return ExitCode::from(2);
@@ -430,7 +484,35 @@ async fn scan(target: &Path, as_json: bool, online: bool) -> ExitCode {
     } else {
         AdvisorySource::Local(Bases::installed())
     };
-    let response = vigie_engine::analyze_with(&request, &config, &source).await;
+    let mut response = vigie_engine::analyze_with(&request, &config, &source).await;
+    if let Some((url, key)) = supabase {
+        let tables = request
+            .root
+            .as_deref()
+            .map(|root| {
+                vigie_engine::baas::supabase::public_tables(
+                    &vigie_engine::baas::supabase_migrations(root),
+                )
+            })
+            .unwrap_or_default();
+        eprintln!(
+            "vigie: test actif Supabase en lecture seule sur {url} ({} table(s))",
+            tables.len()
+        );
+        let probe = supabase_probe::run(&url, &key, &tables);
+        response.checks.push(probe.check);
+        if !probe.issues.is_empty() {
+            response.files.push(vigie_engine::types::FileResult {
+                path: "(supabase)".into(),
+                issues: probe.issues,
+            });
+        }
+        response.total_issues = response.files.iter().map(|f| f.issues.len()).sum();
+        response.score = vigie_engine::score::calculate(
+            response.files.iter().flat_map(|f| f.issues.iter()),
+            request.files.len(),
+        );
+    }
 
     if as_json {
         match serde_json::to_string_pretty(&response) {

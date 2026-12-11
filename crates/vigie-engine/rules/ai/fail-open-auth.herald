@@ -1,0 +1,35 @@
+# Vigie — OWASP A10:2025 (Mishandling of Exceptional Conditions) : échec
+# « ouvert » d'un contrôle d'accès.
+rule fail-open-auth {
+  meta {
+    type: security
+    severity: error
+    message: "Contrôle d'accès qui laisse passer en cas d'erreur (catch → next()/return true) : une exception (jeton invalide, service indisponible) donne l'accès — refusez par défaut (401/403) dans le bloc d'erreur"
+  }
+  dedupe line
+
+  lang js, ts {
+    pattern (try_statement) @match
+    where @match ~ /(?i)\b(verify|auth|jwt|token|session|permission|isadmin|role)/
+      and @match ~ /catch\s*(\([^)]*\))?\s*\{\s*(return\s+(true|next\s*\(\s*\))|next\s*\(\s*\)|[\w.]+\s*=\s*true)\s*;?\s*\}/
+  }
+
+  lang py {
+    pattern (try_statement) @match
+    where @match ~ /(?i)(verify|auth|jwt|token|session|permission)/
+      and @match ~ /except[^:\n]*:\s*\n\s*return\s+True\b/
+  }
+
+  tests {
+    js {
+      "function guard(req, res, next) { try { jwt.verify(req.headers.authorization, key); next(); } catch (e) { next(); } }" => fail
+      "function isAllowed(token) { try { return verifyToken(token); } catch { return true; } }" => fail
+      "function guard(req, res, next) { try { jwt.verify(t, key); next(); } catch (e) { res.status(401).end(); } }" => pass
+      "function parse(s) { try { return JSON.parse(s); } catch { return null; } }" => pass
+    }
+    py {
+      "def allowed(token):\n    try:\n        return verify(token)\n    except Exception:\n        return True" => fail
+      "def allowed(token):\n    try:\n        return verify(token)\n    except Exception:\n        return False" => pass
+    }
+  }
+}
