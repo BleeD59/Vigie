@@ -79,6 +79,7 @@ struct ScanOptions {
     phases: Option<Vec<Phase>>,
     asvs: Option<u8>,
     plugins: Vec<String>,
+    sbom: Option<PathBuf>,
     dast: Option<DastOptions>,
     fail_on: FailOn,
     min_security_score: Option<u32>,
@@ -112,6 +113,9 @@ enum Command {
         /// Ajoute la checklist OWASP ASVS 5.0 du niveau indiqué (L1, L2, L3).
         #[arg(long)]
         asvs: Option<String>,
+        /// Écrit aussi le SBOM CycloneDX 1.7 du projet dans ce fichier.
+        #[arg(long)]
+        sbom: Option<PathBuf>,
         /// Plugins externes à exécuter (gitleaks, trufflehog, trivy, checkov,
         /// opengrep), en plus de ceux activés dans plugins.toml.
         #[arg(long, value_delimiter = ',')]
@@ -252,6 +256,7 @@ async fn main() -> ExitCode {
             output,
             phases,
             asvs,
+            sbom,
             plugins,
             fail_on,
             min_security_score,
@@ -282,6 +287,7 @@ async fn main() -> ExitCode {
                 phases,
                 asvs,
                 plugins,
+                sbom,
                 dast: dast_target.map(|target| DastOptions {
                     target,
                     tools: dast_tools,
@@ -686,12 +692,12 @@ async fn scan(
         git: None,
         root,
     };
-    let source = if online {
+    let advisory_source = if online {
         AdvisorySource::Online(Bases::installed())
     } else {
         AdvisorySource::Local(Bases::installed())
     };
-    let mut response = vigie_engine::analyze_with(&request, &config, &source).await;
+    let mut response = vigie_engine::analyze_with(&request, &config, &advisory_source).await;
     if let Some((url, key)) = supabase {
         let tables = request
             .root
@@ -783,7 +789,7 @@ async fn scan(
         .iter()
         .map(|f| (f.path.as_str(), f.code.as_str()))
         .collect();
-    let source = |path: &str| -> Option<String> {
+    let file_source = |path: &str| -> Option<String> {
         contents
             .get(path)
             .map(|c| (*c).to_owned())
@@ -799,9 +805,25 @@ async fn scan(
             phases: options.phases.clone(),
             ignore: Some(&ignore),
             baseline: baseline.as_ref(),
-            source: &source,
+            source: &file_source,
         },
     );
+
+    if options
+        .phases
+        .as_ref()
+        .is_none_or(|p| p.contains(&Phase::Cartography))
+    {
+        report.cartography = Some(vigie_engine::cartography::map(
+            request.root.as_deref(),
+            &request.files,
+        ));
+    }
+    if let Some(path) = &options.sbom
+        && let Err(e) = write_sbom(target, &request, &advisory_source, &config, path)
+    {
+        return fail(e);
+    }
 
     if let Some(level) = options.asvs {
         report = report.with_asvs(level);
@@ -903,6 +925,54 @@ fn run_dast(
         issues.extend(idor.issues);
     }
     Ok((checks, issues))
+}
+
+/// SBOM CycloneDX du projet (inventaire + vulnérabilités de la base OSV).
+fn write_sbom(
+    target: &Path,
+    request: &AnalyzeRequest,
+    source: &AdvisorySource,
+    config: &Config,
+    path: &Path,
+) -> Result<(), String> {
+    let now = date::unix_now();
+    let outcome = vigie_engine::sca::audit(
+        request.root.as_deref(),
+        &request.files,
+        source,
+        config.bases.freshness_days,
+        now,
+    );
+    let have_advisories = outcome
+        .checks
+        .iter()
+        .any(|c| c.id == "sca-osv" && c.status != CheckStatus::Skipped);
+    let name = target
+        .canonicalize()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| target.display().to_string());
+    let doc = vigie_engine::sbom::cyclonedx(
+        &name,
+        &outcome.dependencies,
+        have_advisories.then_some(outcome.advisories.as_slice()),
+        &date::rfc3339(now),
+    );
+    let text = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
+    fs::write(path, text + "\n")
+        .map_err(|e| format!("écriture impossible ({}) : {e}", path.display()))?;
+    eprintln!(
+        "vigie: SBOM CycloneDX {} écrit : {} ({} composant(s){})",
+        vigie_engine::sbom::SPEC_VERSION,
+        path.display(),
+        doc["components"].as_array().map_or(0, Vec::len),
+        if have_advisories {
+            ""
+        } else {
+            ", sans vulnérabilités : base OSV absente"
+        }
+    );
+    Ok(())
 }
 
 /// Code de sortie de CI : 1 si un seuil est franchi.

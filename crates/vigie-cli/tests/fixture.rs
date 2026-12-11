@@ -803,3 +803,67 @@ fn dast_requires_authorization_and_confirmation_then_finds_idor() {
     assert!(!String::from_utf8_lossy(&out.stdout).contains("Bearer a"));
     std::fs::remove_dir_all(&home).ok();
 }
+
+#[test]
+fn cartography_and_cyclonedx_sbom() {
+    let home = temp_home("carto");
+    let project = home.join("app");
+    copy_fixture(&project);
+    let sbom = home.join("sbom.cdx.json");
+    let out = vigie(&home)
+        .args(["scan", "--json", "--sbom"])
+        .arg(&sbom)
+        .arg(&project)
+        .output()
+        .unwrap();
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let carto = &json["vigie"]["cartography"];
+    assert!(
+        carto["frameworks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f == "Express")
+    );
+    assert!(
+        carto["services"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f == "Supabase")
+    );
+    let routes = carto["routes"].as_array().unwrap();
+    let route = |m: &str, p: &str| {
+        routes
+            .iter()
+            .find(|r| r["method"] == m && r["path"] == p)
+            .unwrap_or_else(|| panic!("{m} {p} absent : {routes:#?}"))
+    };
+    assert_eq!(route("DELETE", "/api/factures/:id")["guard"], "none");
+    assert_eq!(route("GET", "/api/factures/:id")["guard"], "visible");
+    assert_eq!(route("GET", "/health")["file"], "web/src/server.js");
+
+    let doc: Value = serde_json::from_str(&std::fs::read_to_string(&sbom).unwrap()).unwrap();
+    assert_eq!(doc["bomFormat"], "CycloneDX");
+    assert_eq!(doc["specVersion"], "1.7");
+    let purls: Vec<&str> = doc["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["purl"].as_str().unwrap())
+        .collect();
+    assert!(purls.contains(&"pkg:npm/lodash@4.17.15"), "{purls:?}");
+    assert!(purls.contains(&"pkg:pypi/jinja2@2.10"), "{purls:?}");
+    // Sans base OSV : pas de section vulnérabilités inventée.
+    assert!(doc.get("vulnerabilities").is_none());
+
+    // Phase 0 exclue : pas de cartographie.
+    let out = vigie(&home)
+        .args(["scan", "--json", "--phases", "1-6"])
+        .arg(&project)
+        .output()
+        .unwrap();
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(json["vigie"].get("cartography").is_none());
+    std::fs::remove_dir_all(&home).ok();
+}

@@ -1,6 +1,7 @@
 pub mod asvs;
 pub mod baas;
 pub mod builtins;
+pub mod cartography;
 pub mod category;
 pub mod config;
 pub mod dependencies;
@@ -16,6 +17,7 @@ pub mod plugins;
 pub mod prod_scope;
 pub mod report;
 pub mod rules;
+pub mod sbom;
 pub mod sca;
 pub mod score;
 pub mod secrets;

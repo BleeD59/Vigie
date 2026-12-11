@@ -114,6 +114,9 @@ pub struct Report {
     pub checks: Vec<CheckReport>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub baseline: Option<BaselineSummary>,
+    /// Phase 0 : cartographie (langages, frameworks, points d'entrée).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cartography: Option<crate::cartography::Cartography>,
     /// Checklist OWASP ASVS (`--asvs L1|L2|L3`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asvs: Option<crate::asvs::Checklist>,
@@ -380,6 +383,7 @@ impl Report {
             suppressed,
             checks,
             baseline,
+            cartography: None,
             asvs: None,
         }
     }

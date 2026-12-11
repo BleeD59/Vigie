@@ -8,6 +8,14 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- **Phase 0 — cartographie** : langages, frameworks, services et SDK
+  sensibles (BaaS, LLM, MCP, paiement), infrastructure, et matrice des
+  points d'entrée HTTP (Express/Fastify/Hono, Next.js, Flask/FastAPI,
+  Django, Spring, Laravel) avec la protection visible sur chacun ; dans le
+  JSON, le HTML et le Markdown.
+- **SBOM CycloneDX 1.7** du projet audité (`vigie scan --sbom FICHIER`) :
+  composants avec purl, vulnérabilités connues de la base OSV locale (aucune
+  section inventée sans base).
 - **Phase 5 — DAST** (`--dast-target`, `--dast-tools nuclei,zap`,
   `--dast-confirm`, `--dast-idor`) : cible limitée à la machine locale ou
   aux origines autorisées par l'utilisateur, confirmation obligatoire,
