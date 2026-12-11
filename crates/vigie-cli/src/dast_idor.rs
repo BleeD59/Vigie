@@ -127,7 +127,7 @@ pub fn run(plan_text: &str, target: &Target) -> Outcome {
         .user_agent(concat!(
             "vigie/",
             env!("CARGO_PKG_VERSION"),
-            " (test IDOR autorisé)"
+            " (test IDOR autorise)"
         ))
         .tls_config(
             ureq::tls::TlsConfig::builder()

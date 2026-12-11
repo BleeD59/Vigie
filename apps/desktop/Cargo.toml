@@ -12,7 +12,7 @@ name = "vigie-desktop"
 path = "src/main.rs"
 
 [dependencies]
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
 semver = "1"
 # Lecture de Cargo.lock, poetry.lock, uv.lock et pyproject.toml (même version que le moteur).
 toml = "0.8"

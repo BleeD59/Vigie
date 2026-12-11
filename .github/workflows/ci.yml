@@ -84,9 +84,14 @@ jobs:
         run: cargo clippy -p vigie-engine -p vigie-update -p vigie-cli --all-targets --locked
       - name: Tests
         run: cargo test -p vigie-engine -p vigie-update -p vigie-cli --locked
+      - name: Bases de connaissances signées
+        env:
+          VIGIE_GITHUB_TOKEN: ${{ github.token }}
+        run: cargo run -q -p vigie-cli --locked -- update
       - name: Auto-audit (Vigie s'analyse lui-même)
+        # Exclusions justifiées et datées : .vigieignore.
         run: |
-          cargo run -q -p vigie-cli --locked -- scan crates
+          cargo run -q -p vigie-cli --locked -- scan . --fail-on error
           cargo run -q -p vigie-cli --locked -- scan . --format sarif -o vigie.sarif --fail-on none
       - name: Rapport SARIF (artefact)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

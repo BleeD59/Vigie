@@ -146,6 +146,9 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   comme contrôle non effectué).
 
 ### Modifié
+- Dépendances mises à jour (`cargo update`, rusqlite 0.44 / SQLite corrigé) ;
+  l'auto-audit de la CI utilise désormais les bases signées et analyse tout
+  le dépôt, avec des exclusions justifiées et datées (`.vigieignore`).
 - README définitif : installation, mode air-gap, mise à jour des bases,
   lecture du rapport, intégration continue, crédits Herald et liste de ce
   que Vigie ne couvre pas.
