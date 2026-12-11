@@ -57,6 +57,13 @@ fn agent() -> ureq::Agent {
         .timeout_global(Some(TIMEOUT))
         .http_status_as_error(true)
         .user_agent(concat!("vigie/", env!("CARGO_PKG_VERSION")))
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                // Magasin de certificats du système (proxys d'entreprise) ;
+                // l'intégrité des bases repose sur leur signature minisign.
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
         .build()
         .into()
 }

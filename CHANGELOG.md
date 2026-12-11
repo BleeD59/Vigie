@@ -126,6 +126,9 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   (avec et sans base).
 
 ### Corrigé
+- Connexions HTTPS (`vigie update`, `--online`, tests actifs) : magasin de
+  certificats du système (fonctionne derrière un proxy d'entreprise) ;
+  l'intégrité des bases reste garantie par leur signature minisign.
 - CLI : les dossiers cachés (`.github/`…) étaient ignorés et le contenu des
   Dockerfile et workflows n'était pas lu : les règles DevOps ne s'appliquaient
   jamais. Le parcours respecte désormais `.gitignore`.

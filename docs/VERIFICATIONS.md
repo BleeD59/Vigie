@@ -91,6 +91,12 @@ Dernières versions relevées le 2026-12-11 par `git ls-remote --tags` sur les d
 | Nouveau format de clés | `sb_publishable_…` (publique), `sb_secret_…` (secrète, détectée comme secret) | ✅ |
 | Règles Firebase | Syntaxe `allow <ops>: if <condition>;`, mode test `request.time < timestamp.date(…)` | 🔜 confrontation à la documentation Firebase lors de la revue des faux positifs |
 
+## TLS
+
+| Élément | Vérification | Statut |
+|---|---|---|
+| `ureq` 3.6, fonctionnalité `platform-verifier` | `RootCerts::PlatformVerifier` : vérificateur de la plateforme via `rustls-platform-verifier` 0.7.1 (MIT OR Apache-2.0) ; par défaut ureq utilise les racines Mozilla (`webpki-roots`), refusées par les proxys d'entreprise qui réémettent les certificats (sources `src/tls/mod.rs` de ureq 3.6.0) | ✅ testé : `vigie update` réussi derrière un proxy TLS |
+
 ## API GitHub (releases)
 
 | Élément | Vérification | Statut |

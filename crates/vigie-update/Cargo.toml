@@ -8,7 +8,7 @@ license = "AGPL-3.0-only"
 [dependencies]
 vigie-engine = { path = "../vigie-engine" }
 # Seul client réseau de Vigie : `vigie update` et `vigie self-update`.
-ureq = { version = "3.6", features = ["json"] }
+ureq = { version = "3.6", features = ["json", "platform-verifier"] }
 # Vérification des signatures (clé publique de Vigie compilée dans le binaire).
 minisign-verify = "0.3.2"
 # Signature côté publication (CI) : `vigie bases sign`.

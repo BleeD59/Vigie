@@ -53,6 +53,13 @@ impl Client {
             // Le jeton n'est jamais transmis au stockage vers lequel GitHub redirige.
             .redirect_auth_headers(ureq::config::RedirectAuthHeaders::Never)
             .user_agent(concat!("vigie/", env!("CARGO_PKG_VERSION")))
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    // Magasin de certificats du système (proxys d'entreprise) ;
+                    // l'intégrité des bases repose sur leur signature minisign.
+                    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                    .build(),
+            )
             .build()
             .into();
         Self { agent, token }
