@@ -725,6 +725,26 @@ pub fn rule_text(id: &str) -> Option<RuleText> {
             "Ce déclencheur donne accès aux secrets du dépôt même pour une pull request venant d'un fork inconnu.",
             "Utilisez pull_request, ou ne récupérez jamais le code de la PR dans ce job.",
         ),
+        "supabase-service-role-public-env" => t(
+            "Clé service_role Supabase exposée au navigateur",
+            "La clé service_role ignore toutes les règles RLS : placée dans une variable publique, elle donne à tout visiteur un accès complet à la base.",
+            "Gardez-la uniquement côté serveur, révoquez-la et utilisez la clé anon côté client.",
+        ),
+        "fail-open-auth" => t(
+            "Contrôle d'accès qui laisse passer en cas d'erreur",
+            "Si la vérification lève une exception (jeton invalide, service indisponible), le code accorde quand même l'accès.",
+            "Refusez par défaut dans le bloc d'erreur (401/403) et journalisez l'échec.",
+        ),
+        "client-side-authorization" => t(
+            "Autorisation décidée dans le navigateur",
+            "Un rôle lu dans localStorage ou sessionStorage se modifie en deux clics dans les outils du navigateur.",
+            "Vérifiez les droits côté serveur (RLS, middleware, API) ; le client ne fait qu'afficher.",
+        ),
+        "jwt-decode-without-verify" => t(
+            "Jeton JWT lu sans vérifier sa signature",
+            "jwt.decode ne vérifie rien : n'importe qui peut fabriquer un jeton avec le contenu de son choix.",
+            "Utilisez jwt.verify avec la clé et l'algorithme attendus avant de faire confiance au contenu.",
+        ),
 
         _ => return None,
     })
