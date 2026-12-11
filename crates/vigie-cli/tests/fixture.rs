@@ -166,3 +166,41 @@ fn local_bases_detect_every_vulnerable_dependency_offline() {
     assert!(text.contains("OSV : base datée du"), "{text}");
     std::fs::remove_dir_all(&home).ok();
 }
+
+#[test]
+fn update_refuses_bases_not_signed_by_vigie() {
+    let home = temp_home("unsigned-update");
+    let release = home.join("release");
+    let npm = ecosystem_zip(&home, "npm");
+    let built = vigie(&home)
+        .args(["bases", "build", "--out"])
+        .arg(&release)
+        .arg("--osv-zip")
+        .arg(format!("npm={}", npm.display()))
+        .output()
+        .unwrap();
+    assert!(built.status.success());
+    // Sans signature.
+    let out = vigie(&home)
+        .args(["update", "--from"])
+        .arg(&release)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(err.contains("non signée"), "{err}");
+    // Signature bidon.
+    std::fs::write(
+        release.join("manifest.json.minisig"),
+        "untrusted comment: x\nRUQAAAAAAAAAAAAA\ntrusted comment: x\nAAAA\n",
+    )
+    .unwrap();
+    let out = vigie(&home)
+        .args(["update", "--from"])
+        .arg(&release)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(!home.join("bases/CURRENT").exists(), "rien n'est activé");
+    std::fs::remove_dir_all(&home).ok();
+}

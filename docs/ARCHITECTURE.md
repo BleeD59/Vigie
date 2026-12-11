@@ -74,8 +74,8 @@ Le JSON Herald (`files[].issues[]`, `total_issues`, `score`) reste produit tel q
 
 ```
 <data>/bases/
-├── current -> 2026-12-11T0300Z/      # version active
-├── 2026-12-11T0300Z/
+├── CURRENT                           # identifiant de la version active (remplacé atomiquement)
+├── 2026-12-11/
 │   ├── manifest.json                 # version, date, SHA-256 de chaque fichier, origine
 │   ├── manifest.json.minisig         # signature minisign
 │   ├── osv.sqlite
@@ -83,14 +83,14 @@ Le JSON Herald (`files[].issues[]`, `total_issues`, `score`) reste produit tel q
 │   ├── rules/*.herald
 │   ├── asvs-5.0.0.json, owasp-top10-2025.json, owasp-agentic-2026.json, cwe.json
 │   └── plugins/ (règles Opengrep locales, templates Nuclei, checks Trivy …)
-└── 2026-12-04T0300Z/                 # conservée pour rollback (N versions, configurable)
+└── 2026-12-04/                       # conservée pour rollback (3 versions)
 ```
 
 ### Chaîne de confiance
 OSV et les registres **ne signent pas** leurs exports. Pour respecter « refus de toute mise à jour non vérifiée » :
 
 1. Un workflow planifié de BleeD59/Vigie (`bases.yml`) télécharge les sources officielles en HTTPS, construit les bases, calcule les SHA-256, signe `manifest.json` avec la **clé minisign de Vigie** et publie le tout comme release `bases-AAAAMMJJ`.
-2. `vigie update` télécharge uniquement ces releases, vérifie la signature (`minisign-verify`, clé publique **compilée dans le binaire**) puis chaque SHA-256, installe dans un nouveau dossier puis bascule `current` de façon atomique. Tout échec = rien n'est modifié.
+2. `vigie update` télécharge uniquement ces releases, vérifie la signature du manifeste (`minisign-verify`, clé publique **compilée dans le binaire**, aucune surcharge possible) avant tout autre téléchargement, puis chaque SHA-256, prépare la version dans un dossier temporaire, la renomme et remplace le pointeur `CURRENT` de façon atomique. Tout échec = rien n'est modifié. Le réseau est confiné au crate `vigie-update`.
 3. `vigie update --rollback` revient à la version précédente.
 4. `vigie bundle export` produit une archive unique signée (bases + plugins) ; `vigie bundle import` la vérifie de la même façon sur la machine isolée.
 

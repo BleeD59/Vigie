@@ -8,6 +8,18 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- **Mise à jour signée des bases** (`vigie update`, bouton « Mettre à jour les
+  bases » de l'app) : téléchargement depuis les releases `bases-AAAAMMJJ`,
+  signature minisign vérifiée avec la clé de Vigie compilée dans le binaire,
+  SHA-256 de chaque fichier, installation atomique (pointeur `CURRENT`),
+  aucune modification en cas d'échec. Dépôt privé : jeton `VIGIE_GITHUB_TOKEN`
+  ou fichier `github-token` du dossier de données.
+- Retour arrière (`vigie update --rollback`), 3 versions conservées.
+- Mode air-gap : `vigie bundle export` / `vigie bundle import`.
+- Installation depuis un miroir local (`vigie update --from <dossier>`).
+- Publication quotidienne des bases signées (workflow `bases.yml`, commande
+  `vigie bases sign`).
+- App : onglet « Bases & mises à jour » des réglages.
 - Analyse des dépendances **hors ligne** : base OSV locale (SQLite) construite
   depuis les exports officiels `<ECOSYSTEM>/all.zip` (`vigie bases build`),
   évaluation des plages SEMVER/ECOSYSTEM, versions comparées par écosystème.

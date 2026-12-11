@@ -1,0 +1,20 @@
+[package]
+name = "vigie-update"
+version = "0.1.0"
+edition = "2024"
+description = "Mise à jour signée des bases de Vigie, bundles air-gap et mise à jour de l'application."
+license = "AGPL-3.0-only"
+
+[dependencies]
+vigie-engine = { path = "../vigie-engine" }
+# Seul client réseau de Vigie : `vigie update` et `vigie self-update`.
+ureq = { version = "3.6", features = ["json"] }
+# Vérification des signatures (clé publique de Vigie compilée dans le binaire).
+minisign-verify = "0.3.2"
+# Signature côté publication (CI) : `vigie bases sign`.
+minisign = "0.11"
+sha2 = "0.11"
+flate2 = "1.1"
+tar = "0.4.46"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"

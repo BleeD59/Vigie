@@ -20,6 +20,8 @@ toml = "0.8"
 include_dir = "0.7"
 # Moteur d'analyse de Vigie (`crates/vigie-engine` de ce dépôt).
 vigie-engine = { path = "../../crates/vigie-engine" }
+# Mise à jour signée des bases (seul accès réseau de l'app, sur clic).
+vigie-update = { path = "../../crates/vigie-update" }
 anyhow = "1"
 gpui = "0.2.2"
 # Dossiers de données et dossier personnel selon le système (`src/paths.rs`).
