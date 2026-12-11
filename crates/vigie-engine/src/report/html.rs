@@ -167,6 +167,45 @@ pub fn render(report: &Report) -> String {
         h.push_str("</tbody></table>");
     }
 
+    if let Some(list) = &report.asvs {
+        let _ = write!(
+            h,
+            "<h2>Checklist OWASP ASVS {} — niveau L{}</h2><p class=\"meta\">{} écart(s) · {} sans écart détecté (vérification automatique partielle) · {} non contrôlée(s) · {} à vérifier manuellement</p>\
+             <table><thead><tr><th>Exigence</th><th>Niveau</th><th>Statut</th><th>Constats</th></tr></thead><tbody>",
+            list.version,
+            list.level,
+            list.failed,
+            list.no_issue_found,
+            list.not_checked,
+            list.manual
+        );
+        for item in &list.items {
+            let r = &item.requirement;
+            let cls = match item.status {
+                crate::asvs::Status::Failed => "error",
+                crate::asvs::Status::NotChecked => "warning",
+                crate::asvs::Status::NoIssueFound => "okc",
+                crate::asvs::Status::Manual => "meta",
+            };
+            let _ = write!(
+                h,
+                "<tr><td><strong>{}</strong> {}<div class=\"meta\">{} › {}</div></td><td>L{}</td><td class=\"{cls}\">{}</td><td><code>{}</code></td></tr>",
+                escape(&r.id),
+                escape(&r.description),
+                escape(&r.chapter),
+                escape(&r.section),
+                r.level,
+                item.status.label(),
+                escape(&item.evidence.join("\n"))
+            );
+        }
+        let _ = write!(
+            h,
+            "</tbody></table><p class=\"meta\">{}</p>",
+            escape(list.attribution)
+        );
+    }
+
     if !report.suppressed.is_empty() {
         let _ = write!(
             h,

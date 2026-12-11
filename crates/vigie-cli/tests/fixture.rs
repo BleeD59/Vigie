@@ -590,3 +590,45 @@ fn llm_and_mcp_flaws_with_owasp_references() {
     assert_eq!(check(&json, "llm-mcp-config")["status"], "done");
     std::fs::remove_dir_all(&home).ok();
 }
+
+#[test]
+fn asvs_checklist_from_findings() {
+    let home = temp_home("asvs");
+    let project = home.join("app");
+    copy_fixture(&project);
+    let out = vigie(&home)
+        .args(["scan", "--json", "--asvs", "L2"])
+        .arg(&project)
+        .output()
+        .unwrap();
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let asvs = &json["vigie"]["asvs"];
+    assert_eq!(asvs["version"], "5.0.0");
+    let items = asvs["items"].as_array().unwrap();
+    assert_eq!(items.len(), 253);
+    let status = |id: &str| {
+        items.iter().find(|i| i["id"] == id).unwrap()["status"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(status("V8.2.2"), "failed"); // table Supabase sans RLS
+    assert_eq!(status("V1.3.2"), "failed"); // eval de la réponse du LLM
+    assert_eq!(status("V15.2.1"), "not_checked"); // pas de base OSV
+    assert_eq!(status("V6.1.1"), "manual");
+    let out = vigie(&home)
+        .args(["scan", "--format", "html", "--asvs", "L1"])
+        .arg(&project)
+        .output()
+        .unwrap();
+    let html = String::from_utf8(out.stdout).unwrap();
+    assert!(html.contains("Checklist OWASP ASVS 5.0.0"));
+    assert!(html.contains("CC BY-SA 4.0"));
+    let bad = vigie(&home)
+        .args(["scan", "--asvs", "L9"])
+        .arg(&project)
+        .output()
+        .unwrap();
+    assert_eq!(bad.status.code(), Some(2));
+    std::fs::remove_dir_all(&home).ok();
+}

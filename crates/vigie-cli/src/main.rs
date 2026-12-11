@@ -68,6 +68,7 @@ struct ScanOptions {
     format: Format,
     output: Option<PathBuf>,
     phases: Option<Vec<Phase>>,
+    asvs: Option<u8>,
     fail_on: FailOn,
     min_security_score: Option<u32>,
     strict: bool,
@@ -94,6 +95,9 @@ enum Command {
         /// Phases retenues : `0-6`, `1,2,4`… (défaut : toutes, qualité comprise).
         #[arg(long)]
         phases: Option<String>,
+        /// Ajoute la checklist OWASP ASVS 5.0 du niveau indiqué (L1, L2, L3).
+        #[arg(long)]
+        asvs: Option<String>,
         /// Gravité minimale qui fait échouer (code 1) : error, warning, info, none.
         #[arg(long, value_enum, default_value_t = FailOn::Error)]
         fail_on: FailOn,
@@ -213,6 +217,7 @@ async fn main() -> ExitCode {
             format,
             output,
             phases,
+            asvs,
             fail_on,
             min_security_score,
             strict,
@@ -227,10 +232,16 @@ async fn main() -> ExitCode {
                 Some(Ok(p)) => Some(p),
                 Some(Err(e)) => return fail(e),
             };
+            let asvs = match asvs.as_deref().map(vigie_engine::asvs::parse_level) {
+                None => None,
+                Some(Ok(l)) => Some(l),
+                Some(Err(e)) => return fail(e),
+            };
             let options = ScanOptions {
                 format: if json { Format::Json } else { format },
                 output,
                 phases,
+                asvs,
                 fail_on,
                 min_security_score,
                 strict,
@@ -641,7 +652,7 @@ async fn scan(
             .map(|c| (*c).to_owned())
             .or_else(|| fs::read_to_string(path).ok())
     };
-    let report = Report::build(
+    let mut report = Report::build(
         &response,
         report::Options {
             root: request.root.as_deref(),
@@ -654,6 +665,10 @@ async fn scan(
             source: &source,
         },
     );
+
+    if let Some(level) = options.asvs {
+        report = report.with_asvs(level);
+    }
 
     if let Some(path) = &options.write_baseline {
         let all = report
@@ -853,6 +868,12 @@ fn print_summary(report: &Report) {
         println!(
             "    baseline : {} nouveau(x), {} déjà connu(s), {} corrigé(s)",
             b.new, b.known, b.fixed
+        );
+    }
+    if let Some(a) = &report.asvs {
+        println!(
+            "    ASVS {} L{} : {} écart(s), {} sans écart détecté, {} non contrôlée(s), {} manuelle(s)",
+            a.version, a.level, a.failed, a.no_issue_found, a.not_checked, a.manual
         );
     }
     if !report.suppressed.is_empty() {

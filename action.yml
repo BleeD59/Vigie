@@ -38,6 +38,9 @@ inputs:
   phases:
     description: Phases retenues (ex. 0-6, 1,2,4). Vide = toutes.
     default: ""
+  asvs:
+    description: Checklist OWASP ASVS 5.0 à inclure (L1, L2, L3). Vide = aucune.
+    default: ""
   baseline:
     description: Fichier baseline (seuls les nouveaux constats font échouer).
     default: ""
@@ -134,6 +137,7 @@ runs:
         IN_FAIL_ON: ${{ inputs.fail-on }}
         IN_PHASES: ${{ inputs.phases }}
         IN_BASELINE: ${{ inputs.baseline }}
+        IN_ASVS: ${{ inputs.asvs }}
         IN_MIN_SCORE: ${{ inputs.min-security-score }}
         IN_STRICT: ${{ inputs.strict }}
       run: |
@@ -142,6 +146,7 @@ runs:
         args=(scan "$IN_PATH" --format "$IN_FORMAT" --output "$output" --fail-on "$IN_FAIL_ON")
         [ -n "$IN_PHASES" ] && args+=(--phases "$IN_PHASES")
         [ -n "$IN_BASELINE" ] && args+=(--baseline "$IN_BASELINE")
+        [ -n "$IN_ASVS" ] && args+=(--asvs "$IN_ASVS")
         [ -n "$IN_MIN_SCORE" ] && args+=(--min-security-score "$IN_MIN_SCORE")
         [ "$IN_STRICT" = "true" ] && args+=(--strict)
         "$VIGIE" "${args[@]}"

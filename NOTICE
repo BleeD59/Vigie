@@ -16,3 +16,12 @@ Les modifications apportées par Vigie sont © les contributeurs de Vigie
 (https://github.com/BleeD59/Vigie) et publiées sous AGPL-3.0-only.
 
 L'historique git complet de Herald est conservé dans ce dépôt.
+
+Contenus tiers embarqués
+------------------------
+
+OWASP Application Security Verification Standard 5.0.0
+  © OWASP Foundation — Creative Commons Attribution-ShareAlike 4.0
+  (https://creativecommons.org/licenses/by-sa/4.0/)
+  Fichier : crates/vigie-engine/data/asvs/ (CSV officiel, non modifié)
+  Source  : https://github.com/OWASP/ASVS, étiquette v5.0.0

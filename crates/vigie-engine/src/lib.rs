@@ -1,3 +1,4 @@
+pub mod asvs;
 pub mod baas;
 pub mod builtins;
 pub mod category;
