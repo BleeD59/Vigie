@@ -1,0 +1,25 @@
+{
+  // Configuration MCP de démonstration (format VS Code, JSON avec commentaires).
+  "servers": {
+    // Faille : paquet sans version exacte, ouvert sur tout le disque.
+    "fichiers": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "/"]
+    },
+    // Faille : serveur distant en HTTP non chiffré.
+    "tickets": {
+      "type": "http",
+      "url": "http://mcp.example.com/mcp"
+    },
+    // Faille : conteneur privilégié avec le socket Docker.
+    "ops": {
+      "command": "docker",
+      "args": ["run", "-i", "--rm", "--privileged", "-v", "/var/run/docker.sock:/var/run/docker.sock", "example/ops-mcp"]
+    },
+    // Correct : version exacte et dossier du projet.
+    "projet": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem@2025.8.21", "${workspaceFolder}"],
+    },
+  },
+}
