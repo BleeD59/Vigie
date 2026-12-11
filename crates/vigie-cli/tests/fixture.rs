@@ -204,3 +204,121 @@ fn update_refuses_bases_not_signed_by_vigie() {
     assert!(!home.join("bases/CURRENT").exists(), "rien n'est activé");
     std::fs::remove_dir_all(&home).ok();
 }
+
+/// Copie du dépôt vulnérable dans un dossier temporaire (pour y ajouter des
+/// secrets factices et un historique git sans rien versionner de sensible).
+fn copy_fixture(dest: &Path) {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+    copy(&fixture(), dest);
+}
+
+fn git(dir: &Path, args: &[&str]) -> bool {
+    Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(args)
+        .env("GIT_AUTHOR_NAME", "t")
+        .env("GIT_AUTHOR_EMAIL", "t@t")
+        .env("GIT_COMMITTER_NAME", "t")
+        .env("GIT_COMMITTER_EMAIL", "t@t")
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+#[test]
+fn secrets_in_files_mcp_config_build_output_and_git_history() {
+    let home = temp_home("secrets");
+    let project = home.join("project");
+    copy_fixture(&project);
+    // Jetons factices au format valide, assemblés ici : rien de sensible
+    // n'est versionné dans le dépôt de Vigie.
+    let aws = ["AKIA", "Z7QW4ERT9YUI3OPL"].concat();
+    let gh = ["gh", "p_", "Zq8Lr2Vt6Wm4Kd1Ns9Hb3Jc7Fy5Gx0Pa1Bc2D"].concat();
+    let service_role = [
+        "eyJhbGciOiJIUzI1NiJ9",
+        ".eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoic3VwYWJhc2UifQ",
+        ".c2lnbmF0dXJlc2lnbmF0dXJl",
+    ]
+    .concat();
+    std::fs::write(
+        project.join("web/.env.local"),
+        format!("SUPABASE_SERVICE_ROLE_KEY={service_role}\n"),
+    )
+    .unwrap();
+    std::fs::create_dir_all(project.join(".cursor")).unwrap();
+    std::fs::write(
+        project.join(".cursor/mcp.json"),
+        format!("{{\"mcpServers\":{{\"gh\":{{\"env\":{{\"GITHUB_TOKEN\":\"{gh}\"}}}}}}}}"),
+    )
+    .unwrap();
+    std::fs::create_dir_all(project.join("web/dist")).unwrap();
+    std::fs::write(
+        project.join("web/dist/app.js.map"),
+        format!("{{\"sourcesContent\":[\"const k='{aws}'\"]}}"),
+    )
+    .unwrap();
+
+    // Historique : un secret commité puis retiré.
+    let history_ok = git(&project, &["init", "-q"])
+        && {
+            let gitlab = ["glpat-", "Xy7Zq8Lr2Vt6Wm4Kd1Ns"].concat();
+            std::fs::write(project.join("deploy.sh"), format!("TOKEN={gitlab}\n")).unwrap();
+            git(&project, &["add", "deploy.sh"])
+        }
+        && git(&project, &["commit", "-qm", "deploy"])
+        && {
+            std::fs::write(project.join("deploy.sh"), "TOKEN=$DEPLOY_TOKEN\n").unwrap();
+            git(&project, &["commit", "-qam", "retrait du jeton"])
+        };
+
+    let out = vigie(&home)
+        .args(["scan", "--json"])
+        .arg(&project)
+        .output()
+        .unwrap();
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let found: Vec<(String, String)> = json["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|f| {
+            let path = f["path"].as_str().unwrap().to_owned();
+            f["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|i| i["rule"].as_str().is_some_and(|r| r.starts_with("secret-")))
+                .map(move |i| (path.clone(), i["message"].as_str().unwrap().to_owned()))
+        })
+        .collect();
+    let has = |file: &str, text: &str| {
+        found.iter().any(|(p, m)| {
+            p.ends_with(file) && m.contains(text) && m.contains("RÉVOQUER ET REMPLACER")
+        })
+    };
+    assert!(has("web/.env.local", "service_role"), "{found:#?}");
+    assert!(has(".cursor/mcp.json", "GitHub"), "{found:#?}");
+    assert!(has("web/dist/app.js.map", "AWS"), "{found:#?}");
+    assert!(
+        !found
+            .iter()
+            .any(|(_, m)| m.contains(&aws) || m.contains(&gh)),
+        "secrets jamais affichés en clair"
+    );
+    if history_ok {
+        assert!(has("deploy.sh", "historique git"), "{found:#?}");
+        assert_eq!(check(&json, "secrets-history")["status"], "done");
+    }
+    std::fs::remove_dir_all(&home).ok();
+}

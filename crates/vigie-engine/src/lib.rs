@@ -12,6 +12,7 @@ pub mod prod_scope;
 pub mod rules;
 pub mod sca;
 pub mod score;
+pub mod secrets;
 pub mod semantic;
 pub mod types;
 pub mod util;
@@ -172,34 +173,11 @@ fn run(
     checks.extend(outcome.checks);
     let mut extra_files: Vec<FileResult> = Vec::new();
     for (source, issue) in outcome.issues {
-        let on_disk = req.root.as_deref().map(|root| root.join(&source));
-        let index = req.files.iter().position(|f| {
-            f.path == source || on_disk.as_deref() == Some(std::path::Path::new(&f.path))
-        });
-        match index {
-            Some(i) => per_file[i].push(issue),
-            None => {
-                // Même forme de chemin que les fichiers fournis : préfixés par
-                // la racine (CLI) ou relatifs à elle (app de bureau).
-                let prefixed = req.root.as_deref().is_some_and(|root| {
-                    req.files
-                        .iter()
-                        .any(|f| std::path::Path::new(&f.path).starts_with(root))
-                });
-                let path = match on_disk {
-                    Some(p) if prefixed => p.display().to_string(),
-                    _ => source,
-                };
-                match extra_files.iter_mut().find(|f| f.path == path) {
-                    Some(file) => file.issues.push(issue),
-                    None => extra_files.push(FileResult {
-                        path,
-                        issues: vec![issue],
-                    }),
-                }
-            }
-        }
+        attach(req, &mut per_file, &mut extra_files, &source, issue);
     }
+
+    // Secrets : fichiers du projet (cachés et build compris) et historique git.
+    checks.extend(scan_secrets(req, config, &mut per_file, &mut extra_files));
 
     let mut files: Vec<FileResult> = req
         .files
@@ -248,6 +226,178 @@ fn run(
         score,
         checks,
     }
+}
+
+/// Range un relevé dont le fichier est donné relativement à la racine : dans
+/// le fichier analysé correspondant, sinon dans une entrée supplémentaire
+/// (lockfile, `.env`, fichier supprimé présent dans l'historique…).
+fn attach(
+    req: &AnalyzeRequest,
+    per_file: &mut [Vec<Issue>],
+    extra_files: &mut Vec<FileResult>,
+    source: &str,
+    issue: Issue,
+) {
+    let on_disk = req.root.as_deref().map(|root| root.join(source));
+    let index = req.files.iter().position(|f| {
+        f.path == source || on_disk.as_deref() == Some(std::path::Path::new(&f.path))
+    });
+    if let Some(i) = index {
+        per_file[i].push(issue);
+        return;
+    }
+    // Même forme de chemin que les fichiers fournis : préfixés par la racine
+    // (CLI) ou relatifs à elle (app de bureau).
+    let prefixed = req.root.as_deref().is_some_and(|root| {
+        req.files
+            .iter()
+            .any(|f| std::path::Path::new(&f.path).starts_with(root))
+    });
+    let path = match on_disk {
+        Some(p) if prefixed => p.display().to_string(),
+        _ => source.to_owned(),
+    };
+    match extra_files.iter_mut().find(|f| f.path == path) {
+        Some(file) => file.issues.push(issue),
+        None => extra_files.push(FileResult {
+            path,
+            issues: vec![issue],
+        }),
+    }
+}
+
+/// Secrets du projet et de son historique git. Rend les contrôles effectués.
+fn scan_secrets(
+    req: &AnalyzeRequest,
+    config: &Config,
+    per_file: &mut [Vec<Issue>],
+    extra_files: &mut Vec<FileResult>,
+) -> Vec<CheckReport> {
+    let mut checks = Vec::new();
+    // Rappel de révocation sur les règles de secrets héritées de Herald.
+    for issues in per_file.iter_mut() {
+        for issue in issues.iter_mut() {
+            if secrets::SECRET_RULES.contains(&issue.rule.as_str())
+                && !issue.message.contains(secrets::REVOKE)
+            {
+                issue.message = format!("{} — {}", issue.message, secrets::REVOKE);
+            }
+        }
+    }
+    if !config.is_rule_enabled("secret-detected") {
+        return checks;
+    }
+
+    let root = req.root.as_deref();
+    let current = secrets::scan_files(root, &req.files);
+    let mut fingerprints = std::collections::HashSet::new();
+    let mut count = 0;
+    for (source, found) in &current {
+        fingerprints.insert(found.fingerprint());
+        // Déjà signalé par une règle de secrets sur la même ligne.
+        let on_disk = root.map(|r| r.join(source));
+        let duplicate = req
+            .files
+            .iter()
+            .position(|f| {
+                f.path == *source || on_disk.as_deref() == Some(std::path::Path::new(&f.path))
+            })
+            .is_some_and(|i| {
+                per_file[i].iter().any(|is| {
+                    is.line == found.line && secrets::SECRET_RULES.contains(&is.rule.as_str())
+                })
+            });
+        if !duplicate {
+            count += 1;
+            attach(
+                req,
+                per_file,
+                extra_files,
+                source,
+                secrets::to_issue(found, "secret-detected", source, None),
+            );
+        }
+    }
+    checks.push(CheckReport::new(
+        "secrets-files",
+        "Secrets dans les fichiers (cachés, build et sourcemaps compris)",
+        CheckStatus::Done,
+        format!(
+            "{} secret(s) détecté(s), {count} nouveau(x) par rapport aux règles",
+            current.len()
+        ),
+    ));
+
+    const HISTORY: &str = "Secrets dans tout l'historique git";
+    if !config.secrets.history {
+        checks.push(CheckReport::new(
+            "secrets-history",
+            HISTORY,
+            CheckStatus::Skipped,
+            "désactivé par la configuration ([secrets] history = false)",
+        ));
+        return checks;
+    }
+    let Some(root) = root else {
+        checks.push(CheckReport::new(
+            "secrets-history",
+            HISTORY,
+            CheckStatus::Skipped,
+            "aucune racine de projet fournie",
+        ));
+        return checks;
+    };
+    let limits = secrets::history::Limits {
+        budget: std::time::Duration::from_secs(config.secrets.history_budget_secs),
+        ..Default::default()
+    };
+    match secrets::history::scan(root, limits) {
+        Ok(scan) => {
+            let mut reported = std::collections::HashSet::new();
+            let mut found_in_history = 0;
+            for item in &scan.findings {
+                let fp = item.found.fingerprint();
+                // Encore présent dans les fichiers : déjà signalé.
+                if fingerprints.contains(&fp) || !reported.insert(fp) {
+                    continue;
+                }
+                found_in_history += 1;
+                let origin = format!("(historique git : commit {}, {})", item.commit, item.path);
+                attach(
+                    req,
+                    per_file,
+                    extra_files,
+                    &item.path,
+                    secrets::to_issue(
+                        &item.found,
+                        "secret-in-git-history",
+                        &item.path,
+                        Some(&origin),
+                    ),
+                );
+            }
+            let detail = format!(
+                "{} commits, {} versions de fichiers lues, {found_in_history} secret(s) présent(s) uniquement dans l'historique",
+                scan.commits, scan.blobs
+            );
+            checks.push(match scan.partial {
+                Some(reason) => CheckReport::new(
+                    "secrets-history",
+                    HISTORY,
+                    CheckStatus::Degraded,
+                    format!("{reason} ; {detail}"),
+                ),
+                None => CheckReport::new("secrets-history", HISTORY, CheckStatus::Done, detail),
+            });
+        }
+        Err(e) => checks.push(CheckReport::new(
+            "secrets-history",
+            HISTORY,
+            CheckStatus::Skipped,
+            format!("contrôle non effectué : {e}"),
+        )),
+    }
+    checks
 }
 
 #[cfg(test)]

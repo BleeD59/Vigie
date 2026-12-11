@@ -30,6 +30,9 @@ fn unpinned_action(code: &str, config: &Config, out: &mut Vec<Issue>) {
         let Some(rest) = trimmed.strip_prefix("uses:") else {
             continue;
         };
+        // Commentaire de fin de ligne (`@<sha> # v4.1.0`, convention courante
+        // pour garder la version lisible) : ne fait pas partie de la référence.
+        let rest = rest.split(" #").next().unwrap_or(rest);
         let action = rest.trim().trim_matches('"').trim_matches('\'');
         let Some((_, ref_part)) = action.rsplit_once('@') else {
             continue;
@@ -125,6 +128,14 @@ mod tests {
             &Config::default(),
         );
         assert!(out.iter().any(|i| i.rule == "workflow-unpinned-action"));
+    }
+
+    #[test]
+    fn accepts_sha_pinned_action_with_version_comment() {
+        let sha = "c".repeat(40);
+        let code = format!("steps:\n  - uses: actions/checkout@{sha} # v4.2.2");
+        let out = check(&code, &Config::default());
+        assert!(!out.iter().any(|i| i.rule == "workflow-unpinned-action"));
     }
 
     #[test]
