@@ -69,6 +69,15 @@ impl VigieApp {
                     .child(self.workspace_header(theme, cx))
                     .child(self.render_project_settings(theme, cx)),
             ),
+            WorkspaceView::Security => padded(
+                "security-view",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(metrics::SPACE_5)
+                    .child(self.workspace_header(theme, cx))
+                    .child(self.render_security(theme, cx)),
+            ),
             WorkspaceView::Versioning => padded(
                 "versioning-view",
                 div()
@@ -362,6 +371,7 @@ fn view_switch(
         .gap(metrics::SPACE_6)
         .child(item("view-general", "Général", WorkspaceView::General))
         .child(item("view-list", "Plan", WorkspaceView::List))
+        .child(item("view-security", "Sécurité", WorkspaceView::Security))
         .child(item("view-patterns", "Patterns", WorkspaceView::Patterns))
         .child(item("view-code", "Code", WorkspaceView::Code))
         .child(item(

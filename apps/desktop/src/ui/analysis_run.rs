@@ -205,6 +205,7 @@ impl VigieApp {
             Ok(Analysis {
                 report,
                 dependencies,
+                audit,
             }) => {
                 run.enter_step(STEPS - 1, now);
                 let last = run.step_started[STEPS - 1].unwrap_or(now);
@@ -229,6 +230,7 @@ impl VigieApp {
                         .insert(path.clone(), store::history(&path));
                     store::save_dependencies(&path, &dependencies);
                     self.dependencies.insert(path.clone(), dependencies.clone());
+                    self.audits.insert(path.clone(), std::sync::Arc::new(audit));
                     let name = self.projects[ix].name.to_string();
                     self.projects[ix].report = Some(report);
                     if ix == self.selected_project {
@@ -251,6 +253,7 @@ impl VigieApp {
                             "settings" => super::app::WorkspaceView::Settings,
                             "patterns" => super::app::WorkspaceView::Patterns,
                             "general" => super::app::WorkspaceView::General,
+                            "security" => super::app::WorkspaceView::Security,
                             _ => super::app::WorkspaceView::List,
                         };
                         // `VIGIE_DEV_PATTERN=<début du nom>` ouvre la page d'un pattern.
