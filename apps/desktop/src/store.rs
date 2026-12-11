@@ -283,19 +283,14 @@ pub fn save_projects(projects: &[Project]) {
         .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect())
         .unwrap_or_default();
     for path in existing.into_iter().filter(|p| !keep.contains(p)) {
-        for table in ["projects", "analyses", "dependencies", "alerts"] {
-            let column = if table == "projects" {
-                "path"
-            } else {
-                "project_path"
-            };
-            log(
-                "suppression projet",
-                tx.execute(
-                    &format!("DELETE FROM {table} WHERE {column} = ?1"),
-                    params![path],
-                ),
-            );
+        // Requêtes fixes : aucun nom de table ou de colonne n'est assemblé.
+        for sql in [
+            "DELETE FROM projects WHERE path = ?1",
+            "DELETE FROM analyses WHERE project_path = ?1",
+            "DELETE FROM dependencies WHERE project_path = ?1",
+            "DELETE FROM alerts WHERE project_path = ?1",
+        ] {
+            log("suppression projet", tx.execute(sql, params![path]));
         }
     }
     log(

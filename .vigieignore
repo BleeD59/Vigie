@@ -1,0 +1,20 @@
+# Exclusions de l'auto-audit de Vigie : justifiées et datées (voir README).
+
+[[ignore]]
+rule = "*"
+path = "tests/fixtures/**"
+reason = "Dépôt de test volontairement vulnérable : chaque faille y est attendue par les tests d'intégration"
+expires = "2027-06-30"
+
+[[ignore]]
+rule = "vulnerable-dependency"
+path = "Cargo.lock"
+fingerprint = "122fe6c6a152827e27010408b4d1ccc2"
+reason = "lopdf 0.31 (RUSTSEC-2026-0187, débordement de pile en lecture de PDF imbriqués) : tiré par printpdf 0.7 pour l'export PDF de l'app de bureau, qui écrit des PDF et n'en lit jamais. Correction : migrer vers printpdf 0.13"
+expires = "2027-03-31"
+
+[[ignore]]
+rule = "weak_crypto"
+path = "apps/desktop/src/model/rule_text.rs"
+reason = "Textes d'aide de l'app de bureau qui citent MD5, SHA-1, DES et RC4 pour expliquer la règle ; aucun usage cryptographique"
+expires = "2027-06-30"

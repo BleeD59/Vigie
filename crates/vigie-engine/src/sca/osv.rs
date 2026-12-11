@@ -298,8 +298,8 @@ impl LocalDb {
                 .unwrap_or_default(),
             vulns: self
                 .conn
-                .query_row("SELECT COUNT(*) FROM vulns", [], |r| r.get(0))
-                .unwrap_or(0),
+                .query_row("SELECT COUNT(*) FROM vulns", [], |r| r.get::<_, i64>(0))
+                .map_or(0, |n| u64::try_from(n).unwrap_or(0)),
         }
     }
 
@@ -427,8 +427,8 @@ impl Builder {
             .map_err(|e| e.to_string())?;
         let vulns = self
             .conn
-            .query_row("SELECT COUNT(*) FROM vulns", [], |r| r.get(0))
-            .unwrap_or(0);
+            .query_row("SELECT COUNT(*) FROM vulns", [], |r| r.get::<_, i64>(0))
+            .map_or(0, |n| u64::try_from(n).unwrap_or(0));
         Ok(DbInfo {
             built_at,
             ecosystems: self.ecosystems,
