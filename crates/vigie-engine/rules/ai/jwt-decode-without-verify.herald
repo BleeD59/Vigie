@@ -1,0 +1,22 @@
+# Vigie — JWT lu sans vérification de signature.
+rule jwt-decode-without-verify {
+  meta {
+    type: security
+    severity: warning
+    message: "jwt.decode() lit le jeton SANS vérifier sa signature : n'importe qui peut forger les claims — utilisez jwt.verify() avec la clé et un algorithme fixé avant toute décision d'accès"
+  }
+  dedupe line
+
+  lang js, ts {
+    pattern (call_expression) @match
+    where @match ~ /^\s*jwt\s*\.\s*decode\s*\(/
+  }
+
+  tests {
+    js {
+      "const claims = jwt.decode(req.headers.authorization)" => fail
+      "const claims = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] })" => pass
+      "const user = jwtDecode(token)" => pass
+    }
+  }
+}

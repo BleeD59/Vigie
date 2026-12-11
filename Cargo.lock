@@ -7710,6 +7710,7 @@ dependencies = [
  "ignore",
  "serde_json",
  "tokio",
+ "ureq",
  "vigie-engine",
  "vigie-update",
  "zip",

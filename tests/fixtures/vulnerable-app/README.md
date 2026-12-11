@@ -13,4 +13,12 @@ garantit leur détection. Les secrets sont factices.
 | Typosquatting | `web/package.json` | `loadsh` ≈ `lodash` |
 | Script d'installation | `web/package.json` | `postinstall` |
 | Dépendance git/URL | `web/package.json` | `left-pad` tiré de `github:` |
+| Supabase sans RLS | `supabase/migrations/…_init.sql` | `public.invoices` sans RLS |
+| Supabase politique ouverte | `supabase/migrations/…_init.sql` | `with check (true)` pour `anon` |
+| Firebase règles ouvertes | `firestore.rules` | `allow read, write: if true` |
+| service_role côté client | `web/src/Answer.jsx` | `NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY` |
+| XSS (HTML brut) | `web/src/Answer.jsx` | `dangerouslySetInnerHTML` |
+| Autorisation côté client | `web/src/Answer.jsx` | `localStorage.getItem('isAdmin')` |
+| Fail-open (A10:2025) | `web/src/auth.js` | `catch (e) { next(); }` |
+| JWT non vérifié | `web/src/auth.js` | `jwt.decode()` |
 | Secrets (fichiers, MCP, build, historique) | ajoutés par le test dans une copie temporaire | jetons factices assemblés à l'exécution (rien de sensible versionné) |

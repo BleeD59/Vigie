@@ -1,0 +1,20 @@
+# Vigie — clé service_role exposée au navigateur (code généré par IA fréquent).
+rule supabase-service-role-public-env {
+  meta {
+    type: security
+    severity: error
+    message: "Clé service_role Supabase dans une variable publique (NEXT_PUBLIC_/VITE_/REACT_APP_/EXPO_PUBLIC_…) : elle est intégrée au bundle du navigateur et contourne toute la RLS — gardez-la côté serveur et RÉVOQUEZ-la si elle a été publiée"
+  }
+  match {
+    js, ts: /\b(NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|NUXT_PUBLIC|PUBLIC|GATSBY)_[A-Z0-9_]*SERVICE_ROLE[A-Z0-9_]*\b/
+  }
+
+  tests {
+    js {
+      "const supabase = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY)" => fail
+      "const key = import.meta.env.VITE_SUPABASE_SERVICE_ROLE_KEY" => fail
+      "const supabase = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY)" => pass
+      "const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY)" => pass
+    }
+  }
+}

@@ -416,3 +416,30 @@ rule demo-eval {
         assert!(run_source_examples("rule {").is_err());
     }
 }
+
+#[cfg(test)]
+mod embedded_rule_examples {
+    /// Chaque règle `.herald` embarquée passe ses propres cas `fail`/`pass`.
+    #[test]
+    fn every_embedded_rule_passes_its_examples() {
+        let failures: Vec<String> = super::run_examples()
+            .into_iter()
+            .filter(|o| o.expected_flag != o.got_flag)
+            .map(|o| {
+                format!(
+                    "{} [{}] attendu {} : {}",
+                    o.rule,
+                    o.target,
+                    if o.expected_flag { "fail" } else { "pass" },
+                    o.value
+                )
+            })
+            .collect();
+        assert!(
+            failures.is_empty(),
+            "{} cas en échec :\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
+    }
+}

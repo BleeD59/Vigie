@@ -1,8 +1,10 @@
+pub mod baas;
 pub mod builtins;
 pub mod category;
 pub mod config;
 pub mod dependencies;
 pub mod dsl;
+pub mod frontend;
 pub mod helpers;
 pub mod kb;
 pub mod language;
@@ -188,6 +190,18 @@ fn run(
     );
     checks.extend(supply.checks);
     for (source, issue) in supply.issues {
+        attach(req, &mut per_file, &mut extra_files, &source, issue);
+    }
+
+    // Gabarits front-end injectant du HTML brut.
+    for (source, issue) in frontend::scan(req.root.as_deref(), &req.files) {
+        attach(req, &mut per_file, &mut extra_files, &source, issue);
+    }
+
+    // Backends as a Service : RLS Supabase, règles Firebase.
+    let baas = baas::audit(req.root.as_deref());
+    checks.extend(baas.checks);
+    for (source, issue) in baas.issues {
         attach(req, &mut per_file, &mut extra_files, &source, issue);
     }
 

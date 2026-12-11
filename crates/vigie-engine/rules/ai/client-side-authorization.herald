@@ -1,0 +1,22 @@
+# Vigie — autorisation décidée uniquement dans le navigateur.
+rule client-side-authorization {
+  meta {
+    type: security
+    severity: warning
+    message: "Rôle ou droit lu dans localStorage/sessionStorage : l'utilisateur peut le modifier dans son navigateur — n'en faites jamais une décision d'accès, vérifiez les droits côté serveur (RLS, middleware, API)"
+  }
+  dedupe line
+
+  lang js, ts {
+    pattern (call_expression) @match
+    where @match ~ /(?i)\b(localStorage|sessionStorage)\s*\.\s*getItem\s*\(\s*['"`](is_?admin|admin|role|user_?role|roles|permissions?|is_?premium|plan|access_?level)['"`]/
+  }
+
+  tests {
+    js {
+      "if (localStorage.getItem('isAdmin') === 'true') { showAdmin(); }" => fail
+      "const role = sessionStorage.getItem(\"role\")" => fail
+      "const theme = localStorage.getItem('theme')" => pass
+    }
+  }
+}

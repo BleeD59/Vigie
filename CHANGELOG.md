@@ -8,6 +8,21 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- **Supabase** : analyse des migrations (`supabase/**/*.sql`) — table
+  `public` sans RLS (état final, `DISABLE` détecté), politiques `USING
+  (true)` / `WITH CHECK (true)`, politiques sans `auth.uid()`, fonctions
+  `SECURITY DEFINER` sans `search_path`, vues sans `security_invoker`.
+  Test actif optionnel en lecture seule (`--supabase-url`,
+  `--supabase-anon-key`).
+- **Firebase** : `firestore.rules` / `storage.rules` (règles ouvertes, mode
+  test, tout utilisateur connecté en écriture) et `database.rules.json`.
+- Règles `.herald` pour le code généré par IA (`rules/ai/`) :
+  `supabase-service-role-public-env`, `fail-open-auth` (A10:2025),
+  `client-side-authorization`, `jwt-decode-without-verify`.
+- HTML brut dans les gabarits : `dangerouslySetInnerHTML`, `v-html`,
+  `{@html}`, `[innerHTML]`.
+- `vigie test [filtre]` et test automatique : chaque règle `.herald`
+  embarquée doit passer ses cas `fail`/`pass` (ils n'étaient pas exécutés).
 - **Slopsquatting** : paquet direct absent de l'index local des registres
   (npm, PyPI, crates.io) → « paquet inexistant : possible hallucination »
   (avertissement seulement pour une portée privée ou un registre privé
