@@ -100,7 +100,11 @@ const SUPPLY_CHAIN: &[&str] = &[
 
 /// Phase d'un constat, d'après sa règle et sa catégorie.
 pub fn phase_of(rule: &str, category: Category) -> Phase {
-    if SECRET_RULES.contains(&rule) || rule == "supabase-service-role-public-env" {
+    if SECRET_RULES.contains(&rule)
+        || rule == "supabase-service-role-public-env"
+        || rule.starts_with("gitleaks:")
+        || rule.starts_with("trufflehog:")
+    {
         return Phase::Secrets;
     }
     if SUPPLY_CHAIN.contains(&rule) || category == Category::Dependencies {

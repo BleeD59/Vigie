@@ -632,3 +632,55 @@ fn asvs_checklist_from_findings() {
     assert_eq!(bad.status.code(), Some(2));
     std::fs::remove_dir_all(&home).ok();
 }
+
+#[cfg(unix)]
+#[test]
+fn external_plugin_results_are_imported_and_missing_ones_reported() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = temp_home("plugins");
+    let project = home.join("app");
+    copy_fixture(&project);
+    // Faux trufflehog (hors du projet) : SARIF sur la sortie standard.
+    let bin = home.join("bin/trufflehog");
+    std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    std::fs::write(
+        &bin,
+        "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'trufflehog 3.100.1'; exit 0; fi\n\
+         echo '{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"trufflehog\",\"rules\":[{\"id\":\"Stripe\",\"properties\":{\"security-severity\":\"9.0\"}}]}},\"results\":[{\"ruleId\":\"Stripe\",\"message\":{\"text\":\"Clé Stripe\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"web/src/auth.js\"},\"region\":{\"startLine\":4}}}]}]}]}'\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::create_dir_all(home.join("config")).unwrap();
+    std::fs::write(
+        home.join("config/plugins.toml"),
+        format!("[trufflehog]\npath = \"{}\"\n", bin.display()),
+    )
+    .unwrap();
+    let out = vigie(&home)
+        .args(["scan", "--json", "--plugins", "trufflehog,opengrep"])
+        .arg(&project)
+        .output()
+        .unwrap();
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let f = json["vigie"]["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["rule"] == "trufflehog:Stripe")
+        .expect("constat importé");
+    assert_eq!(f["path"], "web/src/auth.js");
+    assert_eq!(f["phase"], "secrets");
+    assert_eq!(f["severity"], "error");
+    assert_eq!(check(&json, "plugin-trufflehog")["status"], "done");
+    // opengrep sans règles locales : signalé, pas ignoré.
+    assert_eq!(check(&json, "plugin-opengrep")["status"], "skipped");
+    // Plugin inconnu en ligne de commande : signalé.
+    let out = vigie(&home)
+        .args(["scan", "--json", "--plugins", "inconnu"])
+        .arg(&project)
+        .output()
+        .unwrap();
+    let json: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(check(&json, "plugin-inconnu")["status"], "skipped");
+    std::fs::remove_dir_all(&home).ok();
+}

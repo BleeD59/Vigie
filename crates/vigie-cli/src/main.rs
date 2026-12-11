@@ -26,6 +26,7 @@ use vigie_engine::config::Config;
 use vigie_engine::dependencies::manifest;
 use vigie_engine::kb::{self, BaseState, Bases};
 use vigie_engine::language::Language;
+use vigie_engine::plugins::PluginsConfig;
 use vigie_engine::report::{self, Baseline, IgnoreFile, JsonReport, Phase, Report, phases};
 use vigie_engine::sca::{AdvisorySource, osv};
 use vigie_engine::types::{AnalyzeRequest, CheckStatus, FileInput, Severity};
@@ -69,6 +70,7 @@ struct ScanOptions {
     output: Option<PathBuf>,
     phases: Option<Vec<Phase>>,
     asvs: Option<u8>,
+    plugins: Vec<String>,
     fail_on: FailOn,
     min_security_score: Option<u32>,
     strict: bool,
@@ -98,6 +100,10 @@ enum Command {
         /// Ajoute la checklist OWASP ASVS 5.0 du niveau indiqué (L1, L2, L3).
         #[arg(long)]
         asvs: Option<String>,
+        /// Plugins externes à exécuter (gitleaks, trufflehog, trivy, checkov,
+        /// opengrep), en plus de ceux activés dans plugins.toml.
+        #[arg(long, value_delimiter = ',')]
+        plugins: Vec<String>,
         /// Gravité minimale qui fait échouer (code 1) : error, warning, info, none.
         #[arg(long, value_enum, default_value_t = FailOn::Error)]
         fail_on: FailOn,
@@ -125,6 +131,8 @@ enum Command {
         #[arg(long, requires = "supabase_url")]
         supabase_anon_key: Option<String>,
     },
+    /// Plugins externes : état, version, licence et configuration.
+    Plugins,
     /// Exécute les cas de test (`tests { … }`) de toutes les règles `.herald`.
     Test {
         /// Ne garder que les règles dont l'identifiant contient ce texte.
@@ -218,6 +226,7 @@ async fn main() -> ExitCode {
             output,
             phases,
             asvs,
+            plugins,
             fail_on,
             min_security_score,
             strict,
@@ -242,6 +251,7 @@ async fn main() -> ExitCode {
                 output,
                 phases,
                 asvs,
+                plugins,
                 fail_on,
                 min_security_score,
                 strict,
@@ -252,6 +262,7 @@ async fn main() -> ExitCode {
             scan(&path, options, online, probe).await
         }
         Command::Test { filter } => rule_tests(filter.as_deref()),
+        Command::Plugins => plugins_status(),
         Command::Status => status(),
         Command::Update { rollback, from } => update(rollback, from.as_deref()),
         Command::Bundle { command } => bundle(command),
@@ -546,6 +557,41 @@ fn config_dir(target: &Path) -> PathBuf {
     }
 }
 
+fn plugins_status() -> ExitCode {
+    let (cfg, error) = PluginsConfig::load_user();
+    let path = vigie_engine::paths::config_dir()
+        .map(|d| {
+            d.join(vigie_engine::plugins::CONFIG_FILE)
+                .display()
+                .to_string()
+        })
+        .unwrap_or_else(|| "(indéterminé)".into());
+    println!("Configuration : {path}");
+    if let Some(e) = error {
+        println!("  ! {e}");
+    }
+    for tool in vigie_engine::plugins::TOOLS {
+        let enabled = if cfg.enabled.iter().any(|e| e == tool.id) {
+            "activé"
+        } else {
+            "inactif"
+        };
+        let state = match vigie_engine::plugins::resolve(tool, cfg.tool(tool.id), None) {
+            Ok(bin) => format!(
+                "{} ({})",
+                bin.display(),
+                vigie_engine::plugins::version(&bin).unwrap_or_else(|| "version inconnue".into())
+            ),
+            Err(e) => e,
+        };
+        println!(
+            "  {:<11} {:<8} {} — {} [{}, options vérifiées pour {}]",
+            tool.id, enabled, state, tool.purpose, tool.license, tool.verified_version
+        );
+    }
+    ExitCode::SUCCESS
+}
+
 fn rule_tests(filter: Option<&str>) -> ExitCode {
     let outcomes: Vec<_> = vigie_engine::dsl::run_examples()
         .into_iter()
@@ -628,6 +674,34 @@ async fn scan(
             response.files.iter().flat_map(|f| f.issues.iter()),
             request.files.len(),
         );
+    }
+
+    let (plugin_cfg, plugin_cfg_error) = PluginsConfig::load_user();
+    let wanted = vigie_engine::plugins::selected(&plugin_cfg, &options.plugins);
+    if let Some(e) = plugin_cfg_error {
+        response.checks.push(vigie_engine::types::CheckReport::new(
+            "plugins-config",
+            "Configuration des plugins",
+            CheckStatus::Degraded,
+            e,
+        ));
+    }
+    if !wanted.is_empty()
+        && let Some(root) = request.root.as_deref()
+    {
+        eprintln!("vigie: plugins externes : {}", wanted.join(", "));
+        let outcome = vigie_engine::plugins::run(&wanted, root, &plugin_cfg);
+        response.checks.extend(outcome.checks);
+        for (rel, issue) in outcome.issues {
+            let path = root.join(&rel).display().to_string();
+            match response.files.iter_mut().find(|f| f.path == path) {
+                Some(f) => f.issues.push(issue),
+                None => response.files.push(vigie_engine::types::FileResult {
+                    path,
+                    issues: vec![issue],
+                }),
+            }
+        }
     }
 
     let today = date::unix_now();

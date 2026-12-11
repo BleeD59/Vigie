@@ -101,16 +101,13 @@ Herald open source n'en a pas. Vigie ajoute `vigie self-update` / bouton « Rech
 
 ## 5. Plugins externes
 
-```rust
-pub trait ExternalScanner {
-    fn id(&self) -> &'static str;
-    fn detect(&self) -> Option<PathBuf>;            // binaire trouvé dans PATH / config
-    fn version(&self, bin: &Path) -> Option<String>;
-    fn run(&self, bin: &Path, ctx: &ScanContext) -> Result<Vec<Finding>, PluginError>; // lit SARIF/JSON
-}
-```
+Module `vigie-engine/src/plugins` : outils tiers **installés par l'utilisateur** (gitleaks, TruffleHog, Trivy, Checkov, Opengrep), jamais embarqués.
 
-Les plugins sont lancés avec leurs options hors ligne (VERIFICATIONS.md), dans un répertoire temporaire, avec un délai maximal. Plugin absent → `SkippedCheck::PluginMissing`. Déduplication par `(fichier, ligne, CWE)`.
+- Activation : `vigie scan --plugins gitleaks,trivy` ou `enabled = [...]` dans `<config>/plugins.toml` **de l'utilisateur** — jamais depuis le projet audité (un `vigie.toml` malveillant ne peut ni activer un plugin ni désigner un binaire).
+- Binaire : `path` absolu dans `plugins.toml` ou recherche dans les entrées absolues du `PATH` ; tout binaire ou jeu de règles situé dans le projet audité est refusé.
+- Exécution : processus séparé, dossier de travail temporaire hors du projet, options hors ligne (VERIFICATIONS.md), délai maximal (600 s par défaut), rapport SARIF importé (`plugins/sarif_import.rs`), règles préfixées par l'outil (`gitleaks:…`).
+- Plugin absent, mal configuré, en échec ou interrompu → contrôle `plugin-<id>` « non effectué » avec la raison.
+- `vigie plugins` : état, version, licence de chaque plugin.
 
 ## 6. Notation
 
