@@ -106,10 +106,17 @@ pub async fn check_all(deps: Vec<Dependency>) -> Vec<DependencyStatus> {
 async fn check_one(client: &reqwest::Client, dep: Dependency) -> DependencyStatus {
     let current = clean_version(&dep.version_spec);
 
-    let (latest, advisories) = tokio::join!(
-        registry::latest(client, dep.manager, &dep.name),
-        osv::query(client, &dep.name, &current, dep.manager.osv_ecosystem()),
-    );
+    // Une contrainte partielle (`tokio = "1"`, `^4`) ne dit rien de la version
+    // installée : l'interroger comme `1.0.0` produit des faux positifs.
+    let exact = semver::Version::parse(&current).is_ok();
+    let (latest, advisories) =
+        tokio::join!(registry::latest(client, dep.manager, &dep.name), async {
+            if exact {
+                osv::query(client, &dep.name, &current, dep.manager.osv_ecosystem()).await
+            } else {
+                Vec::new()
+            }
+        },);
 
     DependencyStatus {
         is_outdated: is_outdated(&current, latest.as_deref()),
