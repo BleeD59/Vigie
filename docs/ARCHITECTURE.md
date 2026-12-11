@@ -1,0 +1,133 @@
+# Architecture de Vigie
+
+> Proposition (étape 2). Les choix de composants sont justifiés dans
+> [VERIFICATIONS.md](VERIFICATIONS.md) ; l'existant est décrit dans
+> [AUDIT_HERALD.md](AUDIT_HERALD.md).
+
+## 1. Principes
+
+1. **Aucune IA, aucun LLM.** Chaque constat vient d'une règle lisible (`.herald` ou Rust) ou d'un plugin déterministe.
+2. **Aucun réseau pendant `vigie scan`.** Le moteur `vigie-engine` ne dépend plus d'aucune bibliothèque HTTP. Seuls `vigie update`, `vigie bundle export`, le mode `--online` et le DAST (cible autorisée) touchent le réseau, chacun dans un module séparé.
+3. **Jamais de silence.** Tout contrôle qui n'a pas pu s'exécuter produit une entrée `SkippedCheck` (raison, date de la base, action à mener), affichée dans la section « Contrôles non effectués » de chaque rapport.
+4. **Lecture seule** sur le code audité : ni exécution, ni installation, ni écriture (hormis le rapport, à l'emplacement choisi).
+5. **Compatibilité Herald** : format `.herald` inchangé, JSON de sortie rétrocompatible (champs ajoutés, aucun retiré), règles d'upstream reprises telles quelles.
+
+## 2. Découpage
+
+```
+crates/
+├── vigie-engine/            # bibliothèque, zéro réseau
+│   ├── src/ (repris de Herald) dsl/, builtins/, semantic/, score.rs, rules.rs …
+│   ├── src/collect.rs       # parcours des fichiers (repris de l'app : ignore, fichiers cachés inclus, .vigieignore)
+│   ├── src/findings.rs      # Finding normalisé + SkippedCheck + mapping OWASP/CWE/ASVS
+│   ├── src/kb/              # bases de connaissances locales (lecture seule)
+│   │   ├── store.rs         #   répertoires (directories), manifeste des bases, fraîcheur
+│   │   ├── osv.rs           #   base OSV SQLite indexée (écosystème, nom) → plages affectées
+│   │   └── packages.rs      #   index des noms de paquets par registre
+│   ├── src/deps/            # SCA : manifestes + lockfiles (repris de apps/desktop/src/engine/lockfile.rs), SBOM CycloneDX
+│   ├── src/supply_chain/    # slopsquatting, typosquatting, scripts install, deps git/URL, lockfile absent
+│   ├── src/secrets/         # détecteurs, entropie, historique git (gix), cibles .env/MCP/build/sourcemaps
+│   ├── src/baas/            # Supabase (migrations SQL, RLS), Firebase (rules)
+│   ├── src/map/             # phase 0 : langages, frameworks, routes, env vars, API tierces, STRIDE
+│   ├── src/access/          # matrice endpoints × middlewares, auth globale
+│   ├── src/llm/             # SDK LLM, outils, serveurs MCP (complète les règles .herald)
+│   ├── src/asvs/            # checklist ASVS 5.0 L1/L2
+│   ├── src/plugins/         # trait ExternalScanner + adaptateurs (lecture SARIF/JSON)
+│   └── src/report/          # terminal, JSON, SARIF 2.1.0, HTML autonome, Markdown
+├── vigie-update/            # SEUL crate avec du réseau : update, bundle, vérification minisign, rollback
+├── vigie-cli/               # binaire `vigie` (clap)
+apps/desktop/                # package `vigie-desktop`, app « Vigie » (GPUI)
+tests/fixtures/vulnerable-app/
+```
+
+Le crate réseau est isolé pour qu'un test de compilation garantisse que `vigie-engine` n'embarque aucun client HTTP (`cargo tree -p vigie-engine` vérifié en CI).
+
+## 3. Modèle de résultat
+
+```rust
+pub struct Finding {
+    pub rule: String,            // identifiant stable (compatible Herald)
+    pub engine: Engine,          // Native | Plugin { name, version }
+    pub phase: Phase,            // 0..=6
+    pub category: Category,      // catégories Herald conservées
+    pub severity: Severity,      // Info | Warning | Error (+ Critical pour SARIF/notation sécurité)
+    pub confidence: Confidence,  // High | Medium | Low
+    pub location: Location,      // fichier, ligne, colonne, commit éventuel (historique git)
+    pub snippet: Option<String>, // secrets toujours masqués
+    pub owasp: Vec<OwaspRef>,    // A01:2025…, ASI01…
+    pub cwe: Vec<u32>,
+    pub asvs: Vec<String>,       // « v5.0.0-1.2.3 »
+    pub remediation: String,
+    pub fingerprint: String,     // déduplication, baseline, .vigieignore
+}
+
+pub struct SkippedCheck { pub check: String, pub reason: SkipReason, pub hint: String }
+// SkipReason : BaseMissing | BaseStale { date } | PluginMissing | DastNotAuthorized | TimeBudget | …
+```
+
+Le JSON Herald (`files[].issues[]`, `total_issues`, `score`) reste produit tel quel ; les nouveaux champs sont ajoutés (`findings`, `skipped`, `scores`).
+
+## 4. Bases de connaissances et mises à jour
+
+### Emplacement
+`directories::ProjectDirs::from("fr", "Vigie", "vigie")` → `~/.local/share/vigie` (XDG), `~/Library/Application Support/fr.Vigie.vigie`, `%APPDATA%\Vigie\vigie\data`. Surcharge possible par `VIGIE_HOME` ou `vigie.toml`.
+
+```
+<data>/bases/
+├── current -> 2026-12-11T0300Z/      # version active
+├── 2026-12-11T0300Z/
+│   ├── manifest.json                 # version, date, SHA-256 de chaque fichier, origine
+│   ├── manifest.json.minisig         # signature minisign
+│   ├── osv.sqlite
+│   ├── packages-{npm,pypi,crates,go}.sqlite
+│   ├── rules/*.herald
+│   ├── asvs-5.0.0.json, owasp-top10-2025.json, owasp-agentic-2026.json, cwe.json
+│   └── plugins/ (règles Opengrep locales, templates Nuclei, checks Trivy …)
+└── 2026-12-04T0300Z/                 # conservée pour rollback (N versions, configurable)
+```
+
+### Chaîne de confiance
+OSV et les registres **ne signent pas** leurs exports. Pour respecter « refus de toute mise à jour non vérifiée » :
+
+1. Un workflow planifié de BleeD59/Vigie (`bases.yml`) télécharge les sources officielles en HTTPS, construit les bases, calcule les SHA-256, signe `manifest.json` avec la **clé minisign de Vigie** et publie le tout comme release `bases-AAAAMMJJ`.
+2. `vigie update` télécharge uniquement ces releases, vérifie la signature (`minisign-verify`, clé publique **compilée dans le binaire**) puis chaque SHA-256, installe dans un nouveau dossier puis bascule `current` de façon atomique. Tout échec = rien n'est modifié.
+3. `vigie update --rollback` revient à la version précédente.
+4. `vigie bundle export` produit une archive unique signée (bases + plugins) ; `vigie bundle import` la vérifie de la même façon sur la machine isolée.
+
+Fraîcheur : chaque rapport indique la date de chaque base ; au-delà de `freshness_days` (défaut 7, `vigie.toml`) → avertissement ; base absente → `SkippedCheck`.
+
+### Mise à jour de l'application
+Herald open source n'en a pas. Vigie ajoute `vigie self-update` / bouton « Rechercher une mise à jour » : release GitHub signée minisign, vérification SHA-256 + signature, remplacement uniquement sur action explicite.
+
+## 5. Plugins externes
+
+```rust
+pub trait ExternalScanner {
+    fn id(&self) -> &'static str;
+    fn detect(&self) -> Option<PathBuf>;            // binaire trouvé dans PATH / config
+    fn version(&self, bin: &Path) -> Option<String>;
+    fn run(&self, bin: &Path, ctx: &ScanContext) -> Result<Vec<Finding>, PluginError>; // lit SARIF/JSON
+}
+```
+
+Les plugins sont lancés avec leurs options hors ligne (VERIFICATIONS.md), dans un répertoire temporaire, avec un délai maximal. Plugin absent → `SkippedCheck::PluginMissing`. Déduplication par `(fichier, ligne, CWE)`.
+
+## 6. Notation
+
+- Note globale Herald conservée (`score.rs`).
+- Note « qualité » (catégories non sécurité) et note « sécurité » distinctes, plus une note par phase.
+- Plafonds de la note sécurité : secret valide détecté → ≤ 40 ; table Supabase sans RLS ou règles Firebase ouvertes → ≤ 30 (valeurs configurables).
+
+## 7. Distributions
+
+| Distribution | Contenu | Signature |
+|---|---|---|
+| Binaires `vigie` (Linux x86_64/aarch64 musl, macOS universel, Windows x86_64) | CLI seul | SHA256SUMS + minisign + cosign `sign-blob` |
+| App de bureau « Vigie » | GPUI, mêmes bases | idem (notarisation macOS hors périmètre tant qu'il n'y a pas de compte Apple Developer) |
+| Image `ghcr.io/bleed59/vigie:full` | CLI + plugins (Opengrep, Trivy, Checkov, gitleaks, TruffleHog, ZAP, Nuclei) + bases | cosign + SBOM attesté. Semgrep **règles exclues** (licence). |
+
+## 8. Décisions à valider
+
+1. **Visibilité du dépôt** : BleeD59/Vigie est privé. Les releases (bases, binaires) et l'image ghcr.io d'un dépôt privé exigent un jeton pour être téléchargées, ce qui casse `vigie update` sans compte. → dépôt public recommandé (cohérent avec l'AGPL).
+2. **Clé minisign de Vigie** : à générer par le mainteneur, la clé privée stockée en secret GitHub (`VIGIE_MINISIGN_KEY`), la clé publique commitée et compilée dans le binaire.
+3. **CI de l'app de bureau** : GPUI exige des dépendances système (Linux : libxkbcommon, Vulkan…). La CI construit le moteur et le CLI sur Linux, l'app sur macOS comme Herald.
