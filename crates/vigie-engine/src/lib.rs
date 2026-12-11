@@ -14,6 +14,7 @@ pub mod sca;
 pub mod score;
 pub mod secrets;
 pub mod semantic;
+pub mod supply_chain;
 pub mod types;
 pub mod util;
 
@@ -173,6 +174,20 @@ fn run(
     checks.extend(outcome.checks);
     let mut extra_files: Vec<FileResult> = Vec::new();
     for (source, issue) in outcome.issues {
+        attach(req, &mut per_file, &mut extra_files, &source, issue);
+    }
+
+    // Chaîne d'approvisionnement : slopsquatting, typosquatting, scripts
+    // d'installation, dépendances git/URL, lockfiles.
+    let supply = supply_chain::audit(
+        req.root.as_deref(),
+        &outcome.dependencies,
+        advisories.bases(),
+        config.bases.freshness_days,
+        util::date::unix_now(),
+    );
+    checks.extend(supply.checks);
+    for (source, issue) in supply.issues {
         attach(req, &mut per_file, &mut extra_files, &source, issue);
     }
 

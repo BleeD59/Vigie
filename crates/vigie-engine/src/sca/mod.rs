@@ -38,6 +38,17 @@ pub enum AdvisorySource {
     Online(Bases),
 }
 
+impl AdvisorySource {
+    /// Bases locales associées (index de paquets, référentiels…).
+    pub fn bases(&self) -> &Bases {
+        match self {
+            AdvisorySource::Local(bases) => bases,
+            #[cfg(feature = "online")]
+            AdvisorySource::Online(bases) => bases,
+        }
+    }
+}
+
 impl Default for AdvisorySource {
     fn default() -> Self {
         AdvisorySource::Local(Bases::installed())

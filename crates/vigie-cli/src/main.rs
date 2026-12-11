@@ -100,9 +100,15 @@ enum BasesCommand {
     /// `<ECOSYSTEM>/all.zip` déjà téléchargés (aucun accès réseau).
     Build {
         /// Export d'un écosystème : `npm=chemin/all.zip` (option répétable).
-        #[arg(long = "osv-zip", value_name = "ECOSYSTEME=ZIP", required = true)]
+        #[arg(long = "osv-zip", value_name = "ECOSYSTEME=ZIP")]
         osv_zip: Vec<String>,
-        /// Dossier de sortie (créé) : `osv.sqlite` + `manifest.json`.
+        /// Noms publiés d'un registre, un par ligne : `npm=noms.txt` (répétable).
+        #[arg(long = "package-names", value_name = "ECOSYSTEME=FICHIER")]
+        package_names: Vec<String>,
+        /// Paquets populaires, du plus au moins populaire : `npm=top.txt`.
+        #[arg(long = "popular", value_name = "ECOSYSTEME=FICHIER")]
+        popular: Vec<String>,
+        /// Dossier de sortie (créé) : bases SQLite + `manifest.json`.
         #[arg(long)]
         out: PathBuf,
         /// Date des données (secondes Unix) ; défaut : maintenant.
@@ -128,8 +134,15 @@ async fn main() -> ExitCode {
         Command::Update { rollback, from } => update(rollback, from.as_deref()),
         Command::Bundle { command } => bundle(command),
         Command::Bases {
-            command: BasesCommand::Build { osv_zip, out, date },
-        } => bases_build(&osv_zip, &out, date),
+            command:
+                BasesCommand::Build {
+                    osv_zip,
+                    package_names,
+                    popular,
+                    out,
+                    date,
+                },
+        } => bases_build(&osv_zip, &package_names, &popular, &out, date),
         Command::Bases {
             command: BasesCommand::Sign { dir },
         } => bases_sign(&dir),
@@ -153,6 +166,24 @@ fn status() -> ExitCode {
     );
     if let BaseState::Present { ecosystems, .. } = &state {
         println!("       écosystèmes : {}", ecosystems.join(", "));
+    }
+    {
+        use vigie_engine::supply_chain::{PACKAGES_BASE, PACKAGES_FILE};
+        let state = bases.state(
+            PACKAGES_BASE,
+            PACKAGES_FILE,
+            config.bases.freshness_days,
+            now,
+        );
+        let mark = match &state {
+            BaseState::Missing { .. } => "x",
+            BaseState::Present { stale: true, .. } => "!",
+            BaseState::Present { .. } => "ok",
+        };
+        println!(
+            "  {mark} Index des paquets (slopsquatting) : {}",
+            state.describe(config.bases.freshness_days)
+        );
     }
     if let Ok(store) = Store::user() {
         let versions = store.versions();
@@ -265,80 +296,106 @@ fn bases_sign(dir: &Path) -> ExitCode {
     }
 }
 
-fn bases_build(zips: &[String], out: &Path, date_arg: Option<u64>) -> ExitCode {
+/// `ECOSYSTEME=chemin` → (écosystème, chemin).
+fn split_spec(spec: &str, option: &str) -> Result<(String, PathBuf), String> {
+    spec.split_once('=')
+        .map(|(eco, path)| (eco.to_owned(), PathBuf::from(path)))
+        .ok_or_else(|| format!("{option} attend ECOSYSTEME=chemin, reçu « {spec} »"))
+}
+
+fn bases_build(
+    zips: &[String],
+    names: &[String],
+    popular: &[String],
+    out: &Path,
+    date_arg: Option<u64>,
+) -> ExitCode {
+    match build_bases(zips, names, popular, out, date_arg) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => fail(e),
+    }
+}
+
+fn build_bases(
+    zips: &[String],
+    names: &[String],
+    popular: &[String],
+    out: &Path,
+    date_arg: Option<u64>,
+) -> Result<(), String> {
+    if zips.is_empty() && names.is_empty() {
+        return Err("rien à construire : --osv-zip ou --package-names requis".into());
+    }
     let built_at = date_arg.unwrap_or_else(date::unix_now);
-    if let Err(e) = std::fs::create_dir_all(out) {
-        eprintln!("vigie: impossible de créer {} : {e}", out.display());
-        return ExitCode::from(2);
+    std::fs::create_dir_all(out)
+        .map_err(|e| format!("impossible de créer {} : {e}", out.display()))?;
+    let mut bases = Vec::new();
+
+    if !zips.is_empty() {
+        let mut builder = osv::Builder::create(&out.join(kb::OSV_FILE))?;
+        for spec in zips {
+            let (ecosystem, zip) = split_spec(spec, "--osv-zip")?;
+            let n = builder
+                .add_zip(&ecosystem, &zip)
+                .map_err(|e| format!("{} : {e}", zip.display()))?;
+            eprintln!("  OSV {ecosystem} : {n} fiches");
+        }
+        let info = builder.finish(built_at)?;
+        eprintln!(
+            "Base OSV : {} fiches ({})",
+            info.vulns,
+            info.ecosystems.join(", ")
+        );
+        bases.push(kb::BaseEntry {
+            name: kb::OSV_BASE.into(),
+            date: built_at,
+            source: "https://osv-vulnerabilities.storage.googleapis.com/<ECOSYSTEM>/all.zip".into(),
+            ecosystems: info.ecosystems,
+            files: vec![kb::FileEntry {
+                path: kb::OSV_FILE.into(),
+                ..Default::default()
+            }],
+        });
     }
-    let db_path = out.join(kb::OSV_FILE);
-    let mut builder = match osv::Builder::create(&db_path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("vigie: {e}");
-            return ExitCode::from(2);
+
+    if !names.is_empty() {
+        use vigie_engine::supply_chain::{PACKAGES_BASE, PACKAGES_FILE, index::IndexBuilder};
+        let mut builder = IndexBuilder::create(&out.join(PACKAGES_FILE))?;
+        for spec in names {
+            let (ecosystem, list) = split_spec(spec, "--package-names")?;
+            let n = builder.add_names(&ecosystem, &list)?;
+            eprintln!("  noms {ecosystem} : {n}");
         }
-    };
-    for spec in zips {
-        let Some((ecosystem, zip)) = spec.split_once('=') else {
-            eprintln!("vigie: --osv-zip attend ECOSYSTEME=chemin, reçu « {spec} »");
-            return ExitCode::from(2);
-        };
-        match builder.add_zip(ecosystem, Path::new(zip)) {
-            Ok(n) => eprintln!("  {ecosystem} : {n} fiches"),
-            Err(e) => {
-                eprintln!("vigie: {zip} : {e}");
-                return ExitCode::from(2);
-            }
+        for spec in popular {
+            let (ecosystem, list) = split_spec(spec, "--popular")?;
+            let n = builder.add_popular(&ecosystem, &list, 5_000)?;
+            eprintln!("  populaires {ecosystem} : {n}");
         }
+        let ecosystems = builder.finish(built_at)?;
+        bases.push(kb::BaseEntry {
+            name: PACKAGES_BASE.into(),
+            date: built_at,
+            source: "registres npm, PyPI, crates.io (voir docs/VERIFICATIONS.md)".into(),
+            ecosystems,
+            files: vec![kb::FileEntry {
+                path: PACKAGES_FILE.into(),
+                ..Default::default()
+            }],
+        });
     }
-    let info = match builder.finish(built_at) {
-        Ok(info) => info,
-        Err(e) => {
-            eprintln!("vigie: {e}");
-            return ExitCode::from(2);
-        }
-    };
+
     let manifest = kb::Manifest {
         format: 1,
         version: date::iso_date(built_at),
         created: built_at,
-        bases: vec![kb::BaseEntry {
-            name: kb::OSV_BASE.into(),
-            date: built_at,
-            source: "https://osv-vulnerabilities.storage.googleapis.com/<ECOSYSTEM>/all.zip".into(),
-            ecosystems: info.ecosystems.clone(),
-            files: vec![kb::FileEntry {
-                path: kb::OSV_FILE.into(),
-                sha256: String::new(),
-                ..Default::default()
-            }],
-        }],
+        bases,
     };
-    let text = match serde_json::to_string_pretty(&manifest) {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!("vigie: {e}");
-            return ExitCode::from(2);
-        }
-    };
-    if let Err(e) = std::fs::write(out.join(kb::MANIFEST), text) {
-        eprintln!("vigie: {e}");
-        return ExitCode::from(2);
-    }
-    if let Err(e) = vigie_update::release::prepare(out, false) {
-        return fail(e);
-    }
-    eprintln!(
-        "Base OSV construite : {} fiches, écosystèmes {}",
-        info.vulns,
-        info.ecosystems.join(", ")
-    );
-    ExitCode::SUCCESS
+    let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())?;
+    std::fs::write(out.join(kb::MANIFEST), text).map_err(|e| e.to_string())?;
+    vigie_update::release::prepare(out, false)?;
+    Ok(())
 }
 
-/// Dossier dont la configuration s'applique : la cible si c'est un dossier,
-/// sinon le dossier qui contient le fichier.
 fn config_dir(target: &Path) -> PathBuf {
     if target.is_dir() {
         target.to_path_buf()

@@ -51,7 +51,12 @@ de gitleaks (comparaison de `config/gitleaks.toml`).
 | OWASP Top 10:2025 | A01 Broken Access Control … A10 Mishandling of Exceptional Conditions ([owasp.org](https://owasp.org/Top10/2025/0x00_2025-Introduction/)) | CC BY-SA 4.0 | Oui (table embarquée) | ✅ liste finale ; mapping CWE par catégorie : 🔜 PR (g) |
 | OWASP Top 10 for Agentic Applications 2026 | ASI01 Agent Goal Hijack … ASI10, publié le 2025-12-09 ([genai.owasp.org](https://genai.owasp.org/top-10-for-agentic-applications-2026/)) | CC BY-SA 4.0 | Oui | ✅ ASI01-ASI06 confirmés ; libellés ASI07-ASI10 : 🔜 PR (h) |
 | CWE (MITRE) | Export XML/CSV | Conditions d'usage MITRE (libre avec attribution) | Oui | 🔜 PR (g) |
-| Index de noms npm / PyPI / crates.io / Go | À déterminer (dump crates.io, index « simple » PyPI, index.golang.org, réplication npm) | Variable | Oui (index local) | 🔜 PR (e) |
+| Noms npm | `https://replicate.npmjs.com/registry/_all_docs`, `limit` ≤ 10 000, pagination par `startkey` (`skip` refusé depuis la refonte de l'API de réplication de 2025 : nouveaux points d'accès au 18/03/2025, anciens retirés le 29/05/2025) ([discussion npm](https://github.com/orgs/community/discussions/152515), [limites](https://apis.io/rate-limits/npm/npm-rate-limits/)) | Métadonnées publiques du registre | Oui (index local) | ✅ |
+| npm populaires | Paquet `npm-high-impact` (MIT) : paquets à ≥ 1 M téléchargements/semaine ou ≥ 500 dépendants ([dépôt](https://www.Github.com/wooorm/npm-high-impact)) | MIT | Oui | ✅ |
+| Noms PyPI | `GET https://pypi.org/simple/` avec `Accept: application/vnd.pypi.simple.v1+json` (PEP 691) ([docs PyPI](https://docs.pypi.org/api/index-api/)) | Métadonnées publiques | Oui | ✅ |
+| PyPI populaires | `https://hugovk.dev/top-pypi-packages/top-pypi-packages.min.json` (15 000 plus téléchargés, mensuel) ([site](https://hugovk.dev/top-pypi-packages/)) | 🔜 licence du jeu de données à confirmer (liste factuelle de noms) | Oui | ⚠️ |
+| Noms crates.io | `https://static.crates.io/db-dump.tar.gz`, mis à jour toutes les 24 h ([docs db-dump](https://docs.rs/crate/db-dump/0.8.0)) ; `crates.csv` (+ `crate_downloads.csv`) | Données publiques crates.io | Oui | ✅ |
+| Noms Go | `https://index.golang.org/index` ne fournit qu'un flux de versions par date ([proxy.golang.org](https://proxy.golang.org)) : des millions d'entrées à parcourir | — | — | ❌ non construit : contrôle « Go non couvert » signalé dans chaque rapport |
 
 ## Outils externes (plugins optionnels)
 

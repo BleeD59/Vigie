@@ -322,3 +322,66 @@ fn secrets_in_files_mcp_config_build_output_and_git_history() {
     }
     std::fs::remove_dir_all(&home).ok();
 }
+
+#[test]
+fn hallucinated_typosquatted_and_risky_dependencies() {
+    let home = temp_home("supply");
+    let packages = repo_root().join("tests/fixtures/packages");
+    let built = vigie(&home)
+        .args(["bases", "build", "--out"])
+        .arg(home.join("bases/current"))
+        .arg("--package-names")
+        .arg(format!("npm={}", packages.join("npm-names.txt").display()))
+        .arg("--popular")
+        .arg(format!(
+            "npm={}",
+            packages.join("npm-popular.txt").display()
+        ))
+        .arg("--package-names")
+        .arg(format!(
+            "PyPI={}",
+            packages.join("pypi-names.txt").display()
+        ))
+        .arg("--popular")
+        .arg(format!(
+            "PyPI={}",
+            packages.join("pypi-popular.txt").display()
+        ))
+        .output()
+        .unwrap();
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    let (json, _) = scan_json(&home);
+    let messages = |rule: &str| -> Vec<String> {
+        issues(&json, rule)
+            .iter()
+            .map(|i| i["message"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let hallucinated = messages("hallucinated-package");
+    assert!(
+        hallucinated
+            .iter()
+            .any(|m| m.contains("react-supabase-auth-helpers-pro") && m.contains("hallucination")),
+        "{hallucinated:?}"
+    );
+    let typos = messages("typosquatted-package");
+    assert!(
+        typos
+            .iter()
+            .any(|m| m.contains("loadsh") && m.contains("lodash")),
+        "{typos:?}"
+    );
+    assert!(!messages("install-script").is_empty());
+    assert!(
+        messages("dependency-from-url")
+            .iter()
+            .any(|m| m.contains("left-pad"))
+    );
+    assert_eq!(check(&json, "supply-slopsquatting")["status"], "done");
+    std::fs::remove_dir_all(&home).ok();
+}
