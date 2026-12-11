@@ -110,7 +110,7 @@ pub fn phase_of(rule: &str, category: Category) -> Phase {
     if SUPPLY_CHAIN.contains(&rule) || category == Category::Dependencies {
         return Phase::SupplyChain;
     }
-    if rule.starts_with("dast-") || rule.starts_with("zap-") || rule.starts_with("nuclei-") {
+    if rule.starts_with("dast-") || rule.starts_with("zap:") || rule.starts_with("nuclei:") {
         return Phase::Dast;
     }
     if rule.starts_with("llm-") || rule.starts_with("mcp-") || rule.starts_with("prompt-") {

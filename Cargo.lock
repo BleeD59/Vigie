@@ -7729,8 +7729,10 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "ignore",
+ "serde",
  "serde_json",
  "tokio",
+ "toml 0.8.23",
  "ureq",
  "vigie-engine",
  "vigie-update",
