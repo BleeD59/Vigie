@@ -8,6 +8,12 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- **Phase 5 — DAST** (`--dast-target`, `--dast-tools nuclei,zap`,
+  `--dast-confirm`, `--dast-idor`) : cible limitée à la machine locale ou
+  aux origines autorisées par l'utilisateur, confirmation obligatoire,
+  Nuclei (HTTP seul, sans OAST externe, débit limité) et ZAP (`-silent`) ;
+  test IDOR / BOLA intégré en lecture seule (propriétaire, autres
+  utilisateurs, accès anonyme).
 - **Plugins externes optionnels** (`vigie scan --plugins …`, `vigie plugins`,
   `<config>/plugins.toml` de l'utilisateur) : gitleaks, TruffleHog, Trivy,
   Checkov, Opengrep, lancés hors ligne dans un dossier temporaire, résultats

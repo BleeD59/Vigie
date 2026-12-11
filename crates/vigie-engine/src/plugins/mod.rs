@@ -25,6 +25,7 @@
 //!   version 3.4.14) ;
 //! - durée bornée (`timeout_secs`, 600 s par défaut), processus tué au-delà.
 
+pub mod dast;
 pub mod sarif_import;
 
 use std::path::{Path, PathBuf};
@@ -48,6 +49,8 @@ pub struct ToolConfig {
     pub rules: Vec<PathBuf>,
     /// Trivy : dossier de cache contenant sa base de vulnérabilités.
     pub cache_dir: Option<PathBuf>,
+    /// Nuclei : dossiers ou fichiers de modèles locaux.
+    pub templates: Vec<PathBuf>,
 }
 
 /// `<config>/plugins.toml` de l'utilisateur.
@@ -62,6 +65,11 @@ pub struct PluginsConfig {
     pub trivy: ToolConfig,
     pub checkov: ToolConfig,
     pub opengrep: ToolConfig,
+    pub nuclei: ToolConfig,
+    pub zap: ToolConfig,
+    /// Tests dynamiques : cibles autorisées en plus de la machine locale
+    /// (origines exactes, ex. `https://staging.example.com`).
+    pub dast_allowed_targets: Vec<String>,
 }
 
 impl PluginsConfig {
@@ -90,6 +98,8 @@ impl PluginsConfig {
             "trivy" => Some(&self.trivy),
             "checkov" => Some(&self.checkov),
             "opengrep" => Some(&self.opengrep),
+            "nuclei" => Some(&self.nuclei),
+            "zap" => Some(&self.zap),
             _ => None,
         }
     }
@@ -212,7 +222,7 @@ pub fn resolve(
 
 /// Exécute `cmd` dans `workdir`, sorties redirigées vers des fichiers, tué
 /// au-delà de `timeout`. Rend (code de sortie, stdout, stderr).
-fn run_bounded(
+pub(crate) fn run_bounded(
     mut cmd: Command,
     workdir: &Path,
     timeout: Duration,
@@ -260,7 +270,7 @@ pub fn version(binary: &Path) -> Option<String> {
         .map(|l| l.chars().take(80).collect())
 }
 
-fn temp_dir(id: &str) -> Result<PathBuf, String> {
+pub(crate) fn temp_dir(id: &str) -> Result<PathBuf, String> {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())

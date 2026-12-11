@@ -48,3 +48,48 @@ Ponctuellement : `vigie scan . --plugins gitleaks,checkov`.
   le contrôle est signalé « non effectué ».
 - gitleaks applique un éventuel `.gitleaks.toml` du projet (qui peut exclure
   des fichiers) : le rapport le signale.
+
+## Tests dynamiques (phase 5)
+
+Nuclei (MIT) et OWASP ZAP (Apache-2.0) **attaquent** l'application ciblée :
+à réserver à une application de test qui vous appartient.
+
+```toml
+# plugins.toml
+dast_allowed_targets = ["https://staging.example.com"]   # la machine locale est toujours permise
+
+[nuclei]
+templates = ["/opt/nuclei-templates"]   # modèles locaux, obligatoires
+
+[zap]
+path = "/opt/zaproxy/zap.sh"
+```
+
+```sh
+vigie scan . --dast-target http://localhost:3000 --dast-tools nuclei,zap
+# CI (sans terminal) : confirmation explicite par le nom d'hôte
+vigie scan . --dast-target https://staging.example.com --dast-confirm staging.example.com
+```
+
+Test IDOR / BOLA intégré (lecture seule, GET) :
+
+```toml
+# idor.toml — contient des jetons : ne le versionnez pas
+[[users]]
+name = "alice"
+headers = { Authorization = "Bearer …" }
+
+[[users]]
+name = "bob"
+headers = { Authorization = "Bearer …" }
+
+[[resources]]
+url = "http://localhost:3000/api/factures/1"
+owner = "alice"
+```
+
+`vigie scan . --dast-target http://localhost:3000 --dast-idor idor.toml`
+
+Limites : écriture non testée (aucune requête modifiante) ; ZAP `-quickurl`
+peut suivre des liens du site ; une cible distante doit être listée
+explicitement.

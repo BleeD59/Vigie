@@ -109,6 +109,15 @@ Module `vigie-engine/src/plugins` : outils tiers **installés par l'utilisateur*
 - Plugin absent, mal configuré, en échec ou interrompu → contrôle `plugin-<id>` « non effectué » avec la raison.
 - `vigie plugins` : état, version, licence de chaque plugin.
 
+### Phase 5 — DAST
+
+`vigie scan . --dast-target URL [--dast-tools nuclei,zap] [--dast-confirm HÔTE] [--dast-idor plan.toml]`
+
+1. Autorisation (`plugins/dast.rs::authorize`) : `http`/`https`, pas d'identifiants dans l'URL ; machine locale (`localhost`, `127.0.0.0/8`, `::1`) ou origine exacte listée dans `dast_allowed_targets` du `plugins.toml` de l'utilisateur. Sinon : refus (code 2).
+2. Confirmation : saisie du nom d'hôte au terminal, ou `--dast-confirm <hôte>` en CI. Sans confirmation : refus.
+3. Outils externes (Nuclei, ZAP) avec garde-fous réseau (VERIFICATIONS.md).
+4. IDOR / BOLA natif en GET (`vigie-cli/src/dast_idor.rs`) : chaque ressource est demandée par son propriétaire, les autres utilisateurs et sans authentification ; une réponse 200 identique est un constat. Ressources limitées à l'origine autorisée, sans redirection, en-têtes jamais écrits dans le rapport.
+
 ## 6. Notation
 
 - Note globale Herald conservée (`score.rs`).

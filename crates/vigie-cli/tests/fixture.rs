@@ -684,3 +684,122 @@ fn external_plugin_results_are_imported_and_missing_ones_reported() {
     assert_eq!(check(&json, "plugin-inconnu")["status"], "skipped");
     std::fs::remove_dir_all(&home).ok();
 }
+
+/// Petite API locale vulnérable : renvoie la facture à quiconque.
+fn vulnerable_api() -> String {
+    use std::io::{Read, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = format!("http://{}", listener.local_addr().unwrap());
+    // Fil détaché : il s'arrête avec le processus de test.
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut s = stream.unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = s.read(&mut buf);
+            let body = "{\"facture\":1,\"client\":\"alice\",\"montant\":42}";
+            let _ = write!(
+                s,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    addr
+}
+
+#[cfg(unix)]
+#[test]
+fn dast_requires_authorization_and_confirmation_then_finds_idor() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = temp_home("dast");
+    let project = home.join("app");
+    copy_fixture(&project);
+
+    // Cible distante non autorisée : refus (code 2).
+    let out = vigie(&home)
+        .args([
+            "scan",
+            "--dast-target",
+            "https://prod.example.com",
+            "--dast-confirm",
+            "prod.example.com",
+        ])
+        .arg(&project)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("non autorisée"));
+
+    // Cible locale sans confirmation (pas de terminal) : refus.
+    let out = vigie(&home)
+        .args(["scan", "--dast-target", "http://127.0.0.1:9"])
+        .arg(&project)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("non confirmé"));
+
+    // Faux nuclei + API locale + plan IDOR.
+    let url = vulnerable_api();
+    let templates = home.join("templates");
+    std::fs::create_dir_all(&templates).unwrap();
+    let bin = home.join("bin/nuclei");
+    std::fs::create_dir_all(bin.parent().unwrap()).unwrap();
+    std::fs::write(
+        &bin,
+        "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 'Nuclei Engine Version: v3.11.1'; exit 0; fi\n\
+         while [ $# -gt 0 ]; do if [ \"$1\" = -se ]; then out=$2; fi; shift; done\n\
+         echo '{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"nuclei\",\"rules\":[{\"id\":\"git-config\",\"properties\":{\"security-severity\":\"5\"}}]}},\"results\":[{\"ruleId\":\"git-config\",\"level\":\"note\",\"message\":{\"text\":\"Git Config Disclosure\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"/.git/config\"}}}]}]}]}' > \"$out\"\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::create_dir_all(home.join("config")).unwrap();
+    std::fs::write(
+        home.join("config/plugins.toml"),
+        format!(
+            "[nuclei]\npath = \"{}\"\ntemplates = [\"{}\"]\n",
+            bin.display(),
+            templates.display()
+        ),
+    )
+    .unwrap();
+    let plan = home.join("idor.toml");
+    std::fs::write(
+        &plan,
+        format!(
+            "[[users]]\nname = \"alice\"\nheaders = {{ Authorization = \"Bearer a\" }}\n\
+             [[users]]\nname = \"bob\"\nheaders = {{ Authorization = \"Bearer b\" }}\n\
+             [[resources]]\nurl = \"{url}/api/factures/1\"\nowner = \"alice\"\n"
+        ),
+    )
+    .unwrap();
+    let out = vigie(&home)
+        .args([
+            "scan",
+            "--json",
+            "--dast-target",
+            &url,
+            "--dast-confirm",
+            "127.0.0.1",
+            "--dast-idor",
+        ])
+        .arg(&plan)
+        .arg(&project)
+        .output()
+        .unwrap();
+    let json: Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|e| panic!("{e} {}", String::from_utf8_lossy(&out.stderr)));
+    let findings = json["vigie"]["findings"].as_array().unwrap();
+    let rule = |r: &str| findings.iter().find(|f| f["rule"] == r);
+    let idor = rule("dast-idor").expect("IDOR détecté");
+    assert_eq!(idor["phase"], "dast");
+    assert!(rule("dast-unauthenticated-access").is_some());
+    let nuclei = rule("nuclei:git-config").expect("constat nuclei");
+    assert!(nuclei["path"].as_str().unwrap().ends_with("/.git/config"));
+    assert_eq!(check(&json, "dast-nuclei")["status"], "done");
+    assert_eq!(check(&json, "dast-idor")["status"], "done");
+    // Les en-têtes d'authentification ne sont jamais dans le rapport.
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("Bearer a"));
+    std::fs::remove_dir_all(&home).ok();
+}

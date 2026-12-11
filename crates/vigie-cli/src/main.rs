@@ -18,6 +18,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+mod dast_idor;
 mod supabase_probe;
 
 use clap::{Parser, Subcommand};
@@ -64,6 +65,13 @@ enum FailOn {
     None,
 }
 
+struct DastOptions {
+    target: String,
+    tools: Vec<String>,
+    confirm: Option<String>,
+    idor: Option<PathBuf>,
+}
+
 /// Options de rapport et de CI de `vigie scan`.
 struct ScanOptions {
     format: Format,
@@ -71,6 +79,7 @@ struct ScanOptions {
     phases: Option<Vec<Phase>>,
     asvs: Option<u8>,
     plugins: Vec<String>,
+    dast: Option<DastOptions>,
     fail_on: FailOn,
     min_security_score: Option<u32>,
     strict: bool,
@@ -78,6 +87,9 @@ struct ScanOptions {
     write_baseline: Option<PathBuf>,
 }
 
+// Analysée une seule fois au démarrage : la taille de la variante `Scan`
+// n'a pas d'importance.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Command {
     /// Analyse un fichier ou un dossier.
@@ -124,6 +136,20 @@ enum Command {
         /// option, aucun accès réseau.
         #[arg(long)]
         online: bool,
+        /// Phase 5 (DAST) : URL de l'application à tester. Seules la machine
+        /// locale et les origines de `dast_allowed_targets` (plugins.toml)
+        /// sont acceptées, après confirmation.
+        #[arg(long)]
+        dast_target: Option<String>,
+        /// Outils DAST (nuclei, zap). Défaut : nuclei.
+        #[arg(long, value_delimiter = ',', default_value = "nuclei")]
+        dast_tools: Vec<String>,
+        /// Confirmation non interactive : nom d'hôte de la cible (CI).
+        #[arg(long)]
+        dast_confirm: Option<String>,
+        /// Plan de test IDOR (TOML : utilisateurs et ressources), en GET.
+        #[arg(long, requires = "dast_target")]
+        dast_idor: Option<PathBuf>,
         /// URL d'une instance Supabase à tester en lecture seule (HTTPS).
         #[arg(long, requires = "supabase_anon_key")]
         supabase_url: Option<String>,
@@ -232,6 +258,10 @@ async fn main() -> ExitCode {
             strict,
             baseline,
             write_baseline,
+            dast_target,
+            dast_tools,
+            dast_confirm,
+            dast_idor,
             online,
             supabase_url,
             supabase_anon_key,
@@ -252,6 +282,12 @@ async fn main() -> ExitCode {
                 phases,
                 asvs,
                 plugins,
+                dast: dast_target.map(|target| DastOptions {
+                    target,
+                    tools: dast_tools,
+                    confirm: dast_confirm,
+                    idor: dast_idor,
+                }),
                 fail_on,
                 min_security_score,
                 strict,
@@ -570,7 +606,16 @@ fn plugins_status() -> ExitCode {
     if let Some(e) = error {
         println!("  ! {e}");
     }
-    for tool in vigie_engine::plugins::TOOLS {
+    if !cfg.dast_allowed_targets.is_empty() {
+        println!(
+            "Cibles DAST autorisées : {}",
+            cfg.dast_allowed_targets.join(", ")
+        );
+    }
+    for tool in vigie_engine::plugins::TOOLS
+        .iter()
+        .chain(vigie_engine::plugins::dast::TOOLS)
+    {
         let enabled = if cfg.enabled.iter().any(|e| e == tool.id) {
             "activé"
         } else {
@@ -704,6 +749,24 @@ async fn scan(
         }
     }
 
+    if let Some(dast) = &options.dast {
+        match run_dast(dast, &plugin_cfg) {
+            Ok((checks, issues)) => {
+                response.checks.extend(checks);
+                for (url, issue) in issues {
+                    match response.files.iter_mut().find(|f| f.path == url) {
+                        Some(f) => f.issues.push(issue),
+                        None => response.files.push(vigie_engine::types::FileResult {
+                            path: url,
+                            issues: vec![issue],
+                        }),
+                    }
+                }
+            }
+            Err(e) => return fail(e),
+        }
+    }
+
     let today = date::unix_now();
     let ignore = request
         .root
@@ -781,6 +844,65 @@ async fn scan(
     }
 
     gate(&report, &options)
+}
+
+/// Phase 5 : autorisation de la cible, confirmation explicite, outils
+/// externes puis test IDOR natif.
+#[allow(clippy::type_complexity)]
+fn run_dast(
+    dast: &DastOptions,
+    cfg: &PluginsConfig,
+) -> Result<
+    (
+        Vec<vigie_engine::types::CheckReport>,
+        Vec<(String, vigie_engine::types::Issue)>,
+    ),
+    String,
+> {
+    use std::io::{BufRead, IsTerminal, Write};
+    use vigie_engine::plugins::dast;
+
+    let target = dast::authorize(&dast.target, &cfg.dast_allowed_targets)?;
+    let confirmed = match &dast.confirm {
+        Some(host) => host.eq_ignore_ascii_case(&target.host),
+        None if std::io::stdin().is_terminal() => {
+            eprint!(
+                "vigie: les tests dynamiques envoient des requêtes d'ATTAQUE à {} ({}).\n\
+                 N'utilisez que sur une application de test qui vous appartient.\n\
+                 Tapez le nom d'hôte « {} » pour confirmer : ",
+                target.origin,
+                dast.tools.join(", "),
+                target.host
+            );
+            let _ = std::io::stderr().flush();
+            let mut line = String::new();
+            let _ = std::io::stdin().lock().read_line(&mut line);
+            line.trim().eq_ignore_ascii_case(&target.host)
+        }
+        None => false,
+    };
+    if !confirmed {
+        return Err(format!(
+            "test dynamique non confirmé : relancez avec --dast-confirm {} (ou répondez à la question)",
+            target.host
+        ));
+    }
+    eprintln!(
+        "vigie: tests dynamiques sur {} : {}",
+        target.origin,
+        dast.tools.join(", ")
+    );
+    let outcome = dast::run(&dast.tools, &target, cfg);
+    let mut checks = outcome.checks;
+    let mut issues = outcome.issues;
+    if let Some(path) = &dast.idor {
+        let text = fs::read_to_string(path)
+            .map_err(|e| format!("plan IDOR illisible ({}) : {e}", path.display()))?;
+        let idor = dast_idor::run(&text, &target);
+        checks.push(idor.check);
+        issues.extend(idor.issues);
+    }
+    Ok((checks, issues))
 }
 
 /// Code de sortie de CI : 1 si un seuil est franchi.
