@@ -39,6 +39,14 @@ fn score_line(name: &str, s: &ScoreCard) -> String {
     line
 }
 
+fn or_none(text: &str) -> String {
+    if text.is_empty() {
+        "aucun détecté".into()
+    } else {
+        escape(text)
+    }
+}
+
 pub fn render(report: &Report) -> String {
     let mut md = String::new();
     let _ = writeln!(md, "# Rapport Vigie — {}\n", escape(&report.target));
@@ -85,6 +93,49 @@ pub fn render(report: &Report) -> String {
             );
         }
         md.push('\n');
+    }
+
+    if let Some(c) = &report.cartography {
+        let _ = writeln!(md, "## Phase 0 — Cartographie\n");
+        let langs: Vec<String> = c
+            .languages
+            .iter()
+            .map(|(l, n)| format!("{l} ({n})"))
+            .collect();
+        let _ = writeln!(md, "- Langages : {}", or_none(&langs.join(", ")));
+        let _ = writeln!(md, "- Frameworks : {}", or_none(&c.frameworks.join(", ")));
+        let _ = writeln!(
+            md,
+            "- Services et SDK : {}",
+            or_none(&c.services.join(", "))
+        );
+        let _ = writeln!(
+            md,
+            "- Infrastructure : {}",
+            or_none(&c.infrastructure.join(", "))
+        );
+        let _ = writeln!(
+            md,
+            "- Points d'entrée HTTP : {} (dont {} sans garde visible)\n",
+            c.routes.len(),
+            c.unguarded()
+        );
+        if !c.routes.is_empty() {
+            let _ = writeln!(md, "| Méthode | Route | Emplacement | Protection |");
+            let _ = writeln!(md, "|---|---|---|---|");
+            for r in c.routes.iter().take(300) {
+                let _ = writeln!(
+                    md,
+                    "| {} | `{}` | `{}:{}` | {} |",
+                    r.method,
+                    r.path.replace('`', "'"),
+                    r.file.replace('`', "'"),
+                    r.line,
+                    r.guard.label()
+                );
+            }
+            md.push('\n');
+        }
     }
 
     let _ = writeln!(md, "## Par phase\n");

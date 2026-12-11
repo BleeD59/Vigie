@@ -124,6 +124,54 @@ pub fn render(report: &Report) -> String {
         h.push_str("</ul></div>");
     }
 
+    if let Some(c) = &report.cartography {
+        let list = |v: &[String]| {
+            if v.is_empty() {
+                "aucun détecté".to_owned()
+            } else {
+                escape(&v.join(", "))
+            }
+        };
+        let langs: Vec<String> = c
+            .languages
+            .iter()
+            .map(|(l, n)| format!("{l} ({n})"))
+            .collect();
+        let _ = write!(
+            h,
+            "<h2>Phase 0 — Cartographie</h2><table><tbody>\
+             <tr><th>Langages</th><td>{}</td></tr><tr><th>Frameworks</th><td>{}</td></tr>\
+             <tr><th>Services et SDK</th><td>{}</td></tr><tr><th>Infrastructure</th><td>{}</td></tr>\
+             <tr><th>Points d'entrée HTTP</th><td>{} (dont <strong class=\"warning\">{}</strong> sans garde visible)</td></tr></tbody></table>",
+            list(&langs),
+            list(&c.frameworks),
+            list(&c.services),
+            list(&c.infrastructure),
+            c.routes.len(),
+            c.unguarded()
+        );
+        if !c.routes.is_empty() {
+            h.push_str("<details><summary>Matrice des points d'entrée</summary><table><thead><tr><th>Méthode</th><th>Route</th><th>Emplacement</th><th>Protection</th></tr></thead><tbody>");
+            for r in c.routes.iter().take(500) {
+                let cls = match r.guard {
+                    crate::cartography::Guard::None => "warning",
+                    crate::cartography::Guard::Visible | crate::cartography::Guard::Global => "okc",
+                    crate::cartography::Guard::Unknown => "meta",
+                };
+                let _ = write!(
+                    h,
+                    "<tr><td>{}</td><td><code>{}</code></td><td><code>{}:{}</code></td><td class=\"{cls}\">{}</td></tr>",
+                    escape(&r.method),
+                    escape(&r.path),
+                    escape(&r.file),
+                    r.line,
+                    r.guard.label()
+                );
+            }
+            h.push_str("</tbody></table></details>");
+        }
+    }
+
     h.push_str("<h2>Par phase</h2><table><thead><tr><th>Phase</th><th>Erreurs</th><th>Avertissements</th><th>Infos</th></tr></thead><tbody>");
     for p in &report.by_phase {
         let _ = write!(

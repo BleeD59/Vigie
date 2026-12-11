@@ -21,6 +21,7 @@ garantit leur détection. Les secrets sont factices.
 | Autorisation côté client | `web/src/Answer.jsx` | `localStorage.getItem('isAdmin')` |
 | Fail-open (A10:2025) | `web/src/auth.js` | `catch (e) { next(); }` |
 | JWT non vérifié | `web/src/auth.js` | `jwt.decode()` |
+| Route sans garde visible (cartographie) | `web/src/server.js` | `app.delete('/api/factures/:id', …)` |
 | Client LLM dans le navigateur | `web/src/chat.js` | `dangerouslyAllowBrowser: true`, `NEXT_PUBLIC_OPENAI_API_KEY` |
 | Injection de prompt (LLM01:2026) | `web/src/chat.js` | `${req.body.company}` dans le message `system` |
 | Sortie LLM exécutée (LLM10:2026, ASI05) | `web/src/chat.js` | `eval(completion…)` |

@@ -193,6 +193,10 @@ pub fn render(report: &Report) -> Value {
                 "securityGrade": report.security.grade.label(),
                 "securityScorePartial": report.security.partial,
                 "qualityScore": report.quality.value,
+                "endpoints": report.cartography.as_ref().map(|c| json!({
+                    "total": c.routes.len(),
+                    "withoutVisibleGuard": c.unguarded(),
+                })),
                 "asvs": report.asvs.as_ref().map(|a| json!({
                     "version": a.version,
                     "level": a.level,
