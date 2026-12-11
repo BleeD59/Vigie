@@ -15,4 +15,6 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+# Configuration MCP volontairement vulnérable du dépôt de test.
+!tests/fixtures/vulnerable-app/.vscode/
 *.log

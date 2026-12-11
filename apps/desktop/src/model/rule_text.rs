@@ -745,6 +745,31 @@ pub fn rule_text(id: &str) -> Option<RuleText> {
             "jwt.decode ne vérifie rien : n'importe qui peut fabriquer un jeton avec le contenu de son choix.",
             "Utilisez jwt.verify avec la clé et l'algorithme attendus avant de faire confiance au contenu.",
         ),
+        "llm-client-in-browser" => t(
+            "Client LLM exécuté dans le navigateur",
+            "Avec dangerouslyAllowBrowser, la clé d'API du fournisseur est livrée à chaque visiteur, qui peut l'utiliser à vos frais.",
+            "Appelez le fournisseur depuis votre serveur et exposez seulement votre propre API.",
+        ),
+        "llm-api-key-public-env" => t(
+            "Clé d'API LLM dans une variable publique",
+            "Les variables NEXT_PUBLIC_, VITE_, REACT_APP_… sont copiées dans le JavaScript envoyé au navigateur.",
+            "Gardez la clé dans une variable serveur, révoquez celle qui a été exposée.",
+        ),
+        "llm-system-prompt-user-input" => t(
+            "Saisie utilisateur dans les instructions système du modèle",
+            "L'utilisateur peut écrire des instructions qui remplacent les vôtres (injection de prompt).",
+            "Placez les données de l'utilisateur dans un message « user » délimité et limitez ce que le modèle peut déclencher.",
+        ),
+        "llm-output-to-exec" => t(
+            "Réponse d'un LLM exécutée",
+            "Une réponse manipulée par injection de prompt devient du code, une commande ou une requête SQL exécutée.",
+            "N'exécutez jamais la réponse : validez-la contre une liste fermée d'actions, ou isolez-la dans un bac à sable sans droits.",
+        ),
+        "mcp-tool-shell-exec" => t(
+            "Outil MCP qui lance une commande shell",
+            "Les arguments d'un outil viennent du modèle : une injection de prompt suffit pour exécuter une commande sur la machine.",
+            "Passez un tableau d'arguments sans shell et validez chaque valeur contre une liste blanche.",
+        ),
 
         _ => return None,
     })

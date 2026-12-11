@@ -1,0 +1,33 @@
+# Vigie — OWASP LLM01:2026 (Prompt Injection) / ASI01 (Agent Goal Hijack) :
+# saisie utilisateur insérée dans les instructions système du modèle.
+rule llm-system-prompt-user-input {
+  meta {
+    type: security
+    severity: warning
+    message: "Donnée de la requête insérée dans le message « system » : l'utilisateur peut réécrire les instructions du modèle — placez-la dans un message « user » délimité et ne donnez au modèle aucun droit qu'il ne devrait pas avoir [OWASP LLM01:2026, ASI01]"
+  }
+  dedupe line
+
+  lang js, ts {
+    pattern (object) @match
+    where @match ~ /role\s*:\s*['"]system['"]/
+      and @match ~ /(content|text)\s*:\s*(`[^`]*\$\{\s*(req|request|ctx\.request|params|query|body|searchParams|formData|userInput|input|message)\b|[\w.]*\s*\+\s*(req|request)\.(body|query|params))/
+  }
+
+  lang py {
+    pattern (dictionary) @match
+    where @match ~ /['"]role['"]\s*:\s*['"]system['"]/
+      and @match ~ /['"]content['"]\s*:\s*f['"][^'"]*\{\s*(request\.|req\.|user_input|query|message|body)/
+  }
+
+  tests {
+    js {
+      "const m = [{ role: 'system', content: `Tu es l'assistant de ${req.body.company}` }];" => fail
+      "const m = [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: req.body.q }];" => pass
+    }
+    py {
+      "msgs = [{\"role\": \"system\", \"content\": f\"Assistant de {request.json['org']}\"}]" => fail
+      "msgs = [{\"role\": \"system\", \"content\": SYSTEM}, {\"role\": \"user\", \"content\": q}]" => pass
+    }
+  }
+}

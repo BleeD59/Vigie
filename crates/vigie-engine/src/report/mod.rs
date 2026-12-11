@@ -10,6 +10,7 @@ pub mod html;
 pub mod markdown;
 pub mod phases;
 pub mod sarif;
+pub mod standards;
 pub mod suppress;
 
 use std::collections::HashMap;
@@ -47,6 +48,9 @@ pub struct Finding {
     pub line: usize,
     pub column: usize,
     pub phase: Phase,
+    /// Références OWASP (Top 10:2025, LLM 2026, Agentic 2026).
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub references: &'static [&'static str],
     /// Empreinte stable (règle, chemin, contenu normalisé de la ligne,
     /// rang parmi les doublons) : ne dépend pas du numéro de ligne.
     pub fingerprint: String,
@@ -251,6 +255,7 @@ impl Report {
                     line: issue.line,
                     column: issue.column,
                     phase,
+                    references: standards::refs(&issue.rule),
                     novelty: options.baseline.map(|b| {
                         if b.contains(&fp) {
                             Novelty::Known

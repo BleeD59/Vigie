@@ -8,6 +8,7 @@ pub mod frontend;
 pub mod helpers;
 pub mod kb;
 pub mod language;
+pub mod mcp;
 pub mod parser;
 pub mod paths;
 pub mod prod_scope;
@@ -203,6 +204,13 @@ fn run(
     let baas = baas::audit(req.root.as_deref());
     checks.extend(baas.checks);
     for (source, issue) in baas.issues {
+        attach(req, &mut per_file, &mut extra_files, &source, issue);
+    }
+
+    // Configurations MCP versionnées (serveurs d'outils des agents).
+    let mcp = mcp::audit(req.root.as_deref());
+    checks.extend(mcp.checks);
+    for (source, issue) in mcp.issues {
         attach(req, &mut per_file, &mut extra_files, &source, issue);
     }
 

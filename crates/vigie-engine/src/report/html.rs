@@ -145,7 +145,7 @@ pub fn render(report: &Report) -> String {
         for f in &report.findings {
             let _ = write!(
                 h,
-                "<tr><td class=\"sev {}\">{}{}</td><td>{}</td><td><code>{}:{}</code></td><td><code>{}</code></td><td>{}</td></tr>",
+                "<tr><td class=\"sev {}\">{}{}</td><td>{}</td><td><code>{}:{}</code></td><td><code>{}</code>{}</td><td>{}</td></tr>",
                 sev_class(&f.severity),
                 severity_label(&f.severity),
                 if f.novelty == Some(Novelty::New) {
@@ -157,6 +157,10 @@ pub fn render(report: &Report) -> String {
                 escape(&f.path),
                 f.line,
                 escape(&f.rule),
+                f.references
+                    .iter()
+                    .map(|r| format!("<span class=\"tag\">{}</span>", escape(r)))
+                    .collect::<String>(),
                 escape(&f.message)
             );
         }

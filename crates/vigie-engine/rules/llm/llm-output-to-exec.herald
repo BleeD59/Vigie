@@ -1,0 +1,38 @@
+# Vigie — OWASP LLM10:2026 (Improper Output Handling) / ASI05 (Unexpected
+# Code Execution) : sortie d'un modèle exécutée comme code, commande ou SQL.
+rule llm-output-to-exec {
+  meta {
+    type: security
+    severity: error
+    message: "Réponse d'un LLM exécutée telle quelle (eval, exec, shell ou SQL) : une injection de prompt devient une exécution de code — validez contre une liste fermée d'actions, ou exécutez en bac à sable sans droits [OWASP LLM10:2026, ASI05]"
+  }
+  dedupe line
+
+  lang js, ts {
+    pattern (call_expression) @match
+    where @match ~ /^(eval|Function|new\s+Function|exec|execSync|spawn|spawnSync|child_process\.\w+|[\w.]*\.(query|execute|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe))\s*\(/
+      and @match ~ /^[^(]*\(\s*[^,]*?(choices\s*\[\s*0\s*\]|\bcompletion\b|output_text|message\.content|content\s*\[\s*0\s*\]\s*\.\s*text|generated_text|\bllm(Output|Response|Result)\b|\b(ai|model|llm)(Response|Output)\b)/
+  }
+
+  lang py {
+    pattern (call) @match
+    where @match ~ /^(eval|exec|os\.system|os\.popen|subprocess\.\w+|[\w.]*\.(execute|executescript|raw))\s*\(/
+      and @match ~ /^[^(]*\(\s*[^,]*?(choices\s*\[\s*0\s*\]|\bcompletion\b|output_text|message\.content|content\s*\[\s*0\s*\]\s*\.\s*text|generated_text|\bllm_(output|response|result)\b|\b(ai|model)_(response|output)\b)/
+  }
+
+  tests {
+    js {
+      "eval(completion.choices[0].message.content);" => fail
+      "execSync(res.output_text);" => fail
+      "await db.query(llmOutput);" => fail
+      "eval(config.expr);" => pass
+      "await db.query('select 1', [completion.id]);" => pass
+      "render(completion.choices[0].message.content);" => pass
+    }
+    py {
+      "exec(response.choices[0].message.content)" => fail
+      "subprocess.run(llm_output, shell=True)" => fail
+      "cursor.execute(sql, params)" => pass
+    }
+  }
+}

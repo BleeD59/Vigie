@@ -61,6 +61,14 @@ fn truncate(text: &str, max: usize) -> String {
     s
 }
 
+fn refs_text(f: &Finding) -> String {
+    if f.references.is_empty() {
+        String::new()
+    } else {
+        format!(" OWASP : {}.", f.references.join(", "))
+    }
+}
+
 fn is_file_path(path: &str) -> bool {
     !(path.starts_with('(') || path.contains("://"))
 }
@@ -93,6 +101,10 @@ pub fn render(report: &Report) -> Value {
             if let Some(n) = f.phase.number() {
                 tags.push(format!("vigie-phase-{n}"));
             }
+            tags.extend(f.references.iter().map(|r| super::standards::tag(r)));
+            // GitHub refuse les étiquettes en double (« contains duplicate item »).
+            let mut seen = std::collections::HashSet::new();
+            tags.retain(|t| seen.insert(t.clone()));
             let mut properties = json!({ "tags": tags, "precision": "medium" });
             if let Some(sev) = security_severity(f) {
                 properties["security-severity"] = json!(sev);
@@ -104,8 +116,8 @@ pub fn render(report: &Report) -> Value {
                 "fullDescription": { "text": truncate(&f.message, 1024) },
                 "defaultConfiguration": { "level": level(&f.severity) },
                 "help": {
-                    "text": format!("{} — règle Vigie `{}`.", f.phase.label(), f.rule),
-                    "markdown": format!("**{}** — règle Vigie `{}`.", f.phase.label(), f.rule),
+                    "text": format!("{} — règle Vigie `{}`.{}", f.phase.label(), f.rule, refs_text(f)),
+                    "markdown": format!("**{}** — règle Vigie `{}`.{}", f.phase.label(), f.rule, refs_text(f)),
                 },
                 "properties": properties,
             })
@@ -215,6 +227,11 @@ mod tests {
         }
         let secret = rules.iter().find(|r| r["id"] == "secret-detected").unwrap();
         assert_eq!(secret["properties"]["security-severity"], "9.5");
+        for rule in rules {
+            let tags = rule["properties"]["tags"].as_array().unwrap();
+            let unique: std::collections::HashSet<_> = tags.iter().collect();
+            assert_eq!(unique.len(), tags.len(), "étiquettes en double : {tags:?}");
+        }
         let quality = rules.iter().find(|r| r["id"] == "long-line").unwrap();
         assert!(quality["properties"].get("security-severity").is_none());
         let notes = run["invocations"][0]["toolExecutionNotifications"]

@@ -1,0 +1,23 @@
+# Vigie — OWASP LLM02:2026 (Sensitive Information Disclosure) : client d'API
+# LLM exécuté dans le navigateur avec la clé du fournisseur.
+rule llm-client-in-browser {
+  meta {
+    type: security
+    severity: error
+    message: "SDK LLM autorisé dans le navigateur (dangerouslyAllowBrowser: true) : la clé d'API est lisible par tout visiteur — appelez le fournisseur depuis votre serveur [OWASP LLM02:2026]"
+  }
+  dedupe line
+
+  lang js, ts {
+    pattern (pair) @match
+    where @match ~ /^dangerouslyAllowBrowser\s*:\s*true\b/
+  }
+
+  tests {
+    js {
+      "const client = new OpenAI({ apiKey: key, dangerouslyAllowBrowser: true });" => fail
+      "const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });" => pass
+      "const client = new OpenAI({ dangerouslyAllowBrowser: false });" => pass
+    }
+  }
+}
