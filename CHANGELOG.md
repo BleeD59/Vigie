@@ -19,7 +19,8 @@ Première version bêta de Vigie.
   chaque publication (installation silencieuse, analyse, désinstallation).
 - Publication des pré-versions (`vX.Y.Z-beta.N`, marquées « pre-release »,
   image Docker sans étiquette `latest`) et répétition générale manuelle du
-  workflow de publication (sans rien publier).
+  workflow de publication (sans rien publier) ; publication manuelle
+  depuis main (option « publier ») qui crée elle-même l'étiquette.
 - **Phase 0 — cartographie** : langages, frameworks, services et SDK
   sensibles (BaaS, LLM, MCP, paiement), infrastructure, et matrice des
   points d'entrée HTTP (Express/Fastify/Hono, Next.js, Flask/FastAPI,
