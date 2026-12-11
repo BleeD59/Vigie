@@ -1,6 +1,6 @@
 [package]
 name = "vigie-update"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 edition = "2024"
 description = "Mise à jour signée des bases de Vigie, bundles air-gap et mise à jour de l'application."
 license = "AGPL-3.0-only"

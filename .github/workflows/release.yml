@@ -1,8 +1,13 @@
 # Publication d'une version de Vigie, déclenchée par une étiquette `vX.Y.Z`
-# (identique à la version de crates/vigie-cli/Cargo.toml).
+# ou `vX.Y.Z-beta.N` (pré-version), identique à la version de
+# crates/vigie-cli/Cargo.toml. Lancé à la main (workflow_dispatch), il
+# construit tout sans rien publier (répétition générale).
 #
-# Produit, pour Linux x64/arm64, macOS arm64 et Windows x64 :
-#   - les archives du binaire `vigie` (+ LICENSE, NOTICE, README) ;
+# Produit :
+#   - l'installeur Windows de l'app de bureau (Vigie-Setup-<version>.exe,
+#     Inno Setup, app + commande `vigie`) ;
+#   - pour Linux x64/arm64, macOS arm64 et Windows x64, les archives du
+#     binaire `vigie` (+ LICENSE, NOTICE, README) ;
 #   - SHA256SUMS, signé avec la clé minisign de Vigie (keys/vigie.pub) et
 #     sans clé avec cosign (bundle Sigstore) ;
 #   - des attestations de provenance GitHub (gh attestation verify) ;
@@ -15,7 +20,8 @@ name: Publication
 
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -33,21 +39,34 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.v.outputs.version }}
+      numeric: ${{ steps.v.outputs.numeric }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: v
         run: |
-          tag="${GITHUB_REF_NAME#v}"
           crate="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/vigie-cli/Cargo.toml | head -1)"
-          if [ "$tag" != "$crate" ]; then
-            echo "::error::étiquette v$tag ≠ version de vigie-cli ($crate)"
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            tag="${GITHUB_REF_NAME#v}"
+            if [ "$tag" != "$crate" ]; then
+              echo "::error::étiquette v$tag ≠ version de vigie-cli ($crate)"
+              exit 1
+            fi
+          fi
+          for f in crates/vigie-engine crates/vigie-update apps/desktop; do
+            v="$(sed -n 's/^version = "\(.*\)"/\1/p' "$f/Cargo.toml" | head -1)"
+            [ "$v" = "$crate" ] || { echo "::error::$f est en $v, vigie-cli en $crate"; exit 1; }
+          done
+          if ! grep -qF "## [$crate]" CHANGELOG.md; then
+            echo "::error::section « ## [$crate] » absente de CHANGELOG.md"
             exit 1
           fi
-          if ! grep -q "^## \[$tag\]" CHANGELOG.md; then
-            echo "::error::section « ## [$tag] » absente de CHANGELOG.md"
-            exit 1
-          fi
-          echo "version=$tag" >> "$GITHUB_OUTPUT"
+          case "$crate" in *-*) pre=true ;; *) pre=false ;; esac
+          {
+            echo "version=$crate"
+            echo "numeric=${crate%%-*}"
+            echo "prerelease=$pre"
+          } >> "$GITHUB_OUTPUT"
 
   build:
     name: Binaire ${{ matrix.target }}
@@ -95,9 +114,60 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  windows-installer:
+    name: Installeur Windows (app de bureau)
+    needs: check
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - name: Construction (app de bureau et commande vigie)
+        run: cargo build --release --locked -p vigie-desktop -p vigie-cli
+      - name: Inno Setup 6.7.1
+        # Absent de l'image windows-2025 : installé depuis Chocolatey, version figée.
+        run: choco install innosetup --version=6.7.1 --no-progress -y
+      - name: Installeur
+        working-directory: apps/desktop
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          & $iscc "/DAppVersion=${{ needs.check.outputs.version }}" "/DNumVersion=${{ needs.check.outputs.numeric }}" scripts\windows\vigie.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist
+      - name: Test de l'installeur (installation silencieuse, analyse, désinstallation)
+        shell: pwsh
+        run: |
+          $setup = "apps\desktop\dist\Vigie-Setup-${{ needs.check.outputs.version }}.exe"
+          $dir = Join-Path $env:RUNNER_TEMP "vigie-install"
+          Start-Process -Wait -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=$dir","/TASKS=addtopath"
+          foreach ($f in "vigie-desktop.exe","bin\vigie.exe","LICENSE","NOTICE","keys\vigie.pub") {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "absent après installation : $f" }
+          }
+          $v = & (Join-Path $dir "bin\vigie.exe") --version
+          Write-Host "commande : $v"
+          & (Join-Path $dir "bin\vigie.exe") scan tests\fixtures\vulnerable-app --format md --fail-on none | Select-Object -First 15
+          if ($LASTEXITCODE -ne 0) { throw "vigie scan a échoué ($LASTEXITCODE)" }
+          $app = Start-Process -Wait -PassThru -NoNewWindow -FilePath (Join-Path $dir "vigie-desktop.exe") `
+            -ArgumentList "--analyze","tests\fixtures\vulnerable-app","--json" `
+            -RedirectStandardOutput "$env:RUNNER_TEMP\desktop.json" -RedirectStandardError "$env:RUNNER_TEMP\desktop.err"
+          Get-Content "$env:RUNNER_TEMP\desktop.err" -Tail 5
+          if ($app.ExitCode -ne 0) { throw "vigie-desktop --analyze : code $($app.ExitCode)" }
+          $report = Get-Content "$env:RUNNER_TEMP\desktop.json" -Raw | ConvertFrom-Json
+          Write-Host "app de bureau : analyse JSON lue ($((Get-Item "$env:RUNNER_TEMP\desktop.json").Length) octets)"
+          Start-Process -Wait -FilePath (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
+          if (Test-Path (Join-Path $dir "vigie-desktop.exe")) { throw "désinstallation incomplète" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-windows
+          path: apps/desktop/dist/Vigie-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
     name: Signature et publication
-    needs: [check, build]
+    needs: [check, build, windows-installer]
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -110,7 +180,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: bin-*
           path: dist
           merge-multiple: true
       - name: SBOM CycloneDX de Vigie
@@ -148,6 +217,14 @@ jobs:
           ' CHANGELOG.md > notes.md
           cat >> notes.md <<EOF
 
+          ## Installer sur Windows
+
+          Téléchargez \`Vigie-Setup-$v.exe\` et lancez-le : installation pour l'utilisateur courant,
+          sans droits administrateur (application de bureau + commande \`vigie\`, ajout facultatif
+          au PATH). L'installeur n'est pas signé par un certificat de signature de code : Windows
+          SmartScreen peut afficher « Windows a protégé votre ordinateur » ; vérifiez d'abord
+          l'empreinte ci-dessous, puis « Informations complémentaires » → « Exécuter quand même ».
+
           ## Vérifier les fichiers
 
           \`\`\`sh
@@ -160,11 +237,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          pre=()
+          if [ "${{ needs.check.outputs.prerelease }}" = "true" ]; then pre=(--prerelease); fi
           gh release create "${GITHUB_REF_NAME}" dist/* \
             --repo "${{ github.repository }}" \
             --title "Vigie ${{ needs.check.outputs.version }}" \
             --notes-file notes.md \
-            --verify-tag
+            --verify-tag "${pre[@]}"
 
   docker:
     name: Image Docker
@@ -192,7 +271,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ needs.check.outputs.prerelease == 'false' }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:

@@ -1,6 +1,6 @@
 [package]
 name = "vigie-engine"
-version = "0.1.0"
+version = "0.1.0-beta.1"
 edition = "2024"
 description = "Moteur d'audit de code Vigie (sans IA, hors ligne) — fork de Herald."
 license = "AGPL-3.0-only"

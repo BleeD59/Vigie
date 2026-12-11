@@ -7,7 +7,19 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+## [0.1.0-beta.1] — 2026-12-11
+
+Première version bêta de Vigie.
+
 ### Ajouté
+- **Installeur Windows** de l'app de bureau (`Vigie-Setup-<version>.exe`,
+  Inno Setup 6.7.1) généré par la CI de publication : installation pour
+  l'utilisateur courant sans droits administrateur, commande `vigie`
+  incluse (ajout facultatif au PATH, retiré à la désinstallation), testé à
+  chaque publication (installation silencieuse, analyse, désinstallation).
+- Publication des pré-versions (`vX.Y.Z-beta.N`, marquées « pre-release »,
+  image Docker sans étiquette `latest`) et répétition générale manuelle du
+  workflow de publication (sans rien publier).
 - **Phase 0 — cartographie** : langages, frameworks, services et SDK
   sensibles (BaaS, LLM, MCP, paiement), infrastructure, et matrice des
   points d'entrée HTTP (Express/Fastify/Hono, Next.js, Flask/FastAPI,

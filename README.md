@@ -30,7 +30,14 @@ Chaque constat porte ses références OWASP (Top 10:2025, LLM Top 10 2026, Agent
 
 ## Installation
 
-**Binaires** (Linux x64/arm64, macOS arm64, Windows x64) : page
+**Windows (application de bureau + commande `vigie`)** : téléchargez
+`Vigie-Setup-<version>.exe` sur la page [Releases](https://github.com/BleeD59/Vigie/releases)
+et lancez-le (installation pour l'utilisateur courant, sans droits administrateur). L'installeur
+n'est pas encore signé par un certificat de signature de code : Windows SmartScreen peut
+afficher « Windows a protégé votre ordinateur ». Vérifiez l'empreinte (`SHA256SUMS`, ci-dessous)
+puis choisissez « Informations complémentaires » → « Exécuter quand même ».
+
+**Binaires de la commande `vigie`** (Linux x64/arm64, macOS arm64, Windows x64) : page
 [Releases](https://github.com/BleeD59/Vigie/releases). Vérifiez-les avant usage :
 
 ```sh

@@ -16,11 +16,11 @@ BEGIN
   BEGIN
     BLOCK "040C04B0"
     BEGIN
-      VALUE "CompanyName",      "Its Async"
+      VALUE "CompanyName",      "Vigie (BleeD59)"
       VALUE "FileDescription",  "Vigie"
       VALUE "FileVersion",      "@VERSION@"
       VALUE "InternalName",     "vigie-desktop"
-      VALUE "LegalCopyright",   "Its Async"
+      VALUE "LegalCopyright",   "AGPL-3.0-only, fork de Herald (async-herald)"
       VALUE "OriginalFilename", "vigie-desktop.exe"
       VALUE "ProductName",      "Vigie"
       VALUE "ProductVersion",   "@VERSION@"

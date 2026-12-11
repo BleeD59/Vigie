@@ -1,6 +1,6 @@
 [package]
 name = "vigie-desktop"
-version = "0.2.5"
+version = "0.1.0-beta.1"
 edition = "2024"
 rust-version = "1.85"
 description = "Vigie Desktop : analyse de code 100 % locale, interface native GPUI"
