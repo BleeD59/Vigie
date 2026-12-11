@@ -11,16 +11,16 @@ fn main() {
     }
 }
 
-/// Remplit le modèle `assets/windows/herald.rc` (version, chemin absolu de
+/// Remplit le modèle `assets/windows/vigie.rc` (version, chemin absolu de
 /// l'icône) dans `OUT_DIR`, puis le compile dans l'exécutable.
 fn embed_windows_resources() {
     let env = |name: &str| std::env::var(name).unwrap_or_else(|_| "0".to_owned());
     let manifest_dir = std::path::PathBuf::from(env("CARGO_MANIFEST_DIR"));
-    let template = std::fs::read_to_string(manifest_dir.join("assets/windows/herald.rc"))
-        .expect("modèle assets/windows/herald.rc");
+    let template = std::fs::read_to_string(manifest_dir.join("assets/windows/vigie.rc"))
+        .expect("modèle assets/windows/vigie.rc");
     // Barres obliques : rc.exe les accepte et elles n'ont pas à être échappées.
     let icon = manifest_dir
-        .join("assets/windows/herald.ico")
+        .join("assets/windows/vigie.ico")
         .to_string_lossy()
         .replace('\\', "/");
     let rc = template
@@ -29,8 +29,8 @@ fn embed_windows_resources() {
         .replace("@MAJOR@", &env("CARGO_PKG_VERSION_MAJOR"))
         .replace("@MINOR@", &env("CARGO_PKG_VERSION_MINOR"))
         .replace("@PATCH@", &env("CARGO_PKG_VERSION_PATCH"));
-    let out = std::path::PathBuf::from(env("OUT_DIR")).join("herald.rc");
-    std::fs::write(&out, rc).expect("écriture de herald.rc");
+    let out = std::path::PathBuf::from(env("OUT_DIR")).join("vigie.rc");
+    std::fs::write(&out, rc).expect("écriture de vigie.rc");
     embed_resource::compile(&out, embed_resource::NONE)
         .manifest_optional()
         .expect("ressources Windows (icône, version)");

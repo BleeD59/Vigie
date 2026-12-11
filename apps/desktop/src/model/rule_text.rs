@@ -750,9 +750,9 @@ mod tests {
     /// Toutes les règles du moteur (catalogue intégré) ont un texte français.
     #[test]
     fn every_engine_rule_is_translated() {
-        let missing: Vec<String> = herald_engine::dsl::builtin_rules()
+        let missing: Vec<String> = vigie_engine::dsl::builtin_rules()
             .into_iter()
-            .chain(herald_engine::rules::extra_rules())
+            .chain(vigie_engine::rules::extra_rules())
             .map(|rule| rule.id.to_string())
             .filter(|id| rule_text(id).is_none())
             .collect();

@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet, HashMap};
 
 use gpui::SharedString;
-use herald_engine::score::{self, overall_score};
 use serde::{Deserialize, Serialize};
+use vigie_engine::score::{self, overall_score};
 
 use super::{Category, Grade, Issue, Severity};
 
@@ -392,7 +392,7 @@ fn group_issues(issues: &[Issue]) -> Vec<IssueGroup> {
     groups
 }
 
-/// Score non arrondi, même formule que `herald_engine::score::overall_score`
+/// Score non arrondi, même formule que `vigie_engine::score::overall_score`
 /// (pénalité par règle plafonnée), pour estimer finement le gain d'une correction.
 fn raw_score(breakdown: &[(u32, u32, u32)], files: usize) -> f64 {
     let files = files.max(1) as f64;

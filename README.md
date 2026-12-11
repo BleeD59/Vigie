@@ -1,8 +1,16 @@
 # Vigie — audit de sécurité de code, sans IA, 100 % hors ligne
 
-> **Statut : README provisoire (étape 0).** Le code est pour l'instant celui de Herald,
-> non encore renommé ni modifié. Le README définitif (installation, mode air-gap, mise à
+> **Statut : en développement.** Le README définitif (installation, mode air-gap, mise à
 > jour des bases, lecture du rapport, limites) arrivera avec les étapes suivantes.
+
+```bash
+cargo build --release -p vigie-cli
+./target/release/vigie scan <chemin>          # rapport terminal
+./target/release/vigie scan <chemin> --json   # JSON (format Herald enrichi)
+```
+
+Configuration du projet audité : `vigie.toml` à sa racine (l'ancien
+`herald.config.json` reste lu).
 
 Vigie est un outil d'audit de sécurité de code :
 

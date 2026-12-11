@@ -1,6 +1,6 @@
 # Mesure de précision des règles de sécurité
 
-Herald Desktop mesure la précision de chaque règle de sécurité sur un corpus de dépôts open source connus. Une
+Vigie Desktop mesure la précision de chaque règle de sécurité sur un corpus de dépôts open source connus. Une
 règle sous 90 % de vrais positifs passe « À revoir » : ses relevés restent visibles mais ne comptent pas dans la
 note (`src/engine/local_rules.rs`, `rules/precision.json`).
 
@@ -13,7 +13,7 @@ Ghost est cloné mais non mesuré : le moteur dépasse 3 minutes dessus (voir «
 
 1. **Relevés.** `cargo run --release --example precision -- <corpus> <relevés.jsonl>` analyse chaque dépôt comme
    l'app : même collecte de fichiers, règles de l'app (`rules/`) à la place de celles du moteur, filtre hors
-   production. Manifestes écartés (aucune requête aux registres). `HERALD_PRECISION_BASELINE=1` mesure les règles
+   production. Manifestes écartés (aucune requête aux registres). `VIGIE_PRECISION_BASELINE=1` mesure les règles
    du moteur seules, sans filtre.
 2. **Échantillon.** Par règle, tirage déterministe (graine = nom de la règle) qui prend un relevé par dépôt à tour
    de rôle, pour qu'un gros dépôt ne domine pas : 10 relevés, 20 quand les 10 premiers sont tous vrais.

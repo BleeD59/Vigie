@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use herald_engine::config::Config;
+use vigie_engine::config::Config;
 
 use super::workspace::git;
 
@@ -58,7 +58,7 @@ pub fn snapshot(dir: &Path) -> Option<RepoSnapshot> {
     // Pas un dépôt : on s'arrête là.
     run(&["rev-parse", "--is-inside-work-tree"]).filter(|out| out.trim() == "true")?;
 
-    // herald.config.json, sinon les réglages gardés dans l'app.
+    // vigie.toml, sinon les réglages gardés dans l'app.
     let config = super::settings::config(dir);
     let mut snap = RepoSnapshot {
         branch: run(&["rev-parse", "--abbrev-ref", "HEAD"])
@@ -120,7 +120,7 @@ fn parse_commit(line: &str, config: &Config) -> Option<Commit> {
 /// Messages des règles de contexte (`commit:` / `branch:`) en échec,
 /// sans doublon.
 fn rule_messages(commit: Option<&str>, branch: Option<&str>, config: &Config) -> Vec<String> {
-    let mut messages: Vec<String> = herald_engine::rules::run_context(None, branch, commit, config)
+    let mut messages: Vec<String> = vigie_engine::rules::run_context(None, branch, commit, config)
         .into_iter()
         .map(|issue| issue.message)
         .collect();
@@ -201,7 +201,7 @@ mod tests {
 
     #[test]
     fn reads_branch_changes_and_commits() {
-        let dir = std::env::temp_dir().join(format!("herald-repo-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("vigie-repo-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         git_in(&dir, &["init", "-q", "-b", "main"]);
@@ -223,7 +223,7 @@ mod tests {
 
     #[test]
     fn not_a_repository() {
-        let dir = std::env::temp_dir().join(format!("herald-not-repo-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("vigie-not-repo-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Le dossier temporaire peut être dans un dépôt parent : on borne la recherche.

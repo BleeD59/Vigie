@@ -48,7 +48,7 @@ pub(super) enum WorkspaceView {
     Dependencies,
     /// Dépôt Git : branche, changements, problèmes de versioning, derniers commits.
     Versioning,
-    /// Réglages du projet : le fichier herald.config.json.
+    /// Réglages du projet : le fichier vigie.toml.
     Settings,
 }
 
@@ -59,7 +59,7 @@ pub(super) const ALERTS_ENABLED: bool = true;
 /// Vue racine : détient l'état de navigation et de sélection.
 ///
 /// Le rendu de chaque écran est implémenté dans `home.rs`, `rules.rs`, `analysis.rs` et `alerts.rs`.
-pub struct HeraldApp {
+pub struct VigieApp {
     pub(super) projects: Vec<Project>,
     pub(super) selected_project: usize,
     pub(super) screen: Screen,
@@ -127,13 +127,13 @@ pub struct HeraldApp {
     /// Onglet « Mes règles » affiché à la place du catalogue.
     pub(super) custom_rules_tab: bool,
     pub(super) rule_editor: Option<super::rule_editor::RuleEditor>,
-    /// Titre courant de la fenêtre (« Async Herald — Problèmes »).
+    /// Titre courant de la fenêtre (« Vigie — Problèmes »).
     window_title: String,
     /// Écran « Réglages ».
     pub(super) settings: super::settings::SettingsState,
 }
 
-impl HeraldApp {
+impl VigieApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut app = Self {
             projects: store::load_projects().unwrap_or_else(|| {
@@ -187,14 +187,14 @@ impl HeraldApp {
             .collect();
         app.reset_selection();
         app.refresh_alerts(cx);
-        app.start_service(window, cx);
+        app.dev_autostart(cx);
         // `--open <dossier>` (extension VS Code) : ajoute et affiche ce projet.
         if let Some(path) = crate::headless::requested_open() {
             app.add_project(path, cx);
         }
-        // Développement : `HERALD_DEV_THEME=dark|light|system` (non enregistré).
+        // Développement : `VIGIE_DEV_THEME=dark|light|system` (non enregistré).
         #[cfg(debug_assertions)]
-        if let Ok(key) = std::env::var("HERALD_DEV_THEME") {
+        if let Ok(key) = std::env::var("VIGIE_DEV_THEME") {
             app.theme_mode = ThemeMode::from_key(&key);
         }
         // Thème « Système » : redessine quand macOS change d'apparence.
@@ -426,7 +426,7 @@ impl HeraldApp {
             return;
         };
         let path = project.path.clone();
-        let message = format!("Retirer « {} » de Herald ?", project.name);
+        let message = format!("Retirer « {} » de Vigie ?", project.name);
         let answer = window.prompt(
             PromptLevel::Warning,
             &message,
@@ -528,7 +528,7 @@ impl HeraldApp {
     }
 }
 
-impl Render for HeraldApp {
+impl Render for VigieApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // Apparence : choix des Réglages, ou celle de macOS.
         let dark = match self.theme_mode {
@@ -549,10 +549,6 @@ impl Render for HeraldApp {
             .text_size(metrics::TEXT_BASE)
             .bg(theme.bg_page)
             .text_color(theme.ink);
-        // Version officielle sans session : pré-page de connexion.
-        if let Some(gate) = self.render_gate(theme, window, cx) {
-            return root.relative().child(gate);
-        }
 
         if self.screen == Screen::Analysis && self.workspace_view == WorkspaceView::Code {
             self.ensure_ide();
@@ -567,7 +563,7 @@ impl Render for HeraldApp {
         };
 
         let title = format!(
-            "Async Herald — {}",
+            "Vigie — {}",
             match self.screen {
                 Screen::Home => "Vue d'ensemble".to_owned(),
                 Screen::Project => self
@@ -595,10 +591,7 @@ impl Render for HeraldApp {
             .then(|| self.render_rule_drawer(theme, cx))
             .flatten();
         let dependency_modal = self.render_dependency_modal(theme, cx);
-        let public_feed_prompt = self.render_public_feed_prompt(theme, window, cx);
         let false_positive = self.render_false_positive(theme, cx);
-        let update_banner = self.render_update_banner(theme, cx);
-        let update_required = self.render_update_required(theme, cx);
         let version = self.render_version(theme, cx);
         root.relative()
             .flex()
@@ -615,8 +608,6 @@ impl Render for HeraldApp {
                     .h_full()
                     .flex()
                     .flex_col()
-                    // Nouvelle version disponible : bandeau au-dessus de l'écran.
-                    .children(update_banner)
                     .child(
                         div()
                             .id(SharedString::new_static(scroll_id))
@@ -629,15 +620,13 @@ impl Render for HeraldApp {
                             })
                             .child(content),
                     )
-                    // Analyse en cours : mémoire et processeur de Herald.
+                    // Analyse en cours : mémoire et processeur de Vigie.
                     .children(self.render_resource_bar(theme)),
             )
             .children(new_project)
             .children(rule_drawer)
             .children(dependency_modal)
             .children(false_positive)
-            .children(public_feed_prompt)
             .child(version)
-            .children(update_required)
     }
 }

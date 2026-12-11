@@ -1,0 +1,11 @@
+pub mod commented_out_code;
+pub mod empty_catch;
+pub mod long_line;
+pub mod max_file_lines;
+pub mod metrics;
+pub mod naming_conventions;
+pub mod no_unused_vars;
+pub mod todo_fixme;
+pub mod unreachable_code;
+pub mod unused_import;
+pub mod unused_parameter;

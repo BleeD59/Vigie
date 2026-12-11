@@ -380,7 +380,7 @@ struct Syntax {
 }
 
 /// Mots du langage des règles `.herald` (éditeur de règles).
-const HERALD_KEYWORDS: &[&str] = &[
+const VIGIE_KEYWORDS: &[&str] = &[
     "and", "constant", "dynamic", "fail", "find", "is", "match", "matches", "measure", "message",
     "meta", "not", "or", "pass", "rule", "severity", "tests", "type", "use", "when",
 ];
@@ -512,7 +512,7 @@ impl Syntax {
             keywords: if plain {
                 &[]
             } else if ext == "herald" {
-                HERALD_KEYWORDS
+                VIGIE_KEYWORDS
             } else {
                 KEYWORDS
             },

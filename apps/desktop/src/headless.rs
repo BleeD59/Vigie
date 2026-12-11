@@ -1,13 +1,13 @@
 //! Ligne de commande, sans fenêtre : analyse pour l'extension VS Code.
 //!
 //! Contrat complet dans `herald-vscode/DESKTOP-CLI.md` :
-//! - `herald-desktop --analyze <dossier> --json` : même analyse que dans la
-//!   fenêtre (mêmes règles et réglages, `herald.config.json`, historique, CVE).
+//! - `vigie-desktop --analyze <dossier> --json` : même analyse que dans la
+//!   fenêtre (mêmes règles et réglages, `vigie.toml`, historique, CVE).
 //!   Progression sur stderr, une ligne
 //!   `PROGRESS <pourcentage> <message>` par étape ; à la fin, un seul objet JSON
 //!   sur stdout (le rapport, ou `{ "error", "code" }` avec un code de sortie 1).
-//! - `herald-desktop --open <dossier>` : ouvre la fenêtre sur ce projet.
-//! - `herald-desktop --version` : affiche la version.
+//! - `vigie-desktop --open <dossier>` : ouvre la fenêtre sur ce projet.
+//! - `vigie-desktop --version` : affiche la version.
 
 use std::ffi::OsString;
 use std::io::Write;
@@ -142,7 +142,6 @@ fn analyze(path: &Path) -> Result<Value, Failure> {
         engine::Request {
             path: &path,
             remote: remote.as_deref(),
-            fetch_rules: true,
             previous_score,
         },
         &phase,

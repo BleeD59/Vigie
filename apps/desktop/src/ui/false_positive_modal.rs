@@ -1,7 +1,8 @@
 //! Modale « Faux positif » (plan de correction) : la règle signalée, un
 //! extrait du code à l'endroit relevé, joint au signalement seulement si
-//! l'on coche la case de consentement, et un commentaire libre. « Envoyer le
-//! signalement » le transmet à herald.codes (page admin > Faux positifs).
+//! l'on coche la case, et un commentaire libre. « Enregistrer le
+//! signalement » l'ajoute au journal local `false-positives.jsonl` du dossier
+//! de données de Vigie : rien ne quitte la machine.
 
 use std::path::{Path, PathBuf};
 
@@ -10,7 +11,7 @@ use gpui::{
     prelude::*, px,
 };
 
-use super::app::HeraldApp;
+use super::app::VigieApp;
 use super::components::{Button, ButtonVariant, CodeArea, Icon, IconName, SeverityLabel};
 use crate::model::Severity;
 use crate::theme::{Theme, fonts, metrics};
@@ -44,7 +45,7 @@ enum SendState {
     Failed(String),
 }
 
-/// Ce qui part vers herald.codes. Ni le nom du projet ni son chemin sur la
+/// Ce qui est enregistré localement. Ni le nom du projet ni son chemin sur la
 /// machine : seulement le chemin du fichier dans le projet.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,7 +78,7 @@ pub(super) struct FalsePositiveModal {
     state: SendState,
 }
 
-impl HeraldApp {
+impl VigieApp {
     /// Ouvre la modale de signalement d'une correction du plan.
     pub(super) fn open_false_positive(
         &mut self,
@@ -134,7 +135,7 @@ impl HeraldApp {
         cx.notify();
     }
 
-    /// Envoie le signalement à herald.codes, hors du fil de l'interface.
+    /// Enregistre le signalement dans le journal local, hors du fil de l'interface.
     fn send_false_positive(&mut self, cx: &mut Context<Self>) {
         let service = self.report_service();
         let Some(modal) = &mut self.false_positive else {
@@ -364,9 +365,7 @@ impl HeraldApp {
                             div()
                                 .text_size(metrics::TEXT_BASE)
                                 .font_weight(FontWeight::MEDIUM)
-                                .child(
-                                    "J'accepte d'envoyer cet extrait de code à l'équipe Herald.",
-                                ),
+                                .child("Joindre cet extrait de code au signalement enregistré."),
                         )
                         .child(
                             div()
@@ -541,9 +540,9 @@ impl HeraldApp {
                     Button::new(
                         "false-positive-send",
                         match modal.state {
-                            SendState::Sending => "Envoi…",
+                            SendState::Sending => "Enregistrement…",
                             SendState::Failed(_) => "Réessayer",
-                            _ => "Envoyer le signalement",
+                            _ => "Enregistrer le signalement",
                         },
                         theme,
                     )
@@ -626,7 +625,7 @@ fn severity_code(severity: Severity) -> &'static str {
 }
 
 /// Signalement parti : remerciement et « Fermer ».
-fn sent_notice(with_excerpt: bool, theme: Theme, cx: &mut Context<HeraldApp>) -> impl IntoElement {
+fn sent_notice(with_excerpt: bool, theme: Theme, cx: &mut Context<VigieApp>) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -649,7 +648,7 @@ fn sent_notice(with_excerpt: bool, theme: Theme, cx: &mut Context<HeraldApp>) ->
                             div()
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(theme.success)
-                                .child("Merci, votre signalement est envoyé."),
+                                .child("Signalement enregistré dans le journal local (false-positives.jsonl)."),
                         )
                         .child(
                             div()

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use gpui::{AnyElement, ElementId, FontWeight, SharedString, div, prelude::*, px};
 
-use super::app::HeraldApp;
+use super::app::VigieApp;
 use super::components::{Button, ButtonVariant, SeverityLabel};
 use super::home::{count_label, page_title, section_header, surface};
 use crate::model::{Advisory, Severity};
@@ -46,7 +46,7 @@ fn page_count(total: usize) -> usize {
 const CONTENT_MAX_WIDTH: gpui::Pixels = px(960.);
 const EXPLANATION_MAX_WIDTH: gpui::Pixels = px(640.);
 
-impl HeraldApp {
+impl VigieApp {
     pub(super) fn render_alerts(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let unread = self.unread_alert_count();
         let filter = &self.alert_filter;
@@ -91,7 +91,7 @@ impl HeraldApp {
                     .max_w(EXPLANATION_MAX_WIDTH)
                     .text_color(theme.ink_muted)
                     .child(
-                        "Herald compare les versions installées de vos dépendances, directes et \
+                        "Vigie compare les versions installées de vos dépendances, directes et \
                          transitives (lockfiles, sinon manifestes), à la base OSV, après chaque \
                          analyse et à chaque lancement. Seuls les noms et versions des paquets \
                          sont envoyés à osv.dev, jamais votre code.",
@@ -293,7 +293,7 @@ fn chip(
     label: impl Into<SharedString>,
     active: bool,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
     apply: impl Fn(&mut AlertFilter) + 'static,
 ) -> AnyElement {
     div()
@@ -330,11 +330,11 @@ fn pager(
     pages: usize,
     total: usize,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement + use<> {
     let first = page * ALERTS_PER_PAGE + 1;
     let last = ((page + 1) * ALERTS_PER_PAGE).min(total);
-    let step = |label: &'static str, target: Option<usize>, cx: &mut Context<HeraldApp>| {
+    let step = |label: &'static str, target: Option<usize>, cx: &mut Context<VigieApp>| {
         let enabled = target.is_some();
         div()
             .id(SharedString::from(format!("{id}-{label}")))
@@ -387,7 +387,7 @@ fn alert_row(
     ix: usize,
     alert: &Advisory,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement + use<> {
     let cvss = alert
         .cvss

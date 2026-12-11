@@ -246,8 +246,7 @@ impl CloneError {
         let detail = stderr
             .lines()
             .map(str::trim)
-            .filter(|line| !line.is_empty())
-            .last()
+            .rfind(|line| !line.is_empty())
             .map(|line| line.trim_start_matches("fatal:").trim().to_owned());
         Self {
             failure,
@@ -287,35 +286,22 @@ impl CloneError {
     }
 }
 
-/// Prépare le dossier à analyser : reclone un projet distant disparu, met à jour
-/// une copie existante. Une mise à jour impossible (hors ligne) n'empêche pas
-/// l'analyse de la copie locale.
+/// Prépare le dossier à analyser : reclone un projet distant dont la copie a
+/// disparu (réseau, comme l'ajout du projet) ; une copie présente est analysée
+/// sans contacter le dépôt distant.
 pub fn prepare(path: &Path, remote: Option<&str>) -> Result<(), String> {
     match remote {
         Some(url) if !path.is_dir() => git_clone(url, path, |_| {}).map_err(|err| err.message),
-        Some(_) => {
-            let pulled = git()
-                .arg("-C")
-                .arg(path)
-                .args(["pull", "--ff-only", "--quiet"])
-                .output()
-                .map_err(|_| git_missing())?;
-            if !pulled.status.success() {
-                eprintln!(
-                    "herald: mise à jour de {} impossible, analyse de la copie locale ({})",
-                    path.display(),
-                    String::from_utf8_lossy(&pulled.stderr).trim()
-                );
-            }
-            Ok(())
-        }
+        // Copie déjà présente : analysée telle quelle. Vigie ne contacte pas
+        // le dépôt distant pendant une analyse (aucun `git pull` implicite).
+        Some(_) => Ok(()),
         None if path.is_dir() => Ok(()),
         None => Err(format!("Dossier introuvable : {}", path.display())),
     }
 }
 
-/// Branche et sujets des 20 derniers commits, comme `git_context` du CLI Herald.
-pub fn git_context(dir: &Path) -> Option<herald_engine::types::GitContext> {
+/// Branche et sujets des 20 derniers commits, comme `git_context` du CLI Vigie.
+pub fn git_context(dir: &Path) -> Option<vigie_engine::types::GitContext> {
     let run = |args: &[&str]| -> Option<String> {
         let out = git().arg("-C").arg(dir).args(args).output().ok()?;
         if !out.status.success() {
@@ -331,7 +317,7 @@ pub fn git_context(dir: &Path) -> Option<herald_engine::types::GitContext> {
     if branch.is_none() && commits.is_empty() {
         return None;
     }
-    Some(herald_engine::types::GitContext { branch, commits })
+    Some(vigie_engine::types::GitContext { branch, commits })
 }
 
 pub(crate) fn git() -> Command {
@@ -419,8 +405,8 @@ mod tests {
     #[test]
     fn repository_name_from_https_urls() {
         assert_eq!(
-            repository_name("https://github.com/async-herald/herald-engine").as_deref(),
-            Some("herald-engine")
+            repository_name("https://github.com/async-herald/vigie-engine").as_deref(),
+            Some("vigie-engine")
         );
         assert_eq!(
             repository_name("https://gitlab.com/groupe/sous/projet.git/").as_deref(),

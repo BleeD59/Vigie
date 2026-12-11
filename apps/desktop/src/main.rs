@@ -1,4 +1,4 @@
-//! Herald Desktop : interface native (GPUI) du moteur d'analyse Herald.
+//! Vigie Desktop : interface native (GPUI) du moteur d'analyse Vigie.
 //!
 //! Toute l'analyse se fait sur la machine de l'utilisateur ; aucun fichier
 //! source n'est envoyé sur le réseau.
@@ -12,7 +12,6 @@ mod export;
 mod headless;
 mod model;
 mod paths;
-mod service;
 mod store;
 mod theme;
 mod time;
@@ -26,9 +25,9 @@ use gpui::{
     WindowBounds, WindowOptions, actions, px, size,
 };
 
-use crate::ui::HeraldApp;
+use crate::ui::VigieApp;
 
-actions!(herald, [Quit]);
+actions!(vigie, [Quit]);
 
 fn main() {
     // Ligne de commande (extension VS Code) : `--analyze` ne crée aucune fenêtre.
@@ -47,7 +46,7 @@ fn main() {
         .run(|cx: &mut App| {
             if let Err(err) = assets::register_fonts(cx) {
                 eprintln!(
-                    "herald: polices embarquées non chargées ({err:#}), police système utilisée"
+                    "vigie: polices embarquées non chargées ({err:#}), police système utilisée"
                 );
             }
 
@@ -61,16 +60,14 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(980.), px(640.))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Async Herald".into()),
+                    title: Some("Vigie".into()),
                     ..Default::default()
                 }),
                 ..Default::default()
             };
 
-            cx.open_window(options, |window, cx| {
-                cx.new(|cx| HeraldApp::new(window, cx))
-            })
-            .expect("impossible d'ouvrir la fenêtre principale");
+            cx.open_window(options, |window, cx| cx.new(|cx| VigieApp::new(window, cx)))
+                .expect("impossible d'ouvrir la fenêtre principale");
             cx.activate(true);
         });
 }
@@ -79,7 +76,7 @@ fn register_app_menu(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
     cx.set_menus(vec![Menu {
-        name: "Async Herald".into(),
-        items: vec![MenuItem::action("Quitter Async Herald", Quit)],
+        name: "Vigie".into(),
+        items: vec![MenuItem::action("Quitter Vigie", Quit)],
     }]);
 }

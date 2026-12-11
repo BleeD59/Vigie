@@ -64,7 +64,7 @@ impl RuleCheck {
 /// Vérifie `source`. `taken(id)` : l'identifiant appartient déjà à une autre
 /// règle (officielle, ou personnelle autre que celle qu'on modifie).
 pub fn check(source: &str, taken: impl Fn(&str) -> bool) -> RuleCheck {
-    let meta = match herald_engine::dsl::parse_meta(source) {
+    let meta = match vigie_engine::dsl::parse_meta(source) {
         Ok(meta) => meta,
         Err(message) => {
             return RuleCheck {
@@ -73,7 +73,7 @@ pub fn check(source: &str, taken: impl Fn(&str) -> bool) -> RuleCheck {
             };
         }
     };
-    let tests = herald_engine::dsl::run_source_examples(source)
+    let tests = vigie_engine::dsl::run_source_examples(source)
         .unwrap_or_default()
         .into_iter()
         .map(|outcome| TestResult {

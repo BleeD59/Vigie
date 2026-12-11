@@ -5,7 +5,7 @@ use gpui::{
     AnyElement, FontWeight, PromptButton, PromptLevel, SharedString, Window, div, prelude::*, px,
 };
 
-use super::app::{HeraldApp, Screen};
+use super::app::{Screen, VigieApp};
 use super::components::{Button, ButtonVariant, IconName};
 use super::home::{page_title, surface};
 use super::rules::rule_switch;
@@ -21,13 +21,9 @@ const TEXT_MAX_WIDTH: gpui::Pixels = px(380.);
 /// Onglets de l'écran Réglages.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(super) enum SettingsTab {
-    /// Compte herald.codes (version officielle seulement).
     #[default]
-    Account,
     Appearance,
     Analysis,
-    /// Faux positifs signalés depuis ce compte (version officielle seulement).
-    Reports,
     Data,
     About,
 }
@@ -40,11 +36,10 @@ pub(super) struct SettingsState {
     pub(super) message: Option<(SharedString, bool)>,
 }
 
-impl HeraldApp {
+impl VigieApp {
     pub(super) fn open_settings(&mut self, cx: &mut Context<Self>) {
         self.screen = Screen::Settings;
         self.settings.message = None;
-        self.prepare_account_settings(cx);
         cx.notify();
     }
 
@@ -102,13 +97,7 @@ impl HeraldApp {
             .unwrap_or_default();
         let size = store::database_size();
 
-        let account_section = self.render_account_section(theme, cx);
-        let has_account = account_section.is_some();
-        // Version locale : ni Compte ni Signalements, on ouvre Apparence.
-        let tab = match self.settings.tab {
-            SettingsTab::Account | SettingsTab::Reports if !has_account => SettingsTab::Appearance,
-            tab => tab,
-        };
+        let tab = self.settings.tab;
 
         let mode = self.theme_mode;
         let appearance_section = section("Apparence", theme).child(row(
@@ -223,15 +212,25 @@ impl HeraldApp {
                     })),
             ));
 
-        let about_section = section("À propos", theme).child(row(
-            &format!("Herald Desktop {}", env!("CARGO_PKG_VERSION")),
-            "Analyse 100 % locale, sans IA. Seuls le nom du projet et la note sont envoyés à votre compte.",
-            theme,
-            Button::new("settings-source", "Code du moteur", theme)
-                .variant(ButtonVariant::Ghost)
-                .icon(IconName::GitHub)
-                .on_click(|_, _, cx| cx.open_url("https://github.com/async-herald/herald")),
-        ));
+        let about_section = section("À propos", theme)
+            .child(row(
+                &format!("Vigie {}", env!("CARGO_PKG_VERSION")),
+                "Audit de code 100 % local, sans IA, sans compte. Licence AGPL-3.0-only.",
+                theme,
+                Button::new("settings-source", "Code source", theme)
+                    .variant(ButtonVariant::Ghost)
+                    .icon(IconName::GitHub)
+                    .on_click(|_, _, cx| cx.open_url("https://github.com/BleeD59/Vigie")),
+            ))
+            .child(row(
+                "Origine du projet",
+                "Vigie est un fork de Herald (async-herald), © ses auteurs, AGPL-3.0-only.",
+                theme,
+                Button::new("settings-upstream", "Herald", theme)
+                    .variant(ButtonVariant::Ghost)
+                    .icon(IconName::GitHub)
+                    .on_click(|_, _, cx| cx.open_url("https://github.com/async-herald/herald")),
+            ));
 
         div()
             .max_w(CONTENT_MAX_WIDTH)
@@ -242,8 +241,6 @@ impl HeraldApp {
                 "Réglages",
                 if busy {
                     "Enregistrement…"
-                } else if has_account {
-                    "Compte, apparence, analyse et données locales"
                 } else {
                     "Apparence, analyse et données locales"
                 },
@@ -262,15 +259,11 @@ impl HeraldApp {
                     .flex_none()
                     .border_b_1()
                     .border_color(theme.border)
-                    .child(settings_tabs(tab, has_account, theme, cx)),
+                    .child(settings_tabs(tab, theme, cx)),
             )
             .child(match tab {
-                SettingsTab::Account => account_section.unwrap_or_else(|| div().into_any_element()),
                 SettingsTab::Appearance => appearance_section.into_any_element(),
                 SettingsTab::Analysis => analysis_section.into_any_element(),
-                SettingsTab::Reports => self
-                    .render_reports_section(theme, cx)
-                    .unwrap_or_else(|| div().into_any_element()),
                 SettingsTab::Data => data_section.into_any_element(),
                 SettingsTab::About => about_section.into_any_element(),
             })
@@ -279,11 +272,7 @@ impl HeraldApp {
 }
 
 /// Choix de la limite de fichiers, au style du choix du thème.
-fn file_limit_switch(
-    current: usize,
-    theme: Theme,
-    cx: &mut Context<HeraldApp>,
-) -> impl IntoElement {
+fn file_limit_switch(current: usize, theme: Theme, cx: &mut Context<VigieApp>) -> impl IntoElement {
     use crate::engine::collect::{FILE_LIMITS, MAX_FILES_SETTING};
     div()
         .flex()
@@ -323,9 +312,8 @@ fn file_limit_switch(
 /// Barre d'onglets des réglages, au style de celle de l'écran Problèmes.
 fn settings_tabs(
     current: SettingsTab,
-    has_account: bool,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement {
     let tab = |id: &'static str, label: &'static str, value: SettingsTab| {
         super::analysis::underline_tab(
@@ -333,12 +321,8 @@ fn settings_tabs(
             label,
             current == value,
             theme,
-            cx.listener(move |app, _, window, cx| {
+            cx.listener(move |app, _, _, cx| {
                 app.settings.tab = value;
-                // Liste relue à chaque ouverture de l'onglet : un statut a pu changer.
-                if value == SettingsTab::Reports {
-                    app.load_own_reports(window, cx);
-                }
                 cx.notify();
             }),
         )
@@ -346,9 +330,6 @@ fn settings_tabs(
     div()
         .flex()
         .gap(metrics::SPACE_6)
-        .when(has_account, |this| {
-            this.child(tab("settings-tab-account", "Compte", SettingsTab::Account))
-        })
         .child(tab(
             "settings-tab-appearance",
             "Apparence",
@@ -359,13 +340,6 @@ fn settings_tabs(
             "Analyse",
             SettingsTab::Analysis,
         ))
-        .when(has_account, |this| {
-            this.child(tab(
-                "settings-tab-reports",
-                "Signalements",
-                SettingsTab::Reports,
-            ))
-        })
         .child(tab("settings-tab-data", "Données", SettingsTab::Data))
         .child(tab("settings-tab-about", "À propos", SettingsTab::About))
 }

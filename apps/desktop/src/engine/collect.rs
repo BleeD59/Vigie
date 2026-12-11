@@ -15,10 +15,10 @@ use std::path::Path;
 
 use ignore::{DirEntry, WalkBuilder};
 
-use herald_engine::builtins::devops;
-use herald_engine::dependencies::manifest;
-use herald_engine::language::Language;
-use herald_engine::types::FileInput;
+use vigie_engine::builtins::devops;
+use vigie_engine::dependencies::manifest;
+use vigie_engine::language::Language;
+use vigie_engine::types::FileInput;
 
 /// Limites proposées dans Réglages > Analyse (le backend gardait 5 000 fichiers ;
 /// l'analyse étant locale, la limite suit les gros dépôts).
@@ -444,7 +444,7 @@ mod tests {
 
     #[test]
     fn local_walk_skips_ignored_and_generated_folders() {
-        let root = std::env::temp_dir().join(format!("herald-walk-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vigie-walk-test-{}", std::process::id()));
         fs::remove_dir_all(&root).ok();
         let files = [
             "src/app.js",

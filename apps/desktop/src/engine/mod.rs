@@ -1,16 +1,15 @@
-//! Analyse locale avec le moteur `herald-engine`, le même que le backend.
+//! Analyse locale avec le moteur `vigie-engine`, sur la machine :
+//! 1. copie locale (`workspace`, aucun accès réseau pour une copie présente) ;
+//! 2. fichiers retenus (`collect`) ;
+//! 3. règles actives (catalogue intégré au moteur, règles de l'app, règles
+//!    personnelles) ;
+//! 4. `vigie.toml` du projet appliqué, contexte Git lu localement ;
+//! 5. `vigie_engine::analyze`, puis regroupement (7 catégories, note globale
+//!    sur les catégories applicables).
 //!
-//! Même chaîne que l'analyse du service herald.codes, sur la machine :
-//! 1. copie locale à jour (`workspace`) ;
-//! 2. fichiers retenus avec les mêmes filtres (`collect`) ;
-//! 3. règles officielles actives (catalogue de herald.codes) ;
-//! 4. `herald.config.json` du projet appliqué, contexte Git lu localement ;
-//! 5. `herald_engine::analyze`, puis regroupement comme `grouped_response`
-//!    (7 catégories, note globale sur les catégories applicables).
-//!
-//! Aucun fichier n'est envoyé : seules la liste des règles est téléchargée et,
-//! comme sur le backend, les noms et versions des dépendances sont vérifiés
-//! auprès d'OSV et des registres de paquets.
+//! Aucun fichier n'est envoyé. Limite connue, corrigée par la base OSV locale :
+//! la vérification des CVE (`cve`) interroge encore osv.dev avec les noms et
+//! versions des dépendances.
 
 pub mod collect;
 pub mod cve;
@@ -31,12 +30,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use gpui::SharedString;
-use herald_engine::builtins::{devops, testing::is_test_file};
-use herald_engine::category::Category as EngineCategory;
-use herald_engine::config::Config;
-use herald_engine::language::Language;
-use herald_engine::score::overall_score;
-use herald_engine::types::{AnalyzeRequest, AnalyzeResponse, FileInput, Issue as EngineIssue};
+use vigie_engine::builtins::{devops, testing::is_test_file};
+use vigie_engine::category::Category as EngineCategory;
+use vigie_engine::config::Config;
+use vigie_engine::language::Language;
+use vigie_engine::score::overall_score;
+use vigie_engine::types::{AnalyzeRequest, AnalyzeResponse, FileInput, Issue as EngineIssue};
 
 use crate::model::{
     AnalysisReport, Category, CategoryScore, Issue, PackageScore, Severity, SourceFile, Summary,
@@ -51,7 +50,7 @@ const GIT_PSEUDO_FILE: &str = "(git)";
 pub enum Phase {
     #[default]
     Preparing,
-    /// Chargement des règles de herald.codes.
+    /// Chargement des règles.
     Rules,
     /// Lecture des fichiers retenus : `read` sur `total`.
     Reading {
@@ -166,8 +165,6 @@ pub type SharedPhase = Arc<Mutex<Progress>>;
 pub struct Request<'a> {
     pub path: &'a Path,
     pub remote: Option<&'a str>,
-    /// Charger les règles de herald.codes (sinon : catalogue intégré au moteur).
-    pub fetch_rules: bool,
     pub previous_score: Option<u8>,
 }
 
@@ -182,16 +179,12 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
     set_phase(phase, Phase::Preparing);
     workspace::prepare(request.path, request.remote)?;
     set_phase(phase, Phase::Rules);
-    let (mut rule_sources, online) = if request.fetch_rules {
-        rules::sources()
-    } else {
-        (local_rules::builtin_sources(), false)
-    };
+    let mut rule_sources = rules::sources();
     // Règles écrites dans l'éditeur de l'app.
     merge_custom(&mut rule_sources, rules::custom_sources());
     if let Ok(mut progress) = phase.lock() {
-        // `Some(0)` : catalogue intégré au moteur (hors ligne).
-        progress.rules = Some(if online { rule_sources.len() } else { 0 });
+        // `Some(0)` : catalogue intégré au moteur.
+        progress.rules = Some(0);
     }
 
     set_phase(phase, Phase::Reading { read: 0, total: 0 });
@@ -209,7 +202,7 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
         ..Config::default()
     };
     settings::apply(request.path, &mut config, &mut files);
-    // Règles désactivées sur l'écran « Règles » (après herald.config.json, qui remplace `rules`).
+    // Règles désactivées sur l'écran « Règles » (après vigie.toml, qui remplace `rules`).
     config.rules.disable.extend(rules::disabled_by_user());
     if files.is_empty() {
         return Err("Aucun fichier de code reconnu dans ce dossier.".to_owned());
@@ -230,7 +223,7 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
             progress.record(path, issues, files_started.elapsed());
         }
     };
-    let response = runtime().block_on(herald_engine::analyze_with_progress(
+    let response = runtime().block_on(vigie_engine::analyze_with_progress(
         &engine_request,
         &config,
         &on_file,
@@ -267,7 +260,7 @@ fn release_unneeded_code(files: &mut [FileInput], response: &AnalyzeResponse) {
         .collect();
     for file in files.iter_mut() {
         if !concerned.contains(file.path.as_str())
-            && !herald_engine::dependencies::manifest::is_manifest(&file.path)
+            && !vigie_engine::dependencies::manifest::is_manifest(&file.path)
         {
             file.code = String::new();
         }
@@ -288,10 +281,10 @@ pub fn max_files() -> usize {
 fn merge_custom(sources: &mut Vec<String>, custom: Vec<String>) {
     let custom_ids: HashSet<String> = custom
         .iter()
-        .filter_map(|source| herald_engine::dsl::parse_meta(source).ok().map(|m| m.id))
+        .filter_map(|source| vigie_engine::dsl::parse_meta(source).ok().map(|m| m.id))
         .collect();
     sources.retain(|source| {
-        herald_engine::dsl::parse_meta(source).map_or(true, |m| !custom_ids.contains(&m.id))
+        vigie_engine::dsl::parse_meta(source).map_or(true, |m| !custom_ids.contains(&m.id))
     });
     sources.extend(custom);
 }
@@ -309,7 +302,7 @@ fn runtime() -> &'static tokio::runtime::Runtime {
     RUNTIME.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
-            .thread_name("herald-engine")
+            .thread_name("vigie-engine")
             .build()
             .expect("runtime Tokio du moteur")
     })
@@ -327,11 +320,11 @@ fn category_of(category: &EngineCategory) -> Category {
     }
 }
 
-fn severity_of(severity: &herald_engine::types::Severity) -> Severity {
+fn severity_of(severity: &vigie_engine::types::Severity) -> Severity {
     match severity {
-        herald_engine::types::Severity::Error => Severity::Critical,
-        herald_engine::types::Severity::Warning => Severity::Warning,
-        herald_engine::types::Severity::Info => Severity::Info,
+        vigie_engine::types::Severity::Error => Severity::Critical,
+        vigie_engine::types::Severity::Warning => Severity::Warning,
+        vigie_engine::types::Severity::Info => Severity::Info,
     }
 }
 
@@ -341,9 +334,9 @@ fn breakdown<'a>(issues: impl IntoIterator<Item = &'a EngineIssue>) -> Vec<(u32,
     for issue in issues {
         let slot = per_rule.entry(issue.rule.as_str()).or_default();
         match issue.severity {
-            herald_engine::types::Severity::Error => slot.0 += 1,
-            herald_engine::types::Severity::Warning => slot.1 += 1,
-            herald_engine::types::Severity::Info => slot.2 += 1,
+            vigie_engine::types::Severity::Error => slot.0 += 1,
+            vigie_engine::types::Severity::Warning => slot.1 += 1,
+            vigie_engine::types::Severity::Info => slot.2 += 1,
         }
     }
     per_rule.into_values().collect()
@@ -524,7 +517,7 @@ fn package_scores(
                 .collect();
             let critical_count = issues
                 .iter()
-                .filter(|i| matches!(i.severity, herald_engine::types::Severity::Error))
+                .filter(|i| matches!(i.severity, vigie_engine::types::Severity::Error))
                 .count();
             let scored = issues
                 .iter()
@@ -592,7 +585,7 @@ mod tests {
         );
         let ids: Vec<String> = sources
             .iter()
-            .map(|s| herald_engine::dsl::parse_meta(s).unwrap().id)
+            .map(|s| vigie_engine::dsl::parse_meta(s).unwrap().id)
             .collect();
         assert_eq!(
             ids,
@@ -605,7 +598,7 @@ mod tests {
 
     #[test]
     fn analyzes_a_small_project_end_to_end() {
-        let root = std::env::temp_dir().join(format!("herald-engine-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vigie-engine-test-{}", std::process::id()));
         std::fs::create_dir_all(root.join("src")).unwrap();
         // Fausse clé Stripe, écrite en morceaux pour que les analyses de secrets
         // (GitHub, gitleaks) ne la prennent pas pour une vraie.
@@ -625,7 +618,6 @@ mod tests {
             Request {
                 path: &root,
                 remote: None,
-                fetch_rules: false,
                 previous_score: None,
             },
             &phase,

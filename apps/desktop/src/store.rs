@@ -1,8 +1,8 @@
 //! Stockage local (SQLite) : projets, historique des analyses et corrections
 //! marquées, dépendances, alertes CVE (et leur état lu), cache des fiches OSV.
 //!
-//! Base : `herald.db` dans le dossier de données de l'app (`paths::data_dir`, sur macOS
-//! `~/Library/Application Support/fr.itsasync.herald.desktop`).
+//! Base : `vigie.db` dans le dossier de données de l'app (`paths::data_dir`, sur macOS
+//! dossier de données de Vigie).
 //! Rien n'en sort de la machine. Le code source n'y est pas copié : les extraits
 //! affichés sont relus depuis le dossier du projet à l'ouverture.
 //!
@@ -20,7 +20,7 @@ use crate::engine::cve::{self, Dependency};
 use crate::model::{Advisory, AnalysisReport, CategoryScore, Issue, Project, Summary};
 
 /// Dossier de l'app, partagé avec la session et les dépôts clonés.
-const DB_FILE: &str = "herald.db";
+const DB_FILE: &str = "vigie.db";
 /// Analyses gardées par projet (les plus récentes).
 const HISTORY_PER_PROJECT: i64 = 30;
 
@@ -634,7 +634,7 @@ pub fn clear_rule_overrides() {
 // ── Réglages d'un projet (onglet Paramètres) ──────────────────────────────
 
 /// Réglages d'un projet gardés dans l'app : JSON au format de
-/// `herald.config.json`. `None` : aucun réglage (valeurs recommandées).
+/// `vigie.toml`. `None` : aucun réglage (valeurs recommandées).
 pub fn project_settings(project: &Path) -> Option<String> {
     let conn = db()?;
     conn.query_row(
@@ -806,7 +806,7 @@ pub fn data_dir() -> Option<PathBuf> {
 /// Taille de la base locale, en octets.
 pub fn database_size() -> u64 {
     let Some(dir) = data_dir() else { return 0 };
-    ["herald.db", "herald.db-wal", "herald.db-shm"]
+    ["vigie.db", "vigie.db-wal", "vigie.db-shm"]
         .iter()
         .filter_map(|name| std::fs::metadata(dir.join(name)).ok())
         .map(|meta| meta.len())
@@ -922,7 +922,7 @@ mod tests {
     /// Un seul test : la base en mémoire est partagée par tout le binaire de test.
     #[test]
     fn projects_analyses_and_alerts_round_trip() {
-        let path = PathBuf::from("/tmp/herald-store-test");
+        let path = PathBuf::from("/tmp/vigie-store-test");
         let project = Project::from_path(path.clone());
         save_projects(std::slice::from_ref(&project));
 

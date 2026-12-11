@@ -13,7 +13,7 @@ pub struct Rule {
     pub source: SharedString,
     /// Appliquée par l'analyse : choix de l'utilisateur, sinon l'état par défaut.
     pub enabled: bool,
-    /// État par défaut : activée sur herald.codes (ou dans le moteur hors ligne).
+    /// État par défaut dans le catalogue du moteur.
     pub default_enabled: bool,
 }
 
@@ -27,9 +27,7 @@ impl Rule {
 /// D'où vient la liste des règles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RuleOrigin {
-    /// Catalogue en ligne de herald.codes.
-    Online,
-    /// Catalogue intégré au moteur, utilisé hors ligne.
+    /// Catalogue intégré au moteur.
     Builtin,
 }
 
@@ -111,7 +109,7 @@ mod tests {
     #[test]
     fn user_choices_override_the_default_state() {
         let mut catalog = RuleCatalog::new(
-            RuleOrigin::Online,
+            RuleOrigin::Builtin,
             vec![
                 rule("eval-usage", Category::Security, Severity::Critical, true),
                 rule("long-line", Category::Quality, Severity::Info, false),

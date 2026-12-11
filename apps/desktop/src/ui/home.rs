@@ -2,9 +2,9 @@
 
 use gpui::{AnyElement, Div, ExternalPaths, FontWeight, SharedString, div, prelude::*, px};
 
-use super::app::HeraldApp;
+use super::app::VigieApp;
 use super::components::{
-    Button, ButtonVariant, GradeText, HeraldEmblem, Icon, IconName, ProgressBar, SeverityLabel,
+    Button, ButtonVariant, GradeText, Icon, IconName, ProgressBar, SeverityLabel, VigieEmblem,
     grade_color,
 };
 use super::new_project::Kind;
@@ -21,7 +21,7 @@ const WELCOME_TITLE_SIZE: gpui::Pixels = px(26.);
 const DROP_ZONE_HEIGHT: gpui::Pixels = px(260.);
 const QUICK_WIN_LIMIT: usize = 5;
 
-impl HeraldApp {
+impl VigieApp {
     pub(super) fn render_project_page(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let content = div()
             .max_w(CONTENT_MAX_WIDTH)
@@ -42,7 +42,7 @@ impl HeraldApp {
                 .flex()
                 .items_center()
                 .gap(metrics::SPACE_5)
-                .child(HeraldEmblem::new(px(72.), theme))
+                .child(VigieEmblem::new(px(72.), theme))
                 .child(
                     div()
                         .flex_1()
@@ -57,7 +57,7 @@ impl HeraldApp {
                                 .child("Prêt pour l'analyse"),
                         )
                         .child(div().text_color(theme.ink_muted).child(
-                            "Herald relit le code sur cette machine et note le projet sur 100.",
+                            "Vigie relit le code sur cette machine et note le projet sur 100.",
                         ))
                         .child(
                             div()
@@ -117,7 +117,6 @@ impl HeraldApp {
                         .flex_none()
                         .gap(metrics::SPACE_2)
                         .child(super::analysis::rerun_button(
-                            self.usage(),
                             self.is_analyzing(&project.path),
                             false,
                             theme,
@@ -185,7 +184,7 @@ impl HeraldApp {
             .items_center()
             .gap(metrics::SPACE_5)
             .pt(metrics::SPACE_4)
-            .child(HeraldEmblem::new(WELCOME_EMBLEM_SIZE, theme))
+            .child(VigieEmblem::new(WELCOME_EMBLEM_SIZE, theme))
             .child(
                 div()
                     .id("welcome-drop-zone")
@@ -217,7 +216,7 @@ impl HeraldApp {
                             .child("Déposez un dossier ici"),
                     )
                     .child(div().text_color(theme.ink_muted).child(
-                        "Herald le relit sur cette machine et vous dit quoi corriger en premier.",
+                        "Vigie le relit sur cette machine et vous dit quoi corriger en premier.",
                     ))
                     .child(
                         div()
@@ -425,7 +424,7 @@ fn score_panel(report: &AnalysisReport, theme: Theme) -> impl IntoElement {
 }
 
 /// Ligne discrète en bas de la vue d'ensemble : ajouter un autre projet.
-fn drop_hint(theme: Theme, cx: &mut Context<HeraldApp>) -> impl IntoElement {
+fn drop_hint(theme: Theme, cx: &mut Context<VigieApp>) -> impl IntoElement {
     div()
         .flex()
         .justify_center()

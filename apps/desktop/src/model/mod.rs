@@ -1,7 +1,7 @@
 //! Modèle de données affiché par l'interface.
 //!
 //! Ces types sont volontairement indépendants de GPUI (hors `SharedString`) ; ils
-//! sont remplis par `crate::engine` à partir du résultat du moteur `herald-engine`.
+//! sont remplis par `crate::engine` à partir du résultat du moteur `vigie-engine`.
 
 mod advisory;
 pub mod code_map;
@@ -13,7 +13,6 @@ mod report;
 mod rule;
 mod rule_text;
 pub mod sample;
-mod usage;
 
 pub use advisory::Advisory;
 #[cfg(test)]
@@ -26,4 +25,3 @@ pub use report::{
 };
 pub use rule::{Rule, RuleCatalog, RuleOrigin};
 pub use rule_text::{rule_text, rule_title};
-pub use usage::Usage;

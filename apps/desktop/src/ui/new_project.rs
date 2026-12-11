@@ -10,7 +10,7 @@ use gpui::{
     Subscription, Window, div, prelude::*, px,
 };
 
-use super::app::HeraldApp;
+use super::app::VigieApp;
 use super::components::{
     Button, ButtonVariant, Icon, IconName, ProgressBar, TextInput, TextInputEvent,
 };
@@ -84,12 +84,12 @@ impl Kind {
         match self {
             Self::Local => "Un dossier de code déjà présent sur cette machine.",
             Self::Git => "Cloner un dépôt GitHub, GitLab ou Bitbucket, puis l'analyser ici.",
-            Self::Demo => "Le dépôt d'exemple async-herald/demo-repo, pour découvrir Herald.",
+            Self::Demo => "Le dépôt d'exemple async-herald/demo-repo, pour découvrir Vigie.",
         }
     }
 }
 
-impl HeraldApp {
+impl VigieApp {
     /// Ouvre la modale de choix du type de projet.
     pub(super) fn open_new_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let url_input = cx.new(|cx| TextInput::new("https://github.com/organisation/depot", cx));
@@ -362,7 +362,7 @@ impl HeraldApp {
     }
 }
 
-fn choices(theme: Theme, cx: &mut Context<HeraldApp>) -> impl IntoElement {
+fn choices(theme: Theme, cx: &mut Context<VigieApp>) -> impl IntoElement {
     div()
         .flex()
         .flex_col()
@@ -422,11 +422,7 @@ fn choices(theme: Theme, cx: &mut Context<HeraldApp>) -> impl IntoElement {
         )
 }
 
-fn git_form(
-    modal: &NewProjectModal,
-    theme: Theme,
-    cx: &mut Context<HeraldApp>,
-) -> impl IntoElement {
+fn git_form(modal: &NewProjectModal, theme: Theme, cx: &mut Context<VigieApp>) -> impl IntoElement {
     let submit = if modal.busy {
         "Clonage…"
     } else {

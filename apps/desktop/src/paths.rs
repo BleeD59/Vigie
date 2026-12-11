@@ -1,39 +1,30 @@
-//! Dossiers de l'app selon le système.
+//! Dossiers de l'app selon le système : ceux de `vigie_engine::paths`
+//! (crate `directories`), partagés avec le CLI `vigie`.
 //!
 //! | Système | Données de l'app |
 //! |---|---|
-//! | macOS   | `~/Library/Application Support/fr.itsasync.herald.desktop` (inchangé) |
-//! | Windows | `%APPDATA%\fr.itsasync.herald.desktop` |
-//! | Linux   | `~/.local/share/fr.itsasync.herald.desktop` (ou `$XDG_DATA_HOME`) |
+//! | Linux   | `$XDG_DATA_HOME/vigie` (défaut `~/.local/share/vigie`) |
+//! | macOS   | `~/Library/Application Support/fr.Vigie.Vigie` |
+//! | Windows | `%APPDATA%\Vigie\Vigie\data` |
+//!
+//! `VIGIE_HOME` remplace ces emplacements.
 
 use std::path::PathBuf;
 
-/// Identifiant de l'app : nom du dossier de données, du Trousseau, du bundle.
-pub const APP_ID: &str = "fr.itsasync.herald.desktop";
-
 /// Dossier des données de l'app (base, dépôts clonés, session de développement).
 pub fn data_dir() -> Option<PathBuf> {
-    dirs::data_dir().map(|dir| dir.join(APP_ID))
+    vigie_engine::paths::data_dir()
 }
 
 /// Dossier personnel de l'utilisateur (`~`, `C:\Users\<nom>`).
 pub fn home_dir() -> Option<PathBuf> {
-    dirs::home_dir()
+    directories::BaseDirs::new().map(|d| d.home_dir().to_path_buf())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    /// Sur macOS, le dossier ne change pas : les projets, analyses et alertes
-    /// déjà enregistrés restent là où ils sont.
-    #[cfg(target_os = "macos")]
     #[test]
-    fn macos_data_dir_is_unchanged() {
-        let home = home_dir().unwrap();
-        assert_eq!(
-            data_dir().unwrap(),
-            home.join("Library/Application Support/fr.itsasync.herald.desktop")
-        );
+    fn data_dir_is_shared_with_the_cli() {
+        assert_eq!(super::data_dir(), vigie_engine::paths::data_dir());
     }
 }

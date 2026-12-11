@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use gpui::{AnyElement, FontWeight, Hsla, SharedString, div, prelude::*, px};
 
 use super::analysis::severity_color;
-use super::app::HeraldApp;
+use super::app::VigieApp;
 use super::components::{Button, ButtonVariant};
 use super::home::{count_label, list_row, section_header, surface};
 use crate::engine::cve::{self, Dependency};
@@ -63,7 +63,7 @@ impl Row<'_> {
     }
 }
 
-impl HeraldApp {
+impl VigieApp {
     fn set_dependency_filter(&mut self, filter: DependencyFilter, cx: &mut Context<Self>) {
         self.dependency_tab.filter = Some(filter);
         self.dependency_tab.page = 0;
@@ -175,7 +175,7 @@ impl HeraldApp {
 
         let empty_message = match (deps.is_empty(), filter) {
             (true, _) => Some(
-                "Aucune dépendance trouvée. Herald lit package.json, Cargo.toml, requirements.txt, \
+                "Aucune dépendance trouvée. Vigie lit package.json, Cargo.toml, requirements.txt, \
                  go.mod et leurs lockfiles.",
             ),
             (false, DependencyFilter::Vulnerable) if total == 0 => {
@@ -362,7 +362,7 @@ fn dependency_row(
     ix: usize,
     row: &Row,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement + use<> {
     let dep = row.dep;
     let version = if dep.resolved {
@@ -392,7 +392,7 @@ fn dependency_row(
         let advisories: Vec<Advisory> = row.advisories.iter().map(|&a| a.clone()).collect();
         let fix = row.fix.map(str::to_owned);
         std::rc::Rc::new(
-            move |app: &mut HeraldApp, window: &mut gpui::Window, cx: &mut Context<HeraldApp>| {
+            move |app: &mut VigieApp, window: &mut gpui::Window, cx: &mut Context<VigieApp>| {
                 app.open_dependency_modal(dep.clone(), advisories.clone(), fix.clone(), window, cx)
             },
         )
@@ -502,7 +502,7 @@ fn dependency_row(
 fn filter_switch(
     current: DependencyFilter,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement {
     let item = |id: &'static str, label: &'static str, filter: DependencyFilter| {
         let active = current == filter;
@@ -550,7 +550,7 @@ fn page_button(
     label: &'static str,
     target: Option<usize>,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement {
     let button = Button::new(id, label, theme).variant(ButtonVariant::Ghost);
     match target {

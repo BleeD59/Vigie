@@ -1,23 +1,23 @@
-//! Réglages d'un projet (fichiers ignorés, règles désactivées, seuils), au
-//! format de `herald.config.json`.
+//! Réglages d'un projet (fichiers ignorés, règles désactivées, seuils).
 //!
 //! Deux sources, une seule à la fois :
-//! - le fichier `herald.config.json` à la racine du projet, s'il existe : il
-//!   fait foi, pour l'app comme pour la CI et l'équipe ;
+//! - le fichier `vigie.toml` à la racine du projet (ou l'ancien
+//!   `herald.config.json`), s'il existe : il fait foi, pour l'app comme pour
+//!   la CI et l'équipe ;
 //! - sinon, les réglages gardés dans l'app (base locale), sur cette machine
 //!   seulement. Rien n'est écrit dans le projet.
 
 use std::path::Path;
 
-use herald_engine::config::{CONFIG_FILE, Config};
-use herald_engine::types::FileInput;
+use vigie_engine::config::{CONFIG_FILE, Config, LEGACY_CONFIG_FILE};
+use vigie_engine::types::FileInput;
 
 use crate::store;
 
 /// D'où viennent les réglages du projet.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// `herald.config.json` existe : son texte, valide ou non.
+    /// `vigie.toml` existe : son texte, valide ou non.
     File(String),
     /// Réglages gardés dans l'app (`None` : aucun, valeurs recommandées).
     Local(Option<String>),
@@ -33,12 +33,29 @@ impl Source {
     }
 }
 
-/// Lit la source des réglages du projet `dir`.
+/// Lit la source des réglages du projet `dir`. L'éditeur de l'app travaille en
+/// JSON : un `vigie.toml` est converti à la lecture (texte brut s'il est
+/// invalide, pour que l'erreur s'affiche) et reconverti à l'écriture.
 pub fn source(dir: &Path) -> Source {
-    match std::fs::read_to_string(dir.join(CONFIG_FILE)) {
+    if let Ok(text) = std::fs::read_to_string(dir.join(CONFIG_FILE)) {
+        return Source::File(toml_to_json(&text).unwrap_or(text));
+    }
+    match std::fs::read_to_string(dir.join(LEGACY_CONFIG_FILE)) {
         Ok(text) => Source::File(text),
         Err(_) => Source::Local(store::project_settings(dir)),
     }
+}
+
+/// Texte JSON (éditeur) équivalent à un texte TOML.
+pub fn toml_to_json(text: &str) -> Option<String> {
+    let value: toml::Value = toml::from_str(text).ok()?;
+    serde_json::to_string_pretty(&value).ok()
+}
+
+/// Texte TOML (`vigie.toml`) équivalent au JSON de l'éditeur.
+pub fn json_to_toml(text: &str) -> Result<String, String> {
+    let value: serde_json::Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    toml::to_string_pretty(&value).map_err(|e| e.to_string())
 }
 
 /// Réglages du projet pour le moteur ; valeurs recommandées si le JSON est
@@ -50,12 +67,12 @@ pub fn config(dir: &Path) -> Config {
         .unwrap_or_default()
 }
 
-/// Applique le `herald.config.json` à la racine du projet, comme `apply_repo_config`
+/// Applique le `vigie.toml` à la racine du projet, comme `apply_repo_config`
 /// du backend : fusionne `ignore`, `rules.disable` et `thresholds`, puis retire les
 /// fichiers ignorés. Le fichier de configuration n'est pas lui-même analysé (le
 /// backend ne le garde pas non plus) : le nombre de fichiers, donc la note, reste le même.
 pub fn apply(root: &Path, config: &mut Config, files: &mut Vec<FileInput>) {
-    // herald.config.json s'il existe, sinon les réglages gardés dans l'app.
+    // vigie.toml s'il existe, sinon les réglages gardés dans l'app.
     let source = source(root);
     let Some(raw) = source.text() else {
         return;
@@ -63,7 +80,7 @@ pub fn apply(root: &Path, config: &mut Config, files: &mut Vec<FileInput>) {
     let repo_cfg: Config = match serde_json::from_str(raw) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("herald: {CONFIG_FILE} invalide ({e})");
+            eprintln!("vigie: {CONFIG_FILE} invalide ({e})");
             return;
         }
     };
@@ -143,7 +160,7 @@ mod tests {
 
     #[test]
     fn repo_config_filters_ignored_paths() {
-        let root = std::env::temp_dir().join(format!("herald-config-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vigie-config-test-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join(CONFIG_FILE), r#"{"ignore":["styles"]}"#).unwrap();
         let mut config = Config::default();

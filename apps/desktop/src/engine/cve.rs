@@ -11,9 +11,9 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use gpui::SharedString;
-use herald_engine::dependencies::{Dependency as EngineDependency, manifest};
-use herald_engine::types::FileInput;
 use serde::{Deserialize, Serialize};
+use vigie_engine::dependencies::{Dependency as EngineDependency, manifest};
+use vigie_engine::types::FileInput;
 
 use super::lockfile;
 use crate::model::{Advisory, Severity};
@@ -730,7 +730,7 @@ mod tests {
     }
 
     fn project(name: &str, files: &[(&str, &str)]) -> (std::path::PathBuf, Vec<FileInput>) {
-        let root = std::env::temp_dir().join(format!("herald-deps-{name}-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("vigie-deps-{name}-{}", std::process::id()));
         std::fs::remove_dir_all(&root).ok();
         let mut inputs = Vec::new();
         for (path, code) in files {

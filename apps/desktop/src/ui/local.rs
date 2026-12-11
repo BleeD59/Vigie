@@ -1,96 +1,38 @@
-//! Version locale de l'app : ni compte, ni quota, ni mise à jour intégrée.
-//! L'app s'ouvre directement sur les projets ; tout se passe sur la machine.
+//! Services de l'app, tous locaux : Vigie n'a ni compte, ni quota, ni service
+//! distant. Les signalements de faux positifs sont ajoutés à un journal local.
 
-use gpui::{AnyElement, Window, div, prelude::*};
+use std::io::Write;
 
-use super::analysis_run::RunError;
-use super::app::HeraldApp;
-use crate::model::Usage;
+use gpui::{AnyElement, div, prelude::*};
+
+use super::app::VigieApp;
 use crate::theme::{Theme, metrics};
 
-/// Pas de quota en version locale : aucune valeur possible.
-pub(super) enum Quota {}
+/// Nom du journal local des faux positifs, dans le dossier de données.
+pub(super) const FALSE_POSITIVE_LOG: &str = "false-positives.jsonl";
 
-/// Réservation et enregistrement d'une analyse : rien à faire en local.
-#[derive(Clone)]
-pub(super) struct AnalysisService;
-
-impl AnalysisService {
-    pub(super) fn reserve(&self) -> Result<Option<Quota>, RunError> {
-        Ok(None)
-    }
-
-    pub(super) fn record(
-        &self,
-        _project_name: String,
-        _score: u8,
-        _local_id: Option<i64>,
-    ) -> Option<Quota> {
-        None
-    }
-}
-
-/// Signalements de faux positifs : ils passent par herald.codes, absent ici.
+/// Enregistrement des signalements de faux positifs : une ligne JSON par
+/// signalement, dans le dossier de données de Vigie. Rien n'est envoyé.
 #[derive(Clone)]
 pub(super) struct ReportService;
 
 impl ReportService {
-    pub(super) fn send(&self, _report: &impl serde::Serialize) -> Result<(), String> {
-        Err(
-            "Le signalement passe par herald.codes : il demande la version officielle de Herald."
-                .to_owned(),
-        )
+    pub(super) fn send(&self, report: &impl serde::Serialize) -> Result<(), String> {
+        let dir = crate::paths::data_dir().ok_or("Dossier de données introuvable.")?;
+        std::fs::create_dir_all(&dir).map_err(|e| format!("Écriture impossible : {e}"))?;
+        let line = serde_json::to_string(report).map_err(|e| e.to_string())?;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join(FALSE_POSITIVE_LOG))
+            .map_err(|e| format!("Écriture impossible : {e}"))?;
+        writeln!(file, "{line}").map_err(|e| format!("Écriture impossible : {e}"))
     }
 }
 
-impl HeraldApp {
+impl VigieApp {
     pub(super) fn report_service(&self) -> ReportService {
         ReportService
-    }
-
-    pub(super) fn start_service(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        self.dev_autostart(cx);
-    }
-
-    pub(super) fn usage(&self) -> Option<Usage> {
-        None
-    }
-
-    pub(super) fn usage_mut(&mut self) -> Option<&mut Usage> {
-        None
-    }
-
-    pub(super) fn apply_quota(&mut self, quota: Quota) {
-        match quota {}
-    }
-
-    pub(super) fn analysis_service(&self) -> AnalysisService {
-        AnalysisService
-    }
-
-    pub(super) fn render_gate(
-        &self,
-        _theme: Theme,
-        _window: &mut Window,
-        _cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        None
-    }
-
-    pub(super) fn render_update_banner(
-        &self,
-        _theme: Theme,
-        _cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        None
-    }
-
-    pub(super) fn render_update_required(
-        &self,
-        _theme: Theme,
-        _cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        None
     }
 
     /// Version de l'app en bas à droite.
@@ -101,65 +43,7 @@ impl HeraldApp {
             .right(metrics::SPACE_3)
             .text_size(metrics::TEXT_XS)
             .text_color(theme.ink_soft)
-            .child(format!("Herald {}", crate::VERSION))
+            .child(format!("Vigie {}", crate::VERSION))
             .into_any_element()
-    }
-
-    pub(super) fn render_account_row(
-        &self,
-        theme: Theme,
-        cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        Some(
-            div()
-                .flex()
-                .justify_end()
-                .child(super::sidebar::settings_link(
-                    self.screen == super::app::Screen::Settings,
-                    theme,
-                    cx,
-                ))
-                .into_any_element(),
-        )
-    }
-
-    pub(super) fn quota_note(&self) -> Option<&'static str> {
-        None
-    }
-
-    pub(super) fn prepare_account_settings(&mut self, _cx: &mut Context<Self>) {}
-
-    /// Pas de compte : pas de fil public, rien à demander avant l'analyse.
-    pub(super) fn ask_public_feed_first(&mut self, _cx: &mut Context<Self>) -> bool {
-        false
-    }
-
-    pub(super) fn render_public_feed_prompt(
-        &self,
-        _theme: Theme,
-        _window: &mut gpui::Window,
-        _cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        None
-    }
-
-    /// Pas de compte : pas d'onglet « Signalements ».
-    pub(super) fn render_reports_section(
-        &self,
-        _theme: Theme,
-        _cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        None
-    }
-
-    pub(super) fn load_own_reports(&mut self, _window: &mut gpui::Window, _cx: &mut Context<Self>) {
-    }
-
-    pub(super) fn render_account_section(
-        &self,
-        _theme: Theme,
-        _cx: &mut Context<Self>,
-    ) -> Option<AnyElement> {
-        None
     }
 }

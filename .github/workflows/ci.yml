@@ -1,6 +1,7 @@
-# Vérifications à chaque push sur main et à chaque pull request : format,
-# clippy et tests de tout le workspace (moteur, CLI, app de bureau), sur macOS
-# (GPUI compile ses shaders Metal avec Xcode). Aucun secret.
+# CI de Vigie : format, clippy (zéro avertissement) et tests du moteur et du
+# CLI sur Linux à chaque PR ; app de bureau (GPUI) sur macOS uniquement quand
+# apps/desktop change (minutes macOS décomptées ×10 sur un dépôt privé).
+# Actions épinglées par SHA de commit (version en commentaire). Aucun secret.
 
 name: CI
 
@@ -17,28 +18,67 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
 jobs:
-  check:
+  changes:
+    name: Fichiers modifiés
+    runs-on: ubuntu-24.04
+    outputs:
+      desktop: ${{ steps.diff.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: diff
+        name: L'app de bureau est-elle touchée ?
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="${{ github.event.before }}"
+          fi
+          if [ -z "$base" ] || ! git cat-file -e "$base" 2>/dev/null \
+             || git diff --name-only "$base" HEAD | grep -qE '^(apps/desktop/|crates/vigie-engine/|Cargo\.(toml|lock)$)'; then
+            echo "desktop=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "desktop=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  engine:
+    name: Moteur et CLI (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy -p vigie-engine -p vigie-cli --all-targets --locked
+      - name: Tests
+        run: cargo test -p vigie-engine -p vigie-cli --locked
+      - name: Auto-audit (Vigie s'analyse lui-même)
+        run: cargo run -q -p vigie-cli --locked -- scan crates
+
+  desktop:
+    name: App de bureau (macOS)
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: macos-15
     timeout-minutes: 45
     steps:
-      - name: Code
-        uses: actions/checkout@v4
-
-      - name: Rust
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          components: rustfmt, clippy
-
-      - name: Cache Rust
-        uses: Swatinem/rust-cache@v2
-
-      - name: Format
-        # Moteur et CLI : pas encore passés à rustfmt.
-        run: cargo fmt -p async-herald-desktop --check
-
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Clippy
-        run: cargo clippy --workspace --all-targets --locked
-
+        run: cargo clippy -p vigie-desktop --all-targets --locked
       - name: Tests
-        run: cargo test --workspace --locked
+        run: cargo test -p vigie-desktop --locked

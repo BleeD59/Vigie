@@ -7,15 +7,15 @@
 
 use gpui::{AnyElement, FontWeight, Hsla, div, prelude::*, px};
 
-use super::app::{HeraldApp, WorkspaceView};
+use super::app::{VigieApp, WorkspaceView};
 use super::components::{Button, ButtonVariant, IconName, Logo};
 use super::home::{count_label, surface};
-use crate::model::{Grade, Severity, Usage};
+use crate::model::{Grade, Severity};
 use crate::theme::{Theme, metrics};
 
 const NOTICE_LOGO_SIZE: gpui::Pixels = px(20.);
 
-impl HeraldApp {
+impl VigieApp {
     pub(super) fn render_analysis(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let (Some(project), Some(report)) = (self.project(), self.report()) else {
             return div().into_any_element();
@@ -257,18 +257,16 @@ pub(super) fn section_caption(text: &str, theme: Theme) -> impl IntoElement {
         .child(text.to_uppercase())
 }
 
-/// « Relancer l'analyse » du projet affiché. Pendant l'analyse : inactif ;
-/// quota du jour épuisé : inactif jusqu'au lendemain.
+/// « Relancer l'analyse » du projet affiché. Pendant l'analyse : inactif.
 ///
 /// `prominent` : action principale du panneau « Votre note » (or plein, grande,
 /// toute la largeur) ; sinon bouton secondaire (page du projet, où « Voir les
 /// problèmes » est l'action principale).
 pub(super) fn rerun_button(
-    usage: Option<Usage>,
     analyzing: bool,
     prominent: bool,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> AnyElement {
     let style = |button: Button| {
         if prominent {
@@ -287,13 +285,6 @@ pub(super) fn rerun_button(
     if analyzing {
         return dimmed(Button::new("rerun", "Analyse en cours…", theme).icon(IconName::Refresh));
     }
-    if usage.is_some_and(|usage| usage.is_exhausted()) {
-        return dimmed(Button::new(
-            "rerun",
-            "Quota atteint · il revient demain",
-            theme,
-        ));
-    }
     style(Button::new("rerun", "Relancer l'analyse", theme).icon(IconName::Refresh))
         .on_click(cx.listener(|app, _, _, cx| app.start_analysis(cx)))
         .into_any_element()
@@ -304,7 +295,7 @@ pub(super) fn celebration_notice(
     project: &str,
     grade: Grade,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement + use<> {
     surface(theme)
         .flex()
@@ -355,7 +346,7 @@ pub(super) fn underline_tab(
 fn view_switch(
     current: WorkspaceView,
     theme: Theme,
-    cx: &mut Context<HeraldApp>,
+    cx: &mut Context<VigieApp>,
 ) -> impl IntoElement {
     let item = |id: &'static str, label: &'static str, view: WorkspaceView| {
         underline_tab(
