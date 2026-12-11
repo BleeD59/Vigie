@@ -1,7 +1,9 @@
 # Publication d'une version de Vigie, déclenchée par une étiquette `vX.Y.Z`
 # ou `vX.Y.Z-beta.N` (pré-version), identique à la version de
 # crates/vigie-cli/Cargo.toml. Lancé à la main (workflow_dispatch), il
-# construit tout sans rien publier (répétition générale).
+# construit tout sans rien publier (répétition générale) ; avec l'option
+# « publier » (depuis main uniquement), il crée l'étiquette vX.Y.Z sur le
+# commit construit et publie la version.
 #
 # Produit :
 #   - l'installeur Windows de l'app de bureau (Vigie-Setup-<version>.exe,
@@ -22,6 +24,11 @@ on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-*"]
   workflow_dispatch:
+    inputs:
+      publier:
+        description: "Publier la version (étiquette v<version> sur ce commit de main)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,6 +53,16 @@ jobs:
       - id: v
         run: |
           crate="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/vigie-cli/Cargo.toml | head -1)"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ "${{ inputs.publier }}" = "true" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+              echo "::error::publication manuelle autorisée depuis main uniquement"
+              exit 1
+            fi
+            if git ls-remote --exit-code --tags origin "refs/tags/v$crate" > /dev/null; then
+              echo "::error::l'étiquette v$crate existe déjà"
+              exit 1
+            fi
+          fi
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
             tag="${GITHUB_REF_NAME#v}"
             if [ "$tag" != "$crate" ]; then
@@ -167,7 +184,7 @@ jobs:
   publish:
     name: Signature et publication
     needs: [check, build, windows-installer]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || inputs.publier
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -239,11 +256,18 @@ jobs:
         run: |
           pre=()
           if [ "${{ needs.check.outputs.prerelease }}" = "true" ]; then pre=(--prerelease); fi
-          gh release create "${GITHUB_REF_NAME}" dist/* \
+          tag="v${{ needs.check.outputs.version }}"
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            where=(--verify-tag)
+          else
+            # Publication manuelle : l'étiquette est créée sur le commit construit.
+            where=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$tag" dist/* \
             --repo "${{ github.repository }}" \
             --title "Vigie ${{ needs.check.outputs.version }}" \
             --notes-file notes.md \
-            --verify-tag "${pre[@]}"
+            "${where[@]}" "${pre[@]}"
 
   docker:
     name: Image Docker
@@ -269,8 +293,8 @@ jobs:
         with:
           images: ghcr.io/bleed59/vigie
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=v${{ needs.check.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=v${{ needs.check.outputs.version }}
             type=raw,value=latest,enable=${{ needs.check.outputs.prerelease == 'false' }}
       - id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
