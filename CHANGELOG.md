@@ -7,6 +7,10 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+## [0.1.0-beta.2] — 2026-12-12
+
+Corrections issues de l'auto-audit de Vigie par son app de bureau.
+
 ### Ajouté
 - `vigie scan --format pdf -o rapport.pdf` : rapport PDF A4 (notes,
   contrôles non effectués, cartographie, ASVS, constats regroupés par
