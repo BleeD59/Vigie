@@ -31,7 +31,7 @@ scripts/bundle-macos.sh                         # → ../../target/release/bundl
 open "../../target/release/bundle/Vigie.app"
 ```
 
-Le script compile la release, génère `Vigie.icns` depuis `assets/brand/angel.png` et écrit l'`Info.plist`
+Le script compile la release, assemble `Vigie.icns` depuis les PNG du phare (`assets/brand/png`) et écrit l'`Info.plist`
 (identifiant `fr.vigie.desktop`, le même que le Trousseau). Sans `VIGIE_SIGN_ID`, le bundle n'est ni signé
 ni notarisé.
 
@@ -47,8 +47,8 @@ n'importe où dans la fenêtre.
 - **Nouveau projet** : le bouton + ouvre une modale avec trois types : dossier local (sélecteur natif), dépôt Git
   (URL HTTPS publique, clonée avec `git clone --depth 1` dans `<données Vigie>/depots`)
   et projet de démo.
-- **Lancer / relancer une analyse** : animation plein écran reprise de Herald (éclat, rayons, l'ange qui grandit,
-  pourcentage plafonné à 92 % jusqu'au résultat, étape en cours). L'analyse est faite par `src/engine`, voir plus bas.
+- **Lancer / relancer une analyse** : écran de suivi (fichiers lus, étape en cours, ressources), sans animation
+  décorative permanente. L'analyse est faite par `src/engine`, voir plus bas.
 - **Règles** : catalogue des règles officielles appliquées à chaque analyse, filtrable par catégorie, paginé
   (20 par page) ; un clic sur une règle affiche son code `.herald`.
 - **Projets** : survoler un projet affiche une croix pour le retirer de l'app, après confirmation. Le dossier sur le
@@ -160,11 +160,10 @@ src/
         ├── labels.rs    # GradeText, SeverityLabel, CountBadge
         ├── logo.rs
         ├── progress_bar.rs
-        ├── vigie_emblem.rs # Emblème animé (flottement, ailes, halo, regard)
+        ├── gauge.rs        # Jauges vectorielles (notes, couverture)
         └── text_input.rs  # Champ de saisie (adapté de l'exemple GPUI, Apache-2.0)
 assets/
-├── brand/angel.png      # L'ange de Herald (depuis heraldapp-rs/public)
-├── emblem/              # Calques de l'emblème animé (herald-pro-animated.svg)
+├── brand/               # Phare de Vigie : SVG (principal, mono, petit, icône) et PNG d'icône
 ├── icons/*.svg
 └── fonts/               # Inter, Space Grotesk, JetBrains Mono (OFL, voir OFL.md)
 ```

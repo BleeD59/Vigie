@@ -7,6 +7,46 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Modifié — refonte graphique « Vigie — Cyber Watch » (app de bureau)
+- Nouvelle identité : phare de surveillance (SVG principal, monochrome,
+  simplifié, icône d'application), PNG 16 à 1024 px, `vigie.ico` 16 à 256 px,
+  `.icns` macOS et icône Linux générés depuis ces fichiers. L'ange et les
+  ornements hérités de Herald sont retirés (l'attribution à Herald reste).
+- Design system centralisé (`theme.rs`) : bleu nuit et turquoise, thème
+  sombre par défaut, thème clair conservé, gravités distinctes (faible en
+  bleu, jamais en vert de réussite). Documentation : `docs/IDENTITE.md`.
+- Menu latéral par groupes (espace projet, cybersécurité, configuration),
+  badges réels, mode réduit, version en bas ; en-tête avec garanties (« Hors
+  ligne » remplacé par « En ligne : … » pendant une opération réseau lancée
+  par l'utilisateur), sélecteur de projet, « Actualiser », « Lancer un
+  audit » ; barre de statut (dernier audit, fichiers, bases locales,
+  export HTML).
+- Tableau de bord « Vue d'ensemble » : jauges des notes sécurité et
+  qualité, couverture (phases complètes, partielles, non exécutées),
+  constats par gravité, phases de l'audit, constats prioritaires ouvrant la
+  fiche du problème. Données issues du seul rapport du moteur, conservées
+  entre deux lancements.
+- Entrées Vulnérabilités, Secrets, Cartographie, Contrôle d'accès, LLM & MCP
+  et OWASP / ASVS : vues dédiées de l'audit (constats par phase cliquables,
+  points d'entrée, checklist ASVS distinguant écart, sans écart détecté,
+  non effectué et à vérifier).
+- Rapport HTML aux couleurs Cyber Watch (phare en ligne, thème clair selon
+  le système, impression sur fond blanc), toujours autonome et hors ligne.
+
+### Ajouté
+- « Actualiser » : met une copie clonée par Vigie au niveau du dépôt distant
+  (accès réseau sur clic, refusé hors du dossier des clones de Vigie) puis
+  relance l'audit. Avant, un projet ajouté par URL restait figé à son
+  clonage initial.
+- Bases locales revérifiées (signature minisign, SHA-256) au démarrage et
+  après chaque changement ; « vérifiées » n'est affiché qu'après succès.
+
+### Corrigé
+- Les avis de dépendances de l'app (section « Dépendances vulnérables »,
+  onglet Dépendances, alertes) respectent `.vigieignore` : les jeux de test
+  volontairement vulnérables n'y apparaissent plus. Un même avis publié par
+  plusieurs sources n'est plus listé deux fois.
+
 ## [0.1.0-beta.2] — 2026-12-12
 
 Corrections issues de l'auto-audit de Vigie par son app de bureau.
