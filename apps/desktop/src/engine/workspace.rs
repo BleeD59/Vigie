@@ -1,6 +1,8 @@
 //! Copies locales des projets distants (dépôt Git, démo) : l'analyse se fait
 //! toujours sur un dossier de la machine. Un projet distant est cloné dans le
-//! dossier de l'app, puis mis à jour (`git pull`) avant chaque analyse.
+//! dossier de l'app ; il n'est mis à jour que sur demande explicite (bouton
+//! « Actualiser » de l'en-tête, [`update_clone`]) : une analyse ne contacte
+//! jamais le dépôt distant.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -300,6 +302,50 @@ pub fn prepare(path: &Path, remote: Option<&str>) -> Result<(), String> {
     }
 }
 
+/// Vrai si `path` est une copie clonée par Vigie (dossier `depots/` des
+/// données de l'app) : seules celles-ci peuvent être réinitialisées.
+pub fn is_managed_clone(path: &Path) -> bool {
+    let Some(root) = crate::paths::data_dir().map(|d| d.join(CLONES_DIR)) else {
+        return false;
+    };
+    match (path.canonicalize(), root.canonicalize()) {
+        (Ok(path), Ok(root)) => path != root && path.starts_with(root),
+        _ => false,
+    }
+}
+
+/// Met une copie clonée par Vigie au niveau de sa branche distante
+/// (`fetch --depth 20` puis `reset --hard FETCH_HEAD`) et rend le commit
+/// obtenu (« abc1234 du 2026-12-12 »). Accès réseau, lancé uniquement par
+/// l'utilisateur ; refuse tout dossier qui n'est pas un clone de Vigie, pour
+/// ne jamais écraser le travail de quelqu'un.
+pub fn update_clone(path: &Path) -> Result<String, String> {
+    if !is_managed_clone(path) {
+        return Err("Ce dossier n'est pas une copie clonée par Vigie : rien n'est modifié.".into());
+    }
+    let run = |args: &[&str]| -> Result<String, String> {
+        let out = git()
+            .arg("-C")
+            .arg(path)
+            .args(args)
+            .output()
+            .map_err(|_| git_missing())?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+        } else {
+            let err = String::from_utf8_lossy(&out.stderr);
+            Err(format!(
+                "git {} a échoué : {}",
+                args.first().copied().unwrap_or_default(),
+                err.lines().last().unwrap_or("erreur inconnue").trim()
+            ))
+        }
+    };
+    run(&["fetch", "--depth", "20", "--quiet", "origin", "HEAD"])?;
+    run(&["reset", "--hard", "--quiet", "FETCH_HEAD"])?;
+    run(&["log", "-1", "--format=%h du %cs"])
+}
+
 /// Branche et sujets des 20 derniers commits, comme `git_context` du CLI Vigie.
 pub fn git_context(dir: &Path) -> Option<vigie_engine::types::GitContext> {
     let run = |args: &[&str]| -> Option<String> {
@@ -341,6 +387,13 @@ fn git_missing() -> String {
 #[cfg(test)]
 mod tests {
     use super::{CloneError, CloneFailure, parse_clone_progress, repository_name};
+
+    #[test]
+    fn only_vigie_clones_can_be_updated() {
+        let dir = std::env::temp_dir();
+        assert!(!super::is_managed_clone(&dir));
+        assert!(super::update_clone(&dir).is_err());
+    }
 
     #[test]
     fn clone_progress_is_read_from_git_output() {
