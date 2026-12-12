@@ -70,6 +70,7 @@ vigie update                              # télécharge et vérifie les bases s
 vigie status                              # date et contenu des bases installées
 vigie scan .                              # rapport dans le terminal
 vigie scan . --format html -o audit.html  # rapport HTML autonome
+vigie scan . --format pdf -o audit.pdf    # rapport PDF A4
 vigie scan . --asvs L2 --sbom sbom.cdx.json --format md -o audit.md
 ```
 

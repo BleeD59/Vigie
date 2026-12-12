@@ -2,17 +2,14 @@
 //!
 //! Le rapport est d'abord décrit en blocs (titre, sections, paragraphes,
 //! éléments de liste), puis rendu dans l'un ou l'autre format : les deux
-//! fichiers disent exactement la même chose. Rien n'est envoyé : le fichier est
-//! écrit là où l'utilisateur l'a choisi.
+//! fichiers disent exactement la même chose. Le PDF est écrit par
+//! `vigie-pdf` (le même moteur que `vigie scan --format pdf`). Rien n'est
+//! envoyé : le fichier est écrit là où l'utilisateur l'a choisi.
 
-use std::io::Cursor;
+use vigie_engine::report::Report;
+use vigie_pdf::Block;
 
-use printpdf::{
-    Color, IndirectFontRef, Line, Mm, PdfDocument, PdfDocumentReference, PdfLayerReference, Point,
-    Rgb,
-};
-
-use crate::model::{Advisory, AnalysisReport, rule_text};
+use crate::model::{Advisory, AnalysisReport, Issue, rule_text};
 
 /// Occurrences listées au plus par problème (le reste est résumé).
 const MAX_OCCURRENCES: usize = 30;
@@ -32,28 +29,62 @@ impl Format {
     }
 }
 
-/// Élément du rapport, indépendant du format.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Block {
-    Title(String),
-    Meta(String),
-    Heading(String),
-    Subheading(String),
-    Paragraph(String),
-    Item(String),
-}
-
-/// Rapport du projet `project`, au format demandé.
+/// Rapport du projet `project`, au format demandé ; `audit` (rapport du
+/// moteur de la dernière analyse) ajoute la section « Audit de sécurité ».
 pub fn render(
     format: Format,
     project: &str,
     report: &AnalysisReport,
     advisories: &[&Advisory],
+    audit: Option<&Report>,
 ) -> Result<Vec<u8>, String> {
-    let blocks = blocks(project, report, advisories);
+    let mut blocks = blocks(project, report, advisories);
+    if let Some(audit) = audit {
+        blocks.extend(audit_section(audit));
+    }
     match format {
         Format::Markdown => Ok(markdown(&blocks).into_bytes()),
-        Format::Pdf => pdf(&blocks, &format!("Rapport Vigie — {project}")),
+        Format::Pdf => vigie_pdf::render(&blocks, &format!("Rapport Vigie — {project}")),
+    }
+}
+
+/// Notes de sécurité et de qualité séparées, contrôles non effectués,
+/// cartographie et checklist ASVS (les constats sont déjà listés).
+fn audit_section(audit: &Report) -> Vec<Block> {
+    let mut blocks = vec![Block::Heading("Audit de sécurité".into())];
+    let mut summary = vigie_pdf::report::summary_blocks(audit);
+    // « Notes » devient un sous-titre de la section.
+    for block in &mut summary {
+        if let Block::Heading(text) = block {
+            *block = Block::Subheading(std::mem::take(text));
+        }
+    }
+    blocks.extend(summary);
+    if !audit.suppressed.is_empty() {
+        blocks.push(Block::Subheading(format!(
+            "Exclusions .vigieignore appliquées ({})",
+            audit.suppressed.len()
+        )));
+        let mut reasons: Vec<(&str, usize)> = Vec::new();
+        for s in &audit.suppressed {
+            match reasons.iter_mut().find(|(r, _)| *r == s.reason) {
+                Some((_, n)) => *n += 1,
+                None => reasons.push((s.reason.as_str(), 1)),
+            }
+        }
+        for (reason, n) in reasons {
+            blocks.push(Block::Item(format!("{reason} ({n} constat(s))")));
+        }
+    }
+    blocks
+}
+
+/// Emplacement d'une occurrence ; sans ligne (dépendance, dépôt), le
+/// message du moteur dit quel paquet ou quel avis est en cause.
+fn occurrence(issue: &Issue) -> String {
+    match (&issue.line, &issue.explanation) {
+        (None, Some(message)) => format!("{} — {message}", issue.file),
+        _ => issue.location().to_string(),
     }
 }
 
@@ -162,7 +193,7 @@ fn blocks(project: &str, report: &AnalysisReport, advisories: &[&Advisory]) -> V
             ));
         }
         for &ix in group.occurrences.iter().take(MAX_OCCURRENCES) {
-            out.push(Block::Item(report.issues[ix].location().to_string()));
+            out.push(Block::Item(occurrence(&report.issues[ix])));
         }
         if group.occurrences.len() > MAX_OCCURRENCES {
             out.push(Block::Item(format!(
@@ -216,275 +247,15 @@ fn markdown(blocks: &[Block]) -> String {
             Block::Subheading(text) => out.push_str(&format!("### {text}\n\n")),
             Block::Paragraph(text) => out.push_str(&format!("{text}\n\n")),
             Block::Item(text) => out.push_str(&format!("- {text}\n")),
+            Block::Alert(text) => out.push_str(&format!("**{text}**\n\n")),
         }
     }
     out.trim_end().to_owned() + "\n"
 }
 
-// ── PDF ────────────────────────────────────────────────────────────────────
-
-const PAGE_W: f32 = 210.;
-const PAGE_H: f32 = 297.;
-const MARGIN: f32 = 20.;
-const BOTTOM: f32 = 18.;
-/// Points typographiques → millimètres.
-const PT: f32 = 0.3528;
-
-struct Style {
-    size: f32,
-    bold: bool,
-    gray: f32,
-    before: f32,
-    after: f32,
-    indent: f32,
-}
-
-fn style(block: &Block) -> Style {
-    let s = |size, bold, gray, before, after, indent| Style {
-        size,
-        bold,
-        gray,
-        before,
-        after,
-        indent,
-    };
-    match block {
-        Block::Title(_) => s(18., true, 0.1, 0., 3., 0.),
-        Block::Meta(_) => s(9., false, 0.45, 0., 1.5, 0.),
-        Block::Heading(_) => s(13., true, 0.1, 6., 2.5, 0.),
-        Block::Subheading(_) => s(10.5, true, 0.15, 4., 1.5, 0.),
-        Block::Paragraph(_) => s(9.5, false, 0.2, 0., 1.5, 0.),
-        Block::Item(_) => s(9., false, 0.25, 0., 0.8, 4.),
-    }
-}
-
-fn text_of(block: &Block) -> &str {
-    match block {
-        Block::Title(t)
-        | Block::Meta(t)
-        | Block::Heading(t)
-        | Block::Subheading(t)
-        | Block::Paragraph(t)
-        | Block::Item(t) => t,
-    }
-}
-
-/// Découpe `text` en lignes d'au plus `width` mm (largeur moyenne des
-/// caractères d'Inter estimée ; un mot trop long est coupé).
-fn wrap(text: &str, size: f32, bold: bool, width: f32) -> Vec<String> {
-    let char_mm = size * PT * if bold { 0.58 } else { 0.54 };
-    let max = ((width / char_mm) as usize).max(10);
-    let mut lines = Vec::new();
-    let mut line = String::new();
-    for word in text.split_whitespace() {
-        let mut word = word.to_owned();
-        while word.chars().count() > max {
-            let head: String = word.chars().take(max).collect();
-            word = word.chars().skip(max).collect();
-            if !line.is_empty() {
-                lines.push(std::mem::take(&mut line));
-            }
-            lines.push(head);
-        }
-        let needed = line.chars().count() + usize::from(!line.is_empty()) + word.chars().count();
-        if needed > max && !line.is_empty() {
-            lines.push(std::mem::take(&mut line));
-        }
-        if !line.is_empty() {
-            line.push(' ');
-        }
-        line.push_str(&word);
-    }
-    if !line.is_empty() {
-        lines.push(line);
-    }
-    lines
-}
-
-struct Writer {
-    doc: PdfDocumentReference,
-    layer: PdfLayerReference,
-    regular: IndirectFontRef,
-    bold: IndirectFontRef,
-    y: f32,
-    page: usize,
-    title: String,
-}
-
-impl Writer {
-    fn new_page(&mut self) {
-        let (page, layer) = self.doc.add_page(Mm(PAGE_W), Mm(PAGE_H), "Page");
-        self.layer = self.doc.get_page(page).get_layer(layer);
-        self.page += 1;
-        self.y = PAGE_H - MARGIN;
-        self.footer();
-    }
-
-    fn footer(&self) {
-        self.layer.set_fill_color(gray(0.55));
-        self.layer.use_text(
-            format!("{} · page {}", self.title, self.page),
-            8.,
-            Mm(MARGIN),
-            Mm(10.),
-            &self.regular,
-        );
-    }
-
-    fn rule(&self, y: f32) {
-        self.layer.set_outline_color(gray(0.85));
-        self.layer.set_outline_thickness(0.5);
-        self.layer.add_line(Line {
-            points: vec![
-                (Point::new(Mm(MARGIN), Mm(y)), false),
-                (Point::new(Mm(PAGE_W - MARGIN), Mm(y)), false),
-            ],
-            is_closed: false,
-        });
-    }
-
-    fn block(&mut self, block: &Block) {
-        let style = style(block);
-        let line_h = style.size * PT * 1.45;
-        let width = PAGE_W - 2. * MARGIN - style.indent;
-        let mut lines = wrap(text_of(block), style.size, style.bold, width);
-        if matches!(block, Block::Item(_)) {
-            if let Some(first) = lines.first_mut() {
-                *first = format!("•  {first}");
-            }
-        }
-        self.y -= style.before;
-        // Un titre de section n'est jamais seul en bas de page.
-        let keep = if matches!(block, Block::Heading(_) | Block::Subheading(_)) {
-            3.
-        } else {
-            1.
-        };
-        if self.y - line_h * keep < BOTTOM {
-            self.new_page();
-        }
-        let font = if style.bold {
-            self.bold.clone()
-        } else {
-            self.regular.clone()
-        };
-        for line in lines {
-            if self.y - line_h < BOTTOM {
-                self.new_page();
-            }
-            self.y -= line_h;
-            self.layer.set_fill_color(gray(style.gray));
-            self.layer.use_text(
-                line,
-                style.size,
-                Mm(MARGIN + style.indent),
-                Mm(self.y),
-                &font,
-            );
-        }
-        if matches!(block, Block::Heading(_)) {
-            self.rule(self.y - 1.2);
-            self.y -= 1.2;
-        }
-        self.y -= style.after;
-    }
-}
-
-fn gray(level: f32) -> Color {
-    Color::Rgb(Rgb::new(level, level, level, None))
-}
-
-fn pdf(blocks: &[Block], title: &str) -> Result<Vec<u8>, String> {
-    let (doc, page, layer) = PdfDocument::new(title, Mm(PAGE_W), Mm(PAGE_H), "Page");
-    let font = |path: &str| {
-        let bytes = crate::assets::font(path).ok_or_else(|| format!("police {path} absente"))?;
-        doc.add_external_font(Cursor::new(bytes))
-            .map_err(|err| format!("police {path} : {err}"))
-    };
-    let regular = font("fonts/inter-400.ttf")?;
-    let bold = font("fonts/inter-600.ttf")?;
-    let layer = doc.get_page(page).get_layer(layer);
-    let mut writer = Writer {
-        doc,
-        layer,
-        regular,
-        bold,
-        y: PAGE_H - MARGIN,
-        page: 1,
-        title: title.to_owned(),
-    };
-    writer.footer();
-    for block in blocks {
-        writer.block(block);
-    }
-    writer
-        .doc
-        .save_to_bytes()
-        .map_err(|err| format!("écriture du PDF : {err}"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Écrit un exemple de rapport PDF pour le relire à l'œil :
-    /// `VIGIE_EXPORT_SAMPLE=/tmp/r.pdf cargo test -- --ignored sample_pdf`.
-    #[test]
-    #[ignore]
-    fn sample_pdf() {
-        let Some(path) = std::env::var_os("VIGIE_EXPORT_SAMPLE") else {
-            return;
-        };
-        let mut blocks = vec![
-            Block::Title("Rapport Vigie — demo-repo".into()),
-            Block::Meta("Analysé le 11/11/2026 · 42 fichiers · 4 langages · 205 problèmes".into()),
-            Block::Meta("Généré par Vigie 0.1.2 : analyse faite sur la machine, sans IA.".into()),
-            Block::Heading("Note".into()),
-            Block::Paragraph("F — 5/100 (+2 depuis l'analyse précédente)".into()),
-            Block::Heading("Par catégorie".into()),
-            Block::Item("Sécurité : 12/100 · 31 problèmes".into()),
-            Block::Item("Qualité : 40/100 · 150 problèmes".into()),
-            Block::Item("Tests : 100/100 · 0 problèmes · non comptée dans la note".into()),
-            Block::Heading("Problèmes".into()),
-        ];
-        for (title, rule) in [
-            ("Secret en dur — Critique ×3", "hardcoded_secret"),
-            ("Variable inutilisée — Attention ×24", "no_unused_vars"),
-        ] {
-            blocks.push(Block::Subheading(title.into()));
-            match rule_text(rule) {
-                Some(text) => {
-                    blocks.push(Block::Paragraph(format!("Règle {rule} : {}", text.why)));
-                    blocks.push(Block::Paragraph(format!("Comment corriger : {}", text.fix)));
-                }
-                None => blocks.push(Block::Paragraph(format!("Règle {rule}."))),
-            }
-            for line in 1..6 {
-                blocks.push(Block::Item(format!(
-                    "src/legacy/kitchen-sink.js:{}",
-                    line * 12
-                )));
-            }
-        }
-        blocks.push(Block::Heading("Dépendances vulnérables".into()));
-        blocks.push(Block::Item(
-            "lodash 4.17.15 — CVE-2020-8203 (Critique) : Prototype pollution in lodash — corrigé en 4.17.19".into(),
-        ));
-        std::fs::write(path, pdf(&blocks, "Rapport Vigie — demo-repo").unwrap()).unwrap();
-    }
-
-    #[test]
-    fn wrapping_keeps_words_and_width() {
-        let text = "Une phrase assez longue pour devoir passer sur plusieurs lignes du rapport PDF";
-        let lines = wrap(text, 10., false, 40.);
-        assert!(lines.len() > 1);
-        assert_eq!(lines.join(" "), text);
-        let max = (40. / (10. * PT * 0.54)) as usize;
-        assert!(lines.iter().all(|l| l.chars().count() <= max));
-        // Un chemin plus long que la ligne est coupé, pas perdu.
-        let long = "a".repeat(200);
-        assert_eq!(wrap(&long, 10., false, 40.).concat(), long);
-    }
 
     #[test]
     fn markdown_and_pdf_render_the_same_blocks() {
@@ -497,19 +268,36 @@ mod tests {
             Block::Item("src/config.js:12".into()),
             Block::Item("src/db.js:3".into()),
             Block::Heading("Dépendances vulnérables".into()),
+            Block::Alert("Non effectué — base absente".into()),
         ];
         let md = markdown(&blocks);
         assert!(md.starts_with("# Rapport Vigie — démo\n"));
         assert!(md.contains("### Secret en dur — Critique ×2\n"));
         assert!(md.contains("- src/config.js:12\n- src/db.js:3\n\n## Dépendances"));
+        assert!(md.contains("**Non effectué — base absente**"));
 
-        let bytes = pdf(&blocks, "Rapport Vigie — démo").unwrap();
+        let bytes = vigie_pdf::render(&blocks, "Rapport Vigie — démo").unwrap();
         assert!(bytes.starts_with(b"%PDF-"));
-        // Beaucoup de lignes : plusieurs pages, sans erreur.
-        let many: Vec<Block> = (0..400)
-            .map(|i| Block::Item(format!("src/f{i}.rs:{i}")))
-            .collect();
-        let long = pdf(&many, "long").unwrap();
-        assert!(long.len() > bytes.len());
+    }
+
+    #[test]
+    fn occurrences_without_line_carry_the_engine_message() {
+        let issue = |line: Option<u32>| Issue {
+            rule: "vulnerable-dependency".into(),
+            title: "Dépendance vulnérable".into(),
+            severity: crate::model::Severity::Critical,
+            category: crate::model::Category::Dependencies,
+            file: "Cargo.lock".into(),
+            line,
+            explanation: Some("lopdf 0.31.0 — RUSTSEC-2026-0187".into()),
+            fix: None,
+            references: None,
+            review: false,
+        };
+        assert_eq!(
+            occurrence(&issue(None)),
+            "Cargo.lock — lopdf 0.31.0 — RUSTSEC-2026-0187"
+        );
+        assert_eq!(occurrence(&issue(Some(4))), "Cargo.lock:4");
     }
 }

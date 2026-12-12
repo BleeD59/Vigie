@@ -2,7 +2,7 @@
 name = "vigie-desktop"
 version = "0.1.0-beta.1"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.92"
 description = "Vigie Desktop : analyse de code 100 % locale, interface native GPUI"
 license = "AGPL-3.0-only"
 publish = false
@@ -26,8 +26,8 @@ anyhow = "1"
 gpui = "0.2.2"
 # Dossiers de données et dossier personnel selon le système (`src/paths.rs`).
 directories = "6"
-# Export du rapport en PDF (`src/export.rs`), police Inter embarquée.
-printpdf = "0.7"
+# Export du rapport en PDF (`src/export.rs`) : même moteur que la CLI.
+vigie-pdf = { path = "../../crates/vigie-pdf" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 unicode-segmentation = "1.13.3"

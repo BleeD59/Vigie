@@ -105,14 +105,6 @@ impl AssetSource for Assets {
     }
 }
 
-/// Fichier d'une police embarquée (`"fonts/inter-400.ttf"`), pour l'export PDF.
-pub fn font(path: &str) -> Option<&'static [u8]> {
-    FONTS
-        .iter()
-        .find(|(name, _)| *name == path)
-        .map(|(_, bytes)| *bytes)
-}
-
 /// Enregistre les polices embarquées auprès du système de texte de GPUI.
 pub fn register_fonts(cx: &App) -> Result<()> {
     let fonts = FONTS

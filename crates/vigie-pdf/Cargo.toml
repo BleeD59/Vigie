@@ -1,0 +1,15 @@
+[package]
+name = "vigie-pdf"
+version = "0.1.0-beta.1"
+edition = "2024"
+description = "Rapports PDF de Vigie (app de bureau et ligne de commande), écriture seule."
+license = "AGPL-3.0-only"
+
+[dependencies]
+vigie-engine = { path = "../vigie-engine" }
+# Écriture de PDF (typst) : pas de lecture de PDF, pas de mise en forme HTML.
+# Sans les fonctionnalités par défaut (images, mise en forme via rustybuzz,
+# crate non maintenue) : les glyphes sont placés par Vigie avec skrifa.
+krilla = { version = "0.8.2", default-features = false }
+# Table de caractères et chasses des glyphes (même version que krilla).
+skrifa = "0.42"

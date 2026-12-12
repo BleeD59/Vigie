@@ -122,6 +122,11 @@ pub struct CheckReport {
     pub status: CheckStatus,
     /// Raison, date de la base, action à mener.
     pub detail: String,
+    /// Fichiers à l'origine d'un contrôle partiel (lockfile illisible…) :
+    /// s'ils sont tous exclus par `.vigieignore`, le contrôle est complet
+    /// sur le périmètre retenu.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paths: Vec<String>,
 }
 
 impl CheckReport {
@@ -131,7 +136,14 @@ impl CheckReport {
             label: label.to_owned(),
             status,
             detail: detail.into(),
+            paths: Vec::new(),
         }
+    }
+
+    #[must_use]
+    pub fn with_paths(mut self, paths: Vec<String>) -> Self {
+        self.paths = paths;
+        self
     }
 }
 

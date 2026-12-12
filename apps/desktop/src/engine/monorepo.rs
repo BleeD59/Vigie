@@ -226,10 +226,9 @@ fn matches(pattern: &str, dir: &str) -> bool {
 fn declared_name<'a>(dir: &str, code: &impl Fn(&str) -> Option<&'a str>) -> Option<String> {
     if let Some(json) = code(&format!("{dir}/package.json"))
         .and_then(|c| serde_json::from_str::<serde_json::Value>(c).ok())
+        && let Some(name) = json["name"].as_str().filter(|n| !n.is_empty())
     {
-        if let Some(name) = json["name"].as_str().filter(|n| !n.is_empty()) {
-            return Some(name.to_owned());
-        }
+        return Some(name.to_owned());
     }
     let toml = code(&format!("{dir}/Cargo.toml"))?;
     let package = &toml[toml.find("[package]")?..];

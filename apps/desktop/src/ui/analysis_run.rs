@@ -638,10 +638,10 @@ fn ring(value: f32, color: Hsla, track: Hsla) -> impl IntoElement {
                 if let Some(path) = arc(0., value.min(0.5)) {
                     window.paint_path(path, color);
                 }
-                if value > 0.5 {
-                    if let Some(path) = arc(0.5, value) {
-                        window.paint_path(path, color);
-                    }
+                if value > 0.5
+                    && let Some(path) = arc(0.5, value)
+                {
+                    window.paint_path(path, color);
                 }
             }
         },

@@ -294,6 +294,14 @@ impl Report {
         });
 
         let mut checks = response.checks.clone();
+        if let Some(ignore) = options.ignore {
+            for check in &mut checks {
+                for path in &mut check.paths {
+                    *path = relative_path(path, options.root);
+                }
+                ignore.settle(check);
+            }
+        }
         if let Some(check) = options.ignore.and_then(|i| i.check(suppressed.len())) {
             checks.push(check);
         }
@@ -400,6 +408,50 @@ impl Report {
         self.findings
             .iter()
             .filter(|f| f.novelty != Some(Novelty::Known))
+    }
+
+    /// Retire de `response` les constats exclus par `.vigieignore` dans ce
+    /// rapport, pour qu'une autre vue (app de bureau) applique les mêmes
+    /// exclusions. `root` : la racine passée à [`Report::build`].
+    pub fn remove_suppressed(&self, response: &mut AnalyzeResponse, root: Option<&Path>) {
+        if self.suppressed.is_empty() {
+            return;
+        }
+        type Key = (String, String, usize, usize, String);
+        let mut pending: HashMap<Key, usize> = HashMap::new();
+        for s in &self.suppressed {
+            let f = &s.finding;
+            let key = (
+                f.path.clone(),
+                f.rule.clone(),
+                f.line,
+                f.column,
+                f.message.clone(),
+            );
+            *pending.entry(key).or_default() += 1;
+        }
+        let mut removed = 0;
+        for file in &mut response.files {
+            let path = relative_path(&file.path, root);
+            file.issues.retain(|issue| {
+                let key = (
+                    path.clone(),
+                    issue.rule.clone(),
+                    issue.line,
+                    issue.column,
+                    issue.message.clone(),
+                );
+                match pending.get_mut(&key) {
+                    Some(n) if *n > 0 => {
+                        *n -= 1;
+                        removed += 1;
+                        false
+                    }
+                    _ => true,
+                }
+            });
+        }
+        response.total_issues = response.total_issues.saturating_sub(removed);
     }
 
     pub fn incomplete_checks(&self) -> impl Iterator<Item = &CheckReport> {
@@ -614,6 +666,18 @@ pub(crate) mod tests {
         assert_eq!(r.findings.len(), 3);
         assert_eq!(r.suppressed.len(), 1);
         assert!(r.checks.iter().any(|c| c.id == "vigieignore"));
+
+        let mut response = sample();
+        r.remove_suppressed(&mut response, Some(Path::new("/p")));
+        let left: usize = response.files.iter().map(|f| f.issues.len()).sum();
+        assert_eq!(left, 3);
+        assert!(
+            response
+                .files
+                .iter()
+                .flat_map(|f| &f.issues)
+                .all(|i| i.rule != "eval-usage")
+        );
 
         let base = Baseline::from_findings(r.findings.iter().take(2), "x");
         let r2 = build(None, Some(&ignore), Some(&base));

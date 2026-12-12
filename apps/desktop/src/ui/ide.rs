@@ -301,10 +301,10 @@ impl Ide {
             report.resolved_indices().hash(&mut hasher);
         }
         let key = hasher.finish();
-        if let Some((cached, rows)) = &*self.rows.borrow() {
-            if *cached == key {
-                return rows.clone();
-            }
+        if let Some((cached, rows)) = &*self.rows.borrow()
+            && *cached == key
+        {
+            return rows.clone();
         }
         let rows = Rc::new(explorer_rows(
             &self.tree,
@@ -612,18 +612,17 @@ impl VigieApp {
         ide.notice = Some(notice);
 
         // L'extrait de la fiche reprend le nouveau contenu.
-        if saved {
-            if let Some(source) = self
+        if saved
+            && let Some(source) = self
                 .projects
                 .get_mut(self.selected_project)
                 .and_then(|project| project.report.as_mut())
                 .and_then(|report| report.sources.iter_mut().find(|s| s.path == relative))
-            {
-                source.lines = text
-                    .lines()
-                    .map(|line| SharedString::from(line.to_owned()))
-                    .collect();
-            }
+        {
+            source.lines = text
+                .lines()
+                .map(|line| SharedString::from(line.to_owned()))
+                .collect();
         }
         cx.notify();
     }
@@ -701,15 +700,13 @@ impl VigieApp {
         };
         let rows = ide.rows(self.report());
         // Fichier actif mis en vue après une ouverture ou un changement d'onglet.
-        if ide.reveal.replace(false) {
-            if let Some(active) = ide.active_file() {
-                if let Some(ix) = rows
-                    .iter()
-                    .position(|row| row.path == active.relative.as_ref())
-                {
-                    ide.scroll.scroll_to_item(ix, ScrollStrategy::Center);
-                }
-            }
+        if ide.reveal.replace(false)
+            && let Some(active) = ide.active_file()
+            && let Some(ix) = rows
+                .iter()
+                .position(|row| row.path == active.relative.as_ref())
+        {
+            ide.scroll.scroll_to_item(ix, ScrollStrategy::Center);
         }
         let empty = match (ide.tree.is_empty(), ide.only_problems) {
             (true, _) => Some("Dossier vide ou introuvable."),

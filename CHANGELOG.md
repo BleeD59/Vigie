@@ -7,6 +7,38 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Ajouté
+- `vigie scan --format pdf -o rapport.pdf` : rapport PDF A4 (notes,
+  contrôles non effectués, cartographie, ASVS, constats regroupés par
+  règle, exclusions), produit par le nouveau crate `vigie-pdf`.
+- Export PDF/Markdown de l'app de bureau : section « Audit de sécurité »
+  (notes séparées, contrôles non effectués, cartographie, ASVS, exclusions
+  appliquées).
+
+### Modifié
+- PDF écrit avec `krilla` 0.8 (écriture seule) au lieu de `printpdf` 0.7 :
+  `lopdf` (RUSTSEC-2026-0187) disparaît des dépendances ; lignes coupées à
+  la largeur réelle des glyphes, pages numérotées « n / total ».
+- L'app de bureau applique `.vigieignore` à la note, à la liste des
+  problèmes et aux exports (comme la CLI).
+- Un contrôle partiel uniquement à cause de fichiers exclus par
+  `.vigieignore` (lockfile volontairement illisible d'un jeu de test…) est
+  complet sur le périmètre retenu ; la raison reste dans son détail.
+- Les occurrences sans ligne (dépendances) citent le paquet et l'avis dans
+  les exports, plus seulement `Cargo.lock`.
+- Libellé de la cible : nom du dossier analysé plutôt que « . ».
+- Textes français des règles de l'app de bureau déplacés dans
+  `rule_texts.toml` (au lieu d'un `match` de 800 lignes).
+
+### Corrigé (faux positifs)
+- `insecure-temp-path` et `insecure_transport` ne sont plus relevés dans
+  les blocs de test Rust inline (`#[cfg(test)]`), Python et JS.
+- `insecure_transport` ignore les identifiants de schéma
+  `cyclonedx.org/schema/…` et `json-schema.org/…`.
+- `no-unwrap-in-prod` ignore `Regex::new("littéral").unwrap()` (motif
+  vérifié à la compilation par Clippy, `invalid_regex`).
+- Image Docker : `HEALTHCHECK NONE` explicite (outil, pas un service).
+
 ## [0.1.0-beta.1] — 2026-12-11
 
 Première version bêta de Vigie.
