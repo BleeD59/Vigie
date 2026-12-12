@@ -9,9 +9,9 @@ use crate::theme::{Theme, metrics};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ButtonVariant {
-    /// Or plein : une seule action principale par écran.
+    /// Turquoise plein, texte sombre : une seule action principale par écran.
     Primary,
-    /// Blanc bordé : actions secondaires.
+    /// Surface bordée : actions secondaires.
     Default,
     /// Texte seul : actions tertiaires et liens.
     Ghost,
@@ -28,6 +28,8 @@ pub struct Button {
     theme: Theme,
     full_width: bool,
     large: bool,
+    disabled: bool,
+    tooltip: Option<SharedString>,
     on_click: Option<ClickHandler>,
 }
 
@@ -41,6 +43,8 @@ impl Button {
             theme,
             full_width: false,
             large: false,
+            disabled: false,
+            tooltip: None,
             on_click: None,
         }
     }
@@ -67,6 +71,18 @@ impl Button {
         self
     }
 
+    /// Bouton inactif : grisé, sans effet au clic.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Infobulle au survol (raison d'un bouton inactif…).
+    pub fn tooltip(mut self, text: impl Into<SharedString>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -85,6 +101,7 @@ impl RenderOnce for Button {
             ButtonVariant::Ghost => theme.accent_text,
         };
 
+        let disabled = self.disabled;
         div()
             .id(self.id)
             .flex()
@@ -97,19 +114,24 @@ impl RenderOnce for Button {
             .text_size(metrics::TEXT_BASE)
             .font_weight(FontWeight::MEDIUM)
             .text_color(fg)
-            .cursor_pointer()
+            .when(!disabled, |this| this.cursor_pointer())
+            .when(disabled, |this| this.opacity(0.45))
             .map(|this| match self.variant {
-                ButtonVariant::Primary => this
-                    .bg(theme.accent)
-                    .hover(move |style| style.bg(theme.accent.opacity(0.85))),
+                ButtonVariant::Primary => this.bg(theme.accent).when(!disabled, |this| {
+                    this.hover(move |style| style.bg(theme.accent_hover))
+                        .active(move |style| style.bg(theme.accent_pressed))
+                }),
                 ButtonVariant::Default => this
                     .bg(theme.bg_surface)
                     .border_1()
                     .border_color(theme.border)
-                    .hover(move |style| style.bg(theme.bg_hover)),
-                ButtonVariant::Ghost => this
-                    .px(metrics::SPACE_2)
-                    .hover(move |style| style.bg(theme.bg_hover)),
+                    .when(!disabled, |this| {
+                        this.hover(move |style| style.bg(theme.bg_hover))
+                            .active(move |style| style.bg(theme.bg_active))
+                    }),
+                ButtonVariant::Ghost => this.px(metrics::SPACE_2).when(!disabled, |this| {
+                    this.hover(move |style| style.bg(theme.bg_hover))
+                }),
             })
             .when(self.full_width, |this| {
                 this.w_full()
@@ -117,17 +139,20 @@ impl RenderOnce for Button {
                     .h(metrics::CONTROL_H + metrics::SPACE_2)
             })
             .when(self.large, |this| {
-                this.h(metrics::CONTROL_H + metrics::SPACE_3)
+                this.h(metrics::BUTTON_H)
                     .px(metrics::SPACE_5)
-                    .rounded(metrics::RADIUS_LG)
                     .text_size(metrics::TEXT_MD)
                     .font_weight(FontWeight::SEMIBOLD)
-                    .shadow_sm()
             })
             .when_some(self.icon, |this, icon| {
                 this.child(Icon::new(icon, fg).size(metrics::ICON_SM))
             })
             .child(self.label)
-            .when_some(self.on_click, |this, handler| this.on_click(handler))
+            .when_some(self.tooltip, |this, text| {
+                this.tooltip(move |_, cx| super::Tooltip::view(text.clone(), cx))
+            })
+            .when_some(self.on_click.filter(|_| !disabled), |this, handler| {
+                this.on_click(handler)
+            })
     }
 }

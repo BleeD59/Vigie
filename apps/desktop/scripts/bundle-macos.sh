@@ -20,7 +20,7 @@ BUNDLE="Vigie"
 BIN="vigie-desktop"
 IDENTIFIER="fr.vigie.desktop"
 VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
-LOGO="assets/brand/angel.png"
+ICONS="assets/brand/png"
 # Cible du workspace Cargo : `target/` à la racine du dépôt.
 TARGET_DIR="${CARGO_TARGET_DIR:-../../target}"
 OUT="$TARGET_DIR/release/bundle"
@@ -51,16 +51,14 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BINARY" "$APP/Contents/MacOS/$BIN"
 
-# Icône : jeu de tailles généré depuis le logo (256 px), assemblé en .icns.
+# Icône : PNG du phare déjà rendus à chaque taille (assets/brand/png,
+# générés depuis les SVG de assets/brand), assemblés en .icns.
 ICONSET="$OUT/Vigie.iconset"
 rm -rf "$ICONSET"
 mkdir -p "$ICONSET"
-for size in 16 32 128 256; do
-  sips -z "$size" "$size" "$LOGO" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
-done
-for size in 16 32 128; do
-  double=$((size * 2))
-  sips -z "$double" "$double" "$LOGO" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+for size in 16 32 128 256 512; do
+  cp "$ICONS/vigie-$size.png" "$ICONSET/icon_${size}x${size}.png"
+  cp "$ICONS/vigie-$((size * 2)).png" "$ICONSET/icon_${size}x${size}@2x.png"
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Vigie.icns"
 rm -rf "$ICONSET"

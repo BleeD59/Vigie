@@ -1,4 +1,7 @@
-use gpui::{App, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, Styled, Window, div};
+use gpui::{
+    App, Div, FontWeight, Hsla, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
+    Window, div,
+};
 
 use crate::model::{Grade, GradeTone, Severity};
 use crate::theme::{Theme, metrics};
@@ -55,11 +58,7 @@ impl SeverityLabel {
 
 impl RenderOnce for SeverityLabel {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let color = match self.severity {
-            Severity::Critical => self.theme.danger,
-            Severity::Warning => self.theme.warning,
-            Severity::Info => self.theme.ink_soft,
-        };
+        let color = severity_color(self.severity, &self.theme);
         div()
             .flex_none()
             .flex()
@@ -71,4 +70,31 @@ impl RenderOnce for SeverityLabel {
             .child(div().size(metrics::DOT).rounded_full().bg(color))
             .child(self.severity.label())
     }
+}
+
+/// Couleur d'une gravité de l'app : critique (rouge), attention (orange),
+/// info (bleu, jamais le vert de réussite).
+fn severity_color(severity: Severity, theme: &Theme) -> Hsla {
+    match severity {
+        Severity::Critical => theme.severity_critical,
+        Severity::Warning => theme.severity_high,
+        Severity::Info => theme.severity_low,
+    }
+}
+
+/// Badge en capsule : libellé en capitales sur un fond teinté de `color`.
+/// Le texte porte le sens : la couleur n'est jamais seule.
+pub fn badge(label: impl Into<SharedString>, color: Hsla) -> Div {
+    div()
+        .flex_none()
+        .px(metrics::SPACE_2)
+        .py(gpui::px(2.))
+        .rounded(metrics::RADIUS_SM)
+        .border_1()
+        .border_color(crate::theme::alpha(color, 0.45))
+        .bg(crate::theme::alpha(color, 0.14))
+        .text_size(metrics::TEXT_XS)
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(color)
+        .child(label.into().to_uppercase())
 }
