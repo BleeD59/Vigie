@@ -295,7 +295,14 @@ impl VigieApp {
             .iter()
             .filter(|alert| alert.project_path == project.path)
             .collect();
-        let bytes = match crate::export::render(format, &project.name, report, &advisories) {
+        let audit = self.audits.get(&project.path).cloned();
+        let bytes = match crate::export::render(
+            format,
+            &project.name,
+            report,
+            &advisories,
+            audit.as_deref(),
+        ) {
             Ok(bytes) => bytes,
             Err(err) => {
                 eprintln!("[export] {err}");

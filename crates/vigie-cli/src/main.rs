@@ -3,6 +3,7 @@
 //!   vigie scan [chemin]            analyse un fichier ou un dossier (défaut : ".")
 //!   vigie scan [chemin] --json     sortie JSON (compatible Herald)
 //!   vigie scan [chemin] --format sarif|html|md|json [-o FICHIER]
+//!   vigie scan [chemin] --format pdf -o rapport.pdf
 //!   vigie scan [chemin] --phases 1,2,4 --fail-on warning --baseline B.json
 //!   vigie scan [chemin] --online   vulnérabilités via l'API OSV (réseau)
 //!   vigie status                   état et fraîcheur des bases locales
@@ -55,6 +56,8 @@ enum Format {
     Sarif,
     Html,
     Md,
+    /// PDF A4 (exige `--output`).
+    Pdf,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -799,7 +802,7 @@ async fn scan(
         &response,
         report::Options {
             root: request.root.as_deref(),
-            target: target.display().to_string(),
+            target: target_label(target),
             generated_at: date::rfc3339(today),
             files_analyzed: request.files.len(),
             phases: options.phases.clone(),
@@ -840,8 +843,24 @@ async fn scan(
         eprintln!("vigie: baseline écrite : {}", path.display());
     }
 
+    if options.format == Format::Pdf {
+        let Some(path) = &options.output else {
+            return fail("--format pdf exige --output FICHIER.pdf".to_owned());
+        };
+        let blocks = vigie_pdf::report::audit_blocks(&report, &|rule| rule.to_owned());
+        let title = format!("Rapport Vigie — {}", report.target);
+        let written = vigie_pdf::render(&blocks, &title)
+            .and_then(|pdf| fs::write(path, pdf).map_err(|e| e.to_string()));
+        if let Err(e) = written {
+            return fail(format!("écriture impossible ({}) : {e}", path.display()));
+        }
+        eprintln!("vigie: rapport écrit : {}", path.display());
+        print_summary(&report);
+        return gate(&report, &options);
+    }
+
     let rendered = match options.format {
-        Format::Terminal => None,
+        Format::Terminal | Format::Pdf => None,
         Format::Json => serde_json::to_string_pretty(&JsonReport::new(&report)).ok(),
         Format::Sarif => serde_json::to_string_pretty(&report::sarif::render(&report)).ok(),
         Format::Html => Some(report::html::render(&report)),
@@ -851,7 +870,7 @@ async fn scan(
         (None, None) => print_human(&report),
         (None, Some(path)) => {
             return fail(format!(
-                "--output demande un format de fichier (--format json|sarif|html|md) : {}",
+                "--output demande un format de fichier (--format json|sarif|html|md|pdf) : {}",
                 path.display()
             ));
         }
@@ -866,6 +885,14 @@ async fn scan(
     }
 
     gate(&report, &options)
+}
+
+/// Libellé de la cible : le nom du dossier plutôt que « . ».
+fn target_label(target: &Path) -> String {
+    fs::canonicalize(target)
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| target.display().to_string())
 }
 
 /// Phase 5 : autorisation de la cible, confirmation explicite, outils

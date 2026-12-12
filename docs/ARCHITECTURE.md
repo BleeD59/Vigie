@@ -35,6 +35,7 @@ crates/
 │   ├── src/plugins/         # trait ExternalScanner + adaptateurs (lecture SARIF/JSON)
 │   └── src/report/          # terminal, JSON, SARIF 2.1.0, HTML autonome, Markdown
 ├── vigie-update/            # SEUL crate avec du réseau : update, bundle, vérification minisign, rollback
+├── vigie-pdf/               # rapports PDF (krilla, écriture seule ; police Inter embarquée)
 ├── vigie-cli/               # binaire `vigie` (clap)
 apps/desktop/                # package `vigie-desktop`, app « Vigie » (GPUI)
 tests/fixtures/vulnerable-app/
