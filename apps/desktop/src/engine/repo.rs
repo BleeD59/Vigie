@@ -166,8 +166,11 @@ mod tests {
 
     #[test]
     fn remote_never_shows_credentials() {
+        // Jeton factice assemblé à l'exécution : pas de faux secret en clair
+        // dans les sources (le détecteur de secrets de Vigie le signalerait).
+        let with_token = format!("https://user:{}@github.com/org/repo.git", "ghp_".repeat(2));
         assert_eq!(
-            clean_remote("https://user:ghp_secret@github.com/org/repo.git").as_deref(),
+            clean_remote(&with_token).as_deref(),
             Some("github.com/org/repo")
         );
         assert_eq!(

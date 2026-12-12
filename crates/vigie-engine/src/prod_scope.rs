@@ -82,9 +82,15 @@ const TEST_SECRET_RULES: &[&str] = &[
     "hardcoded-password",
 ];
 
+/// Heuristiques sur des littéraux (chemin `/tmp/…`, URL `http://…`) : dans
+/// un bloc de test inline, ce sont des données d'entrée du test (chemin
+/// fictif, URL refusée par le code testé), pas une surface d'attaque. Un
+/// fichier de test entier les écarte déjà.
+const TEST_LITERAL_RULES: &[&str] = &["insecure-temp-path", "insecure_transport"];
+
 /// Relevé à écarter quand il tombe dans un bloc de test inline.
 fn ignored_in_test_block(rule: &str) -> bool {
-    is_prod_only(rule) || TEST_SECRET_RULES.contains(&rule)
+    is_prod_only(rule) || TEST_SECRET_RULES.contains(&rule) || TEST_LITERAL_RULES.contains(&rule)
 }
 
 /// Un segment de chemin qui désigne, à lui seul, un fichier non-prod.
@@ -498,6 +504,36 @@ if (import.meta.vitest) {
         );
         let lines: Vec<usize> = issues.iter().map(|i| i.line).collect();
         assert_eq!(lines, vec![1], "issues={lines:?}");
+    }
+
+    #[test]
+    fn drops_literal_heuristics_in_inline_rust_tests_only() {
+        let code = "\
+const URL: &str = \"http://api.acme.io\";
+const TMP: &str = \"/tmp/app.lock\";
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn t() { f(\"http://a.io\", \"/tmp/demo\"); }
+}
+";
+        let tree = parser::parse(code, Language::Rust);
+        let mut issues = vec![
+            issue_in(1, "insecure_transport", Category::Security),
+            issue_in(2, "insecure-temp-path", Category::Security),
+            issue_in(7, "insecure_transport", Category::Security),
+            issue_in(7, "insecure-temp-path", Category::Security),
+        ];
+        retain_prod(
+            &mut issues,
+            "src/lib.rs",
+            tree.as_ref(),
+            code,
+            Some(Language::Rust),
+        );
+        let lines: Vec<usize> = issues.iter().map(|i| i.line).collect();
+        assert_eq!(lines, vec![1, 2], "issues={lines:?}");
     }
 
     fn ranges(code: &str) -> Vec<(usize, usize)> {

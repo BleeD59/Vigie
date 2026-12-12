@@ -7,14 +7,15 @@ reason = "Dépôt de test volontairement vulnérable : chaque faille y est atten
 expires = "2027-06-30"
 
 [[ignore]]
-rule = "vulnerable-dependency"
-path = "Cargo.lock"
-fingerprint = "122fe6c6a152827e27010408b4d1ccc2"
-reason = "lopdf 0.31 (RUSTSEC-2026-0187, débordement de pile en lecture de PDF imbriqués) : tiré par printpdf 0.7 pour l'export PDF de l'app de bureau, qui écrit des PDF et n'en lit jamais. Correction : migrer vers printpdf 0.13"
-expires = "2027-03-31"
+rule = "secret-in-git-history"
+path = "apps/desktop/src/engine/repo.rs"
+fingerprint = "7e40c07e87a2ec11fda850aab2b5ba99"
+reason = "Jeton factice ghp_secret d'un test unitaire hérité de Herald (commit e4fbcac) : jamais un vrai jeton GitHub ; le test l'assemble désormais à l'exécution"
+expires = "2027-12-31"
 
 [[ignore]]
-rule = "weak_crypto"
-path = "apps/desktop/src/model/rule_text.rs"
-reason = "Textes d'aide de l'app de bureau qui citent MD5, SHA-1, DES et RC4 pour expliquer la règle ; aucun usage cryptographique"
-expires = "2027-06-30"
+rule = "secret-in-git-history"
+path = "crates/vigie-engine/src/mcp.rs"
+fingerprint = "98da99f21fe17832cb763b4746e85ba3"
+reason = "Valeur factice d'un test unitaire de l'audit MCP (commit 011eaac), écrite pour le test : aucun service réel derrière"
+expires = "2027-12-31"

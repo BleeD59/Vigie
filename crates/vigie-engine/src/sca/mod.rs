@@ -218,7 +218,8 @@ fn lockfile_check(inventory: &inventory::Inventory) -> CheckReport {
                 "lockfiles illisibles, dépendances non vérifiées : {}",
                 list.join(" ; ")
             ),
-        );
+        )
+        .with_paths(inventory.errors.iter().map(|(p, _)| p.clone()).collect());
     }
     if inventory.lockfiles.is_empty() && !inventory.dependencies.is_empty() {
         return CheckReport::new(

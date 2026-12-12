@@ -227,13 +227,16 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
             progress.record(path, issues, files_started.elapsed());
         }
     };
-    let response = runtime().block_on(vigie_engine::analyze_with_progress(
+    let mut response = runtime().block_on(vigie_engine::analyze_with_progress(
         &engine_request,
         &config,
         &on_file,
     ));
     let duration = started.elapsed();
     let audit = security_audit(request.path, &engine_request, &response);
+    // Les exclusions justifiées de `.vigieignore` valent aussi pour la note,
+    // la liste des problèmes et les exports de l'app.
+    audit.remove_suppressed(&mut response, Some(request.path));
     release_unneeded_code(&mut engine_request.files, &response);
 
     set_phase(phase, Phase::Dependencies);

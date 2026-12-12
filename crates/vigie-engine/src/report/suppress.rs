@@ -154,6 +154,38 @@ impl IgnoreFile {
             .find(|e| e.matches(rule, path, fingerprint))
     }
 
+    /// Exclusion de *toutes* les règles sur `path` (entrée `rule = "*"`
+    /// avec chemin, sans empreinte) : le fichier est hors périmètre.
+    pub fn excludes_path(&self, path: &str) -> Option<&Entry> {
+        self.entries.iter().find(|e| {
+            e.rule == "*"
+                && e.fingerprint.is_none()
+                && e.matcher.as_ref().is_some_and(|m| m.is_match(path))
+        })
+    }
+
+    /// Contrôle partiel uniquement à cause de fichiers hors périmètre :
+    /// il devient complet, la raison de l'exclusion reste dans le détail.
+    pub fn settle(&self, check: &mut CheckReport) {
+        if check.status == CheckStatus::Done || check.paths.is_empty() {
+            return;
+        }
+        let reasons: Option<Vec<&str>> = check
+            .paths
+            .iter()
+            .map(|p| self.excludes_path(p).map(|e| e.reason.as_str()))
+            .collect();
+        if let Some(mut reasons) = reasons {
+            reasons.dedup();
+            check.status = CheckStatus::Done;
+            check.detail = format!(
+                "complet hors fichiers exclus par .vigieignore ({}) : {}",
+                reasons.join(" ; "),
+                check.detail
+            );
+        }
+    }
+
     /// Contrôle à ajouter au rapport (`None` sans fichier `.vigieignore`).
     pub fn check(&self, applied: usize) -> Option<CheckReport> {
         if !self.present {
@@ -189,6 +221,37 @@ impl IgnoreFile {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checks_degraded_only_by_excluded_files_are_settled() {
+        let file = IgnoreFile::parse(
+            r#"
+[[ignore]]
+rule = "*"
+path = "tests/fixtures/**"
+reason = "jeux de test volontairement vulnérables"
+expires = "2027-06-30"
+"#,
+            today(),
+        );
+        let degraded = |paths: &[&str]| {
+            CheckReport::new("sca-lockfiles", "L", CheckStatus::Degraded, "illisible")
+                .with_paths(paths.iter().map(|p| (*p).to_owned()).collect())
+        };
+        let mut excluded = degraded(&["tests/fixtures/a/Pipfile.lock"]);
+        file.settle(&mut excluded);
+        assert_eq!(excluded.status, CheckStatus::Done);
+        assert!(excluded.detail.contains("volontairement vulnérables"));
+
+        let mut mixed = degraded(&["tests/fixtures/a/Pipfile.lock", "Pipfile.lock"]);
+        file.settle(&mut mixed);
+        assert_eq!(mixed.status, CheckStatus::Degraded);
+
+        // Sans fichier en cause, rien ne change.
+        let mut bare = CheckReport::new("x", "X", CheckStatus::Skipped, "base absente");
+        file.settle(&mut bare);
+        assert_eq!(bare.status, CheckStatus::Skipped);
+    }
 
     fn today() -> u64 {
         date::parse_rfc3339_date("2026-12-01").unwrap()

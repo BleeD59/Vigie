@@ -30,5 +30,8 @@ COPY LICENSE NOTICE /usr/share/doc/vigie/
 ENV VIGIE_HOME=/data
 USER 65532:65532
 WORKDIR /src
+# Outil en ligne de commande lancé pour une analyse puis arrêté, pas un
+# service : aucune sonde de santé n'a de sens (forme officielle « NONE »).
+HEALTHCHECK NONE
 ENTRYPOINT ["/usr/local/bin/vigie"]
 CMD ["--help"]

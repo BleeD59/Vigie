@@ -5,7 +5,7 @@ rule insecure_transport {
     message: "URL HTTP en clair — utilise https:// pour éviter l'écoute et le man-in-the-middle"
   }
   match: /(?i)\bhttp:\/\/[a-z0-9._-]+/
-  when not @match ~ /(?i)http:\/\/(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|10\.\d{1,3}\.|192\.168\.|[a-z0-9.-]+\.(local|test|example)|([a-z0-9.-]+\.)?example\.(com|org|net)|[a-z0-9.-]*(w3|apache|springframework|xmlsoap|oasis-open)\.org|purl\.org|schemas?\.|xmlns)/
+  when not @match ~ /(?i)http:\/\/(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|10\.\d{1,3}\.|192\.168\.|[a-z0-9.-]+\.(local|test|example)|([a-z0-9.-]+\.)?example\.(com|org|net)|[a-z0-9.-]*(w3|apache|springframework|xmlsoap|oasis-open)\.org|purl\.org|schemas?\.|cyclonedx\.org\/schema\/|json-schema\.org\/|xmlns)/
     and not @match ~ /(?i)xmlns/
 
   tests {
@@ -15,6 +15,9 @@ rule insecure_transport {
       "const u = 'http://localhost:3000'" => pass
       "const ns = 'http://www.w3.org/2000/svg'" => pass
       "const u = 'http://192.168.1.10/admin'" => pass
+      "const s = 'http://cyclonedx.org/schema/bom-1.7.schema.json'" => pass
+      "const s = 'http://json-schema.org/draft-07/schema#'" => pass
+      "const u = 'http://cyclonedx.org/download'" => fail
     }
   }
 }

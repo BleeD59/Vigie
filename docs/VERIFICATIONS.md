@@ -120,3 +120,25 @@ Dernières versions relevées le 2026-12-11 par `git ls-remote --tags` sur les d
 | Runners | `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15`, `windows-2025` | — | Binaires publiés | ✅ ([docs GitHub](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)) ; arm64 Linux gratuit sur dépôt public seulement |
 | CycloneDX | **1.7** (21/10/2025, ECMA-424 2e édition) | Apache-2.0 | SBOM du projet audité (`--sbom`) : `bomFormat`, `specVersion` « 1.7 », `$schema` `http://cyclonedx.org/schema/bom-1.7.schema.json`, `serialNumber` URN UUID, composants `library` avec `purl`, `vulnerabilities[].affects[].ref` ([cyclonedx.org/docs/latest](https://cyclonedx.org/docs/latest), [historique](https://safeguard.sh/resources/blog/cyclonedx-versions-explained-1-0-to-1-7-and-ecma-424)) | ✅ ; document non validé contre le schéma JSON (non téléchargeable depuis l'environnement de développement) |
 | Package URL (purl) | ECMA-427 | — | `pkg:npm/%40scope/nom@v`, `pkg:pypi/<nom PEP 503>@v`, `pkg:cargo`, `pkg:golang/<module>`, `pkg:composer`, `pkg:maven/<groupe>/<artefact>` ; caractères non réservés `A-Za-z0-9.-_~`, le reste encodé ([spécification ECMA-427](https://ecma-tc54.github.io/ECMA-427/multipage/purl-specification.html), [PEP 503](https://packaging.python.org/specifications/name-normalization/)) | ✅ |
+
+## Rapports PDF (`crates/vigie-pdf`)
+
+| Élément | Vérification | Statut |
+|---|---|---|
+| `krilla` 0.8.2 | MIT OR Apache-2.0, rust-version 1.92 ([dépôt](https://github.com/LaurenzV/krilla)) ; **écriture seule** de PDF, sans fonctionnalités par défaut (ni `simple-text`, qui tire `rustybuzz` 0.20 non maintenu — RUSTSEC-2026-0206 —, ni images) ; API lue dans les sources du crate (`Document`, `PageSettings::from_wh`, `Surface::draw_glyphs`, `PathBuilder`, `Metadata`) | ✅ testé : PDF valide, polices sous-ensemblées et embarquées (`pdffonts`), texte extractible (`pdftotext`), rendu relu (`pdftoppm`) |
+| `skrifa` 0.42.1 | MIT OR Apache-2.0 (googlefonts/fontations) ; table de caractères (`charmap().map`) et chasses (`glyph_metrics(...).advance_width`) pour placer les glyphes et couper les lignes à la largeur réelle | ✅ même version majeure que celle utilisée par krilla |
+| Remplacement de `printpdf` 0.7 | supprime `lopdf` 0.31 (RUSTSEC-2026-0187 / GHSA-6fj4-rcr3-r7rr, débordement de pile à la *lecture* de PDF imbriqués) et `ttf-parser` 0.19 du lockfile ; l'exclusion `.vigieignore` correspondante est retirée | ✅ `cargo tree` : plus de `lopdf` ni de `printpdf` |
+| Police Inter 400/600 | sous-ensemble latin Fontsource, SIL OFL 1.1 (`crates/vigie-pdf/fonts/OFL.md`) | ✅ |
+
+## Image Docker
+
+| Élément | Vérification | Statut |
+|---|---|---|
+| `HEALTHCHECK NONE` | forme officielle qui désactive toute sonde héritée ; acceptée pour une image d'outil lancée puis arrêtée, qui n'est pas un service ([Xygeni, règle no_healthcheck](https://detectors.xygeni.io/xydocs/misconfigurations/detectors/no_healthcheck.html) ; API Docker : `["NONE"]` désactive la sonde, [HealthConfig v1.57](https://docs.docker.com/reference/api/engine/version/v1.57/schemas/HealthConfig/)) | ✅ |
+
+## Dépendances signalées non maintenues (app de bureau)
+
+| Élément | Vérification | Statut |
+|---|---|---|
+| `grid` 0.18 (CVE-2026-42199), `rustybuzz`, `ttf-parser`, `zbus_names`, `zvariant`, `async-std`, `paste`, `instant`, `pin-utils`, `proc-macro-error2`, `rustls-pemfile` | tous tirés par `gpui` 0.2.2 (`cargo tree -i`) ; aucun n'est utilisé directement par Vigie | ⚠️ restent visibles dans l'audit |
+| `gpui` 0.3.0 | sa résolution ne tire plus `grid`, `rustybuzz`, `zbus` ni `async-std` (lockfile d'essai) ; mais l'API change (≈ 26 erreurs de compilation : `Application::new` retiré au profit d'une plateforme fournie séparément, `Window::focus`, `ShapedLine::paint`, `IntoElement` dérivé…) | 🔜 migration à faire dans une étape dédiée, avec test visuel de l'interface |

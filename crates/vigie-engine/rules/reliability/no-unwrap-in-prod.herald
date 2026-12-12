@@ -16,6 +16,10 @@ rule no-unwrap-in-prod {
     rust: $X.unwrap()
     rust: $X.expect($M)
   }
+  // Expression régulière littérale : vérifiée à la compilation par Clippy
+  // (`clippy::invalid_regex`, actif par défaut) ; l'unwrap ne peut pas
+  // échouer à l'exécution. Un motif construit dynamiquement reste signalé.
+  when not $X matches /^(regex::)?(Regex|RegexSet|bytes::Regex)::new\(\s*r?#*"/
 
   tests {
     rust {
@@ -23,6 +27,10 @@ rule no-unwrap-in-prod {
       "fn f() { let v = parse(s).expect(\"bad\"); }" => fail
       "fn f() { let v = map.get(k).unwrap_or(0); }" => pass
       "fn f() -> Result<()> { let v = parse(s)?; Ok(()) }" => pass
+      "static R: LazyLock<Regex> = LazyLock::new(|| Regex::new(r\"^a+$\").unwrap());" => pass
+      "fn f() { let r = Regex::new(\"[0-9]+\").expect(\"motif\"); }" => pass
+      "fn f(p: &str) { let r = Regex::new(p).unwrap(); }" => fail
+      "fn f(p: &str) { let r = Regex::new(&format!(\"{p}\")).unwrap(); }" => fail
     }
   }
 }
