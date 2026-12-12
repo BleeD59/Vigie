@@ -361,10 +361,10 @@ impl VigieApp {
         let before = Grade::from_score(report.projected_score());
         report.toggle_group_resolved(gi);
         let after = Grade::from_score(report.projected_score());
-        if let Some(project) = self.projects.get(self.selected_project) {
-            if let Some(report) = &project.report {
-                store::save_resolved(&project.path, report);
-            }
+        if let Some(project) = self.projects.get(self.selected_project)
+            && let Some(report) = &project.report
+        {
+            store::save_resolved(&project.path, report);
         }
         self.celebration = after.is_better_than(before).then_some(after);
         cx.notify();
@@ -408,11 +408,10 @@ impl VigieApp {
             .projects
             .iter()
             .position(|project| project.path == path)
+            && project_ix != self.selected_project
         {
-            if project_ix != self.selected_project {
-                self.selected_project = project_ix;
-                self.reset_selection();
-            }
+            self.selected_project = project_ix;
+            self.reset_selection();
         }
         self.screen = if self.report().is_some() {
             Screen::Analysis
