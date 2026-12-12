@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use super::app::VigieApp;
-use super::components::{Button, ButtonVariant, IconName, ProgressBar, grade_color, vigie_banner};
+use super::components::{Button, ButtonVariant, IconName, ProgressBar, grade_color, info_banner};
 use super::home::{count_label, surface};
 use crate::model::{AnalysisReport, Grade, Project, Severity};
 use crate::theme::{Theme, fonts, metrics};
@@ -60,7 +60,7 @@ struct ProjectLine<'a> {
 fn status_announcement(lines: &[ProjectLine]) -> (String, String) {
     if lines.is_empty() {
         return (
-            "Lancez une première analyse pour que le héraut fasse son rapport.".to_owned(),
+            "Lancez un premier audit pour obtenir la synthèse de vos projets.".to_owned(),
             "Chaque projet analysé trouve sa place dans l'une des trois colonnes.".to_owned(),
         );
     }
@@ -138,7 +138,7 @@ fn open_critical(report: &AnalysisReport) -> u32 {
 
 /// Courbe dorée des notes d'un projet (ordre chronologique).
 pub(super) fn sparkline(scores: Vec<u8>, theme: Theme) -> impl IntoElement {
-    let line = theme.halo;
+    let line = theme.accent;
     div().flex_none().w(SPARK_W).h(SPARK_H).child(
         canvas(
             |_, _, _| (),
@@ -281,7 +281,7 @@ impl VigieApp {
                         div()
                             .text_size(metrics::TEXT_XL)
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("Vue d'ensemble"),
+                            .child("Projets"),
                     )
                     .child(
                         Button::new("overview-add-project", "Ajouter un projet", theme)
@@ -291,13 +291,7 @@ impl VigieApp {
                             ),
                     ),
             )
-            .child(vigie_banner(
-                "Le héraut annonce",
-                headline,
-                detail,
-                None,
-                theme,
-            ))
+            .child(info_banner("Synthèse", headline, detail, None, theme))
             .child(board)
             .into_any_element()
     }
@@ -655,6 +649,6 @@ mod tests {
         assert_eq!(headline, "Aucun projet n'est en urgence.");
         assert_eq!(detail, "demo gagne 3 points.");
         let (headline, _) = status_announcement(&[]);
-        assert!(headline.starts_with("Lancez une première analyse"));
+        assert!(headline.starts_with("Lancez un premier audit"));
     }
 }

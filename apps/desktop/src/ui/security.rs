@@ -10,7 +10,7 @@
 use gpui::{AnyElement, FontWeight, Hsla, div, prelude::*};
 use vigie_engine::asvs::Status as AsvsStatus;
 use vigie_engine::cartography::Guard;
-use vigie_engine::report::{Report, ScoreCard, html, sarif};
+use vigie_engine::report::{Phase, Report, ScoreCard, html, sarif};
 use vigie_engine::types::CheckStatus;
 
 use super::app::VigieApp;
@@ -20,6 +20,136 @@ use crate::theme::{Theme, metrics};
 
 /// Lignes au plus par liste (le reste est résumé).
 const LIST_LIMIT: usize = 25;
+
+/// Partie de l'audit affichée (entrées du menu latéral) ; `All` : l'onglet
+/// Sécurité complet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum SecurityFocus {
+    #[default]
+    All,
+    /// Tous les constats de sécurité de l'audit, par phase.
+    Findings,
+    Cartography,
+    Secrets,
+    AccessControl,
+    Llm,
+    Asvs,
+}
+
+impl SecurityFocus {
+    pub(super) fn title(self) -> &'static str {
+        match self {
+            Self::All => "Audit de sécurité",
+            Self::Findings => "Vulnérabilités",
+            Self::Cartography => "Cartographie",
+            Self::Secrets => "Secrets",
+            Self::AccessControl => "Contrôle d'accès",
+            Self::Llm => "LLM & MCP",
+            Self::Asvs => "OWASP ASVS",
+        }
+    }
+
+    fn phase(self) -> Option<Phase> {
+        match self {
+            Self::Cartography => Some(Phase::Cartography),
+            Self::Secrets => Some(Phase::Secrets),
+            Self::AccessControl => Some(Phase::AccessControl),
+            Self::Llm => Some(Phase::Llm),
+            Self::All | Self::Findings | Self::Asvs => None,
+        }
+    }
+}
+
+/// Constats d'une phase : gravité, emplacement et message du moteur (les
+/// secrets y sont déjà masqués).
+impl VigieApp {
+    fn phase_findings(
+        &self,
+        report: &Report,
+        phase: Phase,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let findings: Vec<_> = report
+            .findings
+            .iter()
+            .filter(|f| f.phase == phase)
+            .collect();
+        let mut card = card(
+            &format!("Constats — {} ({})", phase.label(), findings.len()),
+            theme,
+        );
+        if findings.is_empty() {
+            card = card.child(line(
+            "Aucun constat sur le périmètre contrôlé. Ce n'est pas une preuve d'absence de faille :              seuls les contrôles effectués sont couverts.",
+            theme.ink_muted,
+        ));
+        }
+        card.children(
+            findings
+                .iter()
+                .take(LIST_LIMIT * 4)
+                .enumerate()
+                .map(|(i, f)| {
+                    let color = match f.severity {
+                        vigie_engine::types::Severity::Error => theme.severity_critical,
+                        vigie_engine::types::Severity::Warning => theme.severity_high,
+                        vigie_engine::types::Severity::Info => theme.severity_low,
+                    };
+                    let location = if f.line == 0 {
+                        f.path.clone()
+                    } else {
+                        format!("{}:{}", f.path, f.line)
+                    };
+                    let target = (f.rule.clone(), f.path.clone(), f.line);
+                    div()
+                        .id(gpui::ElementId::Name(
+                            format!("finding-{}-{i}", phase.label()).into(),
+                        ))
+                        .flex()
+                        .gap(metrics::SPACE_3)
+                        .items_start()
+                        .px(metrics::SPACE_2)
+                        .py(metrics::SPACE_2)
+                        .rounded(metrics::RADIUS)
+                        .cursor_pointer()
+                        .hover(move |s| s.bg(theme.bg_hover))
+                        .on_click(cx.listener(move |app, _, window, cx| {
+                            app.open_finding(&target.0, &target.1, target.2, window, cx);
+                        }))
+                        .child(super::components::badge(
+                            vigie_engine::report::severity_label(&f.severity),
+                            color,
+                        ))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .child(line(crate::model::rule_title(&f.rule), theme.ink))
+                                .child(
+                                    div()
+                                        .font_family(crate::theme::fonts::MONO)
+                                        .text_size(metrics::TEXT_XS)
+                                        .text_color(theme.ink_soft)
+                                        .child(location),
+                                )
+                                .child(line(f.message.clone(), theme.ink_muted)),
+                        )
+                }),
+        )
+        .when(findings.len() > LIST_LIMIT * 4, |this| {
+            this.child(line(
+                format!(
+                    "… et {} autre(s) dans le rapport HTML ou SARIF.",
+                    findings.len() - LIST_LIMIT * 4
+                ),
+                theme.ink_soft,
+            ))
+        })
+    }
+}
 
 #[derive(Clone, Copy)]
 enum AuditFormat {
@@ -101,6 +231,7 @@ impl VigieApp {
                 .into_any_element();
         };
         let report: &Report = &audit;
+        let focus = self.security_focus;
 
         let exports = div()
             .flex()
@@ -214,8 +345,9 @@ impl VigieApp {
             )
             .child(line(
                 format!(
-                    "{} écart(s) · {} sans écart détecté (vérification automatique partielle) · \
-                     {} non contrôlée(s) · {} à vérifier manuellement",
+                    "{} écart(s) détecté(s) · {} sans écart détecté · {} contrôle(s) non \
+                     effectué(s) · {} à vérifier manuellement. « Sans écart détecté » n'est pas une \
+                     preuve de conformité : la vérification automatique est partielle.",
                     a.failed, a.no_issue_found, a.not_checked, a.manual
                 ),
                 theme.ink,
@@ -238,17 +370,79 @@ impl VigieApp {
             .child(line(a.attribution, theme.ink_soft))
         });
 
-        div()
-            .flex()
-            .flex_col()
-            .gap(metrics::SPACE_4)
-            .child(exports)
-            .child(scores)
-            .children(checks)
-            .child(phases)
-            .children(cartography)
-            .children(asvs)
-            .into_any_element()
+        let page = div().flex().flex_col().gap(metrics::SPACE_4).when(
+            focus != SecurityFocus::All,
+            |this| {
+                this.child(
+                    div()
+                        .font_family(crate::theme::fonts::DISPLAY)
+                        .font_weight(FontWeight::BOLD)
+                        .text_size(metrics::TEXT_TITLE)
+                        .child(focus.title()),
+                )
+            },
+        );
+        let page =
+            match focus {
+                SecurityFocus::All => page
+                    .child(exports)
+                    .child(scores)
+                    .children(checks)
+                    .child(phases)
+                    .children(cartography)
+                    .children(asvs),
+                SecurityFocus::Asvs => page.children(asvs).when(report.asvs.is_none(), |this| {
+                    this.child(line(
+                        "Checklist ASVS non calculée pour cet audit.",
+                        theme.ink_muted,
+                    ))
+                }),
+                SecurityFocus::Cartography | SecurityFocus::AccessControl => {
+                    page.children(cartography).children(
+                        focus
+                            .phase()
+                            .map(|phase| self.phase_findings(report, phase, theme, cx)),
+                    )
+                }
+                SecurityFocus::Secrets | SecurityFocus::Llm => page.children(checks).children(
+                    focus
+                        .phase()
+                        .map(|phase| self.phase_findings(report, phase, theme, cx)),
+                ),
+                SecurityFocus::Findings => {
+                    let with_findings: Vec<Phase> = Phase::SECURITY
+                        .into_iter()
+                        .filter(|&p| report.findings.iter().any(|f| f.phase == p))
+                        .collect();
+                    page.child(line(
+                    format!(
+                        "{} constat(s) de sécurité, par phase. Cliquez sur un constat pour ouvrir \
+                         sa fiche (explication, correction, faux positif).",
+                        report.findings.iter().filter(|f| f.phase != Phase::Quality).count()
+                    ),
+                    theme.ink_muted,
+                ))
+                .children(checks)
+                .when(with_findings.is_empty(), |this| {
+                    this.child(line(
+                        "Aucun constat de sécurité sur le périmètre contrôlé (ce n'est pas une \
+                         preuve d'absence de faille).",
+                        theme.ink_muted,
+                    ))
+                })
+                .children(
+                    with_findings
+                        .into_iter()
+                        .map(|phase| self.phase_findings(report, phase, theme, cx)),
+                )
+                }
+            };
+        page.into_any_element()
+    }
+
+    /// Bouton « Rapport HTML » de la barre de statut.
+    pub(super) fn export_audit_html(&mut self, cx: &mut Context<Self>) {
+        self.export_audit(AuditFormat::Html, cx);
     }
 
     /// Exporte le rapport d'audit (HTML autonome ou SARIF) là où

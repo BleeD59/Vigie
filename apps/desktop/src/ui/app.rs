@@ -22,8 +22,11 @@ pub(super) const THEME_MODE: &str = "theme_mode";
 /// Écran affiché dans la fenêtre.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Screen {
-    /// Vue d'ensemble : une carte par projet.
+    /// Tous les projets : une carte par projet.
     Home,
+    /// Tableau de bord du projet sélectionné (notes, couverture, phases,
+    /// constats prioritaires), depuis le dernier audit.
+    Dashboard,
     /// Page d'un projet (note, catégories, gains rapides).
     Project,
     Rules,
@@ -137,6 +140,22 @@ pub struct VigieApp {
     window_title: String,
     /// Écran « Réglages ».
     pub(super) settings: super::settings::SettingsState,
+    /// Instantané du tableau de bord de chaque projet (dernier audit,
+    /// conservé entre deux lancements).
+    pub(super) dashboards: HashMap<PathBuf, model::dashboard::Snapshot>,
+    /// Partie de l'audit affichée par l'onglet Sécurité (menu latéral).
+    pub(super) security_focus: super::security::SecurityFocus,
+    /// Liste déroulante des projets de l'en-tête ouverte.
+    pub(super) project_menu_open: bool,
+    /// Menu latéral réduit aux icônes (choix mémorisé).
+    pub(super) sidebar_collapsed: bool,
+    /// Bases locales : revérification de la signature au démarrage.
+    pub(super) bases_status: super::shell::BasesStatus,
+    /// Opération réseau autorisée en cours (mise à jour d'un clone, des
+    /// bases) : l'en-tête n'affiche alors pas « Hors ligne ».
+    pub(super) network_activity: Option<SharedString>,
+    /// Résultat de la dernière actualisation d'un dépôt cloné.
+    pub(super) last_refresh: Option<SharedString>,
 }
 
 impl VigieApp {
@@ -186,13 +205,38 @@ impl VigieApp {
             rule_editor: None,
             window_title: String::new(),
             settings: Default::default(),
+            dashboards: HashMap::new(),
+            security_focus: Default::default(),
+            project_menu_open: false,
+            sidebar_collapsed: store::setting(super::shell::SIDEBAR_COLLAPSED, false),
+            bases_status: super::shell::BasesStatus::Checking,
+            network_activity: None,
+            last_refresh: None,
         };
+        app.dashboards = app
+            .projects
+            .iter()
+            .filter_map(|project| {
+                super::dashboard::load_snapshot(&project.path)
+                    .map(|snapshot| (project.path.clone(), snapshot))
+            })
+            .collect();
+        // Ouverture sur le tableau de bord du premier projet déjà audité.
+        if let Some(ix) = app
+            .projects
+            .iter()
+            .position(|project| app.dashboards.contains_key(&project.path))
+        {
+            app.selected_project = ix;
+            app.screen = Screen::Dashboard;
+        }
         app.score_history = app
             .projects
             .iter()
             .map(|project| (project.path.clone(), store::history(&project.path)))
             .collect();
         app.reset_selection();
+        app.verify_bases(cx);
         app.refresh_alerts(cx);
         app.dev_autostart(cx);
         // `--open <dossier>` (extension VS Code) : ajoute et affiche ce projet.
@@ -308,20 +352,31 @@ impl VigieApp {
         }
         self.selected_project = ix;
         self.reset_selection();
-        if self.report().is_none() || matches!(self.screen, Screen::Home | Screen::Project) {
+        if self.report().is_none()
+            || matches!(
+                self.screen,
+                Screen::Home | Screen::Project | Screen::Dashboard
+            )
+        {
             self.screen = self.project_screen();
         }
         cx.notify();
     }
 
-    /// Écran d'un projet : ses problèmes s'il a été analysé, sinon sa page
-    /// (pour lancer la première analyse).
+    /// Écran d'un projet : son tableau de bord s'il a été analysé, sinon sa
+    /// page (pour lancer la première analyse).
     pub(super) fn project_screen(&self) -> Screen {
         if self.report().is_some() {
-            Screen::Analysis
+            Screen::Dashboard
         } else {
             Screen::Project
         }
+    }
+
+    pub(super) fn open_dashboard(&mut self, cx: &mut Context<Self>) {
+        self.screen = self.project_screen();
+        self.project_menu_open = false;
+        cx.notify();
     }
 
     pub(super) fn open_analysis(&mut self, cx: &mut Context<Self>) {
@@ -413,11 +468,7 @@ impl VigieApp {
             self.selected_project = project_ix;
             self.reset_selection();
         }
-        self.screen = if self.report().is_some() {
-            Screen::Analysis
-        } else {
-            Screen::Project
-        };
+        self.screen = self.project_screen();
         cx.notify();
     }
 
@@ -464,6 +515,7 @@ impl VigieApp {
         };
         let removed = self.projects.remove(ix);
         self.forget_ide(&removed.path);
+        self.dashboards.remove(&removed.path);
         store::save_projects(&self.projects);
         self.alerts
             .retain(|alert| alert.project_path != removed.path);
@@ -561,6 +613,7 @@ impl Render for VigieApp {
         }
         let (scroll_id, content) = match self.screen {
             Screen::Home => ("home", self.render_overview(theme, cx)),
+            Screen::Dashboard => ("dashboard", self.render_dashboard(theme, cx)),
             Screen::Project => ("project", self.render_project_page(theme, cx)),
             Screen::Rules => ("rules", self.render_rules(theme, cx)),
             Screen::Analysis => ("analysis", self.render_analysis(theme, cx)),
@@ -571,7 +624,8 @@ impl Render for VigieApp {
         let title = format!(
             "Vigie — {}",
             match self.screen {
-                Screen::Home => "Vue d'ensemble".to_owned(),
+                Screen::Home => "Projets".to_owned(),
+                Screen::Dashboard => "Vue d'ensemble".to_owned(),
                 Screen::Project => self
                     .project()
                     .map_or_else(|| "Projet".to_owned(), |p| p.name.to_string()),
@@ -598,7 +652,9 @@ impl Render for VigieApp {
             .flatten();
         let dependency_modal = self.render_dependency_modal(theme, cx);
         let false_positive = self.render_false_positive(theme, cx);
-        let version = self.render_version(theme, cx);
+        let header = self.render_header(theme, cx);
+        let status_bar = self.render_app_status_bar(theme, cx);
+        let project_menu = self.render_project_menu(theme, cx);
         root.relative()
             .flex()
             // Un dossier peut être déposé n'importe où dans la fenêtre.
@@ -614,6 +670,7 @@ impl Render for VigieApp {
                     .h_full()
                     .flex()
                     .flex_col()
+                    .child(header)
                     .child(
                         div()
                             .id(SharedString::new_static(scroll_id))
@@ -627,12 +684,13 @@ impl Render for VigieApp {
                             .child(content),
                     )
                     // Analyse en cours : mémoire et processeur de Vigie.
-                    .children(self.render_resource_bar(theme)),
+                    .children(self.render_resource_bar(theme))
+                    .child(status_bar),
             )
+            .children(project_menu)
             .children(new_project)
             .children(rule_drawer)
             .children(dependency_modal)
             .children(false_positive)
-            .child(version)
     }
 }

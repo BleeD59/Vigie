@@ -40,6 +40,13 @@ pub(super) struct NewProjectModal {
     _subscription: Subscription,
 }
 
+impl NewProjectModal {
+    /// Clonage d'un dépôt en cours (accès réseau).
+    pub(super) fn is_cloning(&self) -> bool {
+        self.busy && self.step == Step::GitUrl
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     Choose,

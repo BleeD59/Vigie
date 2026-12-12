@@ -230,15 +230,18 @@ impl VigieApp {
                         .insert(path.clone(), store::history(&path));
                     store::save_dependencies(&path, &dependencies);
                     self.dependencies.insert(path.clone(), dependencies.clone());
+                    let snapshot = crate::model::dashboard::Snapshot::from_audit(&audit);
+                    super::dashboard::save_snapshot(&path, &snapshot);
+                    self.dashboards.insert(path.clone(), snapshot);
                     self.audits.insert(path.clone(), std::sync::Arc::new(audit));
                     let name = self.projects[ix].name.to_string();
                     self.projects[ix].report = Some(report);
                     if ix == self.selected_project {
                         self.reset_selection();
                         // Première analyse lancée depuis la page du projet : on
-                        // passe directement à ses problèmes.
+                        // passe directement à son tableau de bord.
                         if self.screen == super::app::Screen::Project {
-                            self.screen = super::app::Screen::Analysis;
+                            self.screen = super::app::Screen::Dashboard;
                         }
                     }
                     self.refresh_ide(&path, cx);

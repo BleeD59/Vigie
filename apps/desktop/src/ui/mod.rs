@@ -6,6 +6,7 @@ mod analysis_run;
 mod app;
 mod bases;
 mod components;
+mod dashboard;
 mod dependencies;
 mod dependency_modal;
 mod false_positive_modal;
@@ -23,6 +24,7 @@ mod rule_editor;
 mod rules;
 mod security;
 mod settings;
+mod shell;
 mod sidebar;
 mod versioning;
 // Version locale : ni compte, ni quota, ni mise à jour intégrée.
