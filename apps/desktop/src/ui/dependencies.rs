@@ -19,6 +19,9 @@ use crate::theme::{Theme, fonts, metrics};
 mod view;
 
 /// Paquets affichés par page.
+/// Largeur minimale de la colonne « Paquet » : le nom reste lisible quand
+/// la fenêtre est étroite (panneau de note ouvert).
+const NAME_MIN_W: gpui::Pixels = px(110.);
 const PAGE_SIZE: usize = 50;
 const EXPLANATION_MAX_WIDTH: gpui::Pixels = px(640.);
 const VERSION_W: gpui::Pixels = px(120.);
@@ -204,7 +207,7 @@ fn column_headers(theme: Theme) -> impl IntoElement {
         .py(metrics::SPACE_2)
         .text_size(metrics::TEXT_SM)
         .text_color(theme.ink_soft)
-        .child(div().flex_1().min_w_0().child("Paquet"))
+        .child(div().flex_1().min_w(NAME_MIN_W).child("Paquet"))
         .child(div().w(VERSION_W).flex_none().child("Version"))
         .child(div().w(KIND_W).flex_none().child("Type"))
         .child(div().w(ECOSYSTEM_W).flex_none().child("Écosystème"))
@@ -272,7 +275,7 @@ fn dependency_row(
         .child(
             div()
                 .flex_1()
-                .min_w_0()
+                .min_w(NAME_MIN_W)
                 .truncate()
                 .font_family(fonts::MONO)
                 .font_weight(FontWeight::MEDIUM)

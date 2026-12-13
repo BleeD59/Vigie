@@ -22,8 +22,15 @@ struct FileLogger {
 }
 
 impl Log for FileLogger {
+    /// Messages de Vigie jusqu'au niveau info ; bibliothèques (GPUI…) à
+    /// partir de l'avertissement seulement.
     fn enabled(&self, metadata: &Metadata) -> bool {
-        metadata.level() <= Level::Info
+        let max = if metadata.target().starts_with("vigie") {
+            Level::Info
+        } else {
+            Level::Warn
+        };
+        metadata.level() <= max
     }
 
     fn log(&self, record: &Record) {

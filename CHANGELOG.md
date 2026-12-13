@@ -7,6 +7,24 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Modifié
+- Note qualité : la CLI et l'app divisent par le même nombre de fichiers
+  (fichiers dont le contenu est lu) ; la CLI ne compte plus les Markdown,
+  images… parcourus mais non analysés.
+- Erreurs non bloquantes journalisées (façade `log`) : `vigie.log` dans le
+  dossier de données de l'app (aucune console sous Windows), sortie d'erreur
+  pour la CLI. Les requêtes SQL, lectures de fichiers et JSON en échec ne
+  passent plus inaperçus.
+- Règles plus précises : `swallowed-error` (Rust) ne relève `unwrap_or_default()`
+  que sur une opération faillible ; `no-unwrap-in-prod` reconnaît `concat!` de
+  littéraux et ignore les scripts `build.rs` ; `no_debug_print` limité au code
+  livré.
+- Refactorisation : lignes de plus de 120 caractères découpées, fonctions
+  longues ou complexes du moteur et de la CLI scindées, fichiers de plus de
+  500 lignes répartis en modules (éditeur de code, magasin local, vues).
+- Dépendances (app) : la colonne « Paquet » garde une largeur minimale quand
+  la fenêtre est étroite.
+
 ## [0.1.0-beta.5] — 2026-12-13
 
 ### Corrigé
