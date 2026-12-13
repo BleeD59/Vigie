@@ -22,9 +22,12 @@ Standard library uniquement. Toute erreur arrête le script (code != 0).
 import csv
 import io
 import json
+import os
 import re
+import shutil
 import sys
 import tarfile
+import tempfile
 import urllib.parse
 import urllib.request
 
@@ -96,40 +99,90 @@ def latest_stable(versions_rows):
     return {crate_id: num for crate_id, (_, num) in best.items()}
 
 
+def download(url, path, timeout=900):
+    """Télécharge `url` dans `path` par blocs (rien n'est gardé en mémoire)."""
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=timeout) as resp, open(path, "wb") as f:
+        shutil.copyfileobj(resp, f, 1 << 20)
+    print(f"{url}: {os.path.getsize(path) // (1 << 20)} Mo", file=sys.stderr, flush=True)
+
+
+class _Sequential(io.RawIOBase):
+    """Lecteur séquentiel d'un membre d'archive lue en flux (`r|gz`) :
+    TextIOWrapper exige `seekable()`, que ces membres n'ont pas."""
+
+    def __init__(self, member):
+        self.member = member
+
+    def readable(self):
+        return True
+
+    def readinto(self, buffer):
+        data = self.member.read(len(buffer))
+        buffer[: len(data)] = data
+        return len(data)
+
+
+def csv_rows(fileobj, wanted, optional=()):
+    """Lignes d'un CSV du dump réduites aux colonnes `wanted` (obligatoires)
+    puis `optional` ("" si la colonne manque), en tuples."""
+    text = io.TextIOWrapper(io.BufferedReader(_Sequential(fileobj), 1 << 20), encoding="utf-8", newline="")
+    reader = csv.reader(text)
+    header = next(reader)
+    missing = [c for c in wanted if c not in header]
+    if missing:
+        raise SystemExit(f"crates.io : colonnes absentes du dump : {missing}")
+    idx = [header.index(c) if c in header else None for c in (*wanted, *optional)]
+    for n, row in enumerate(reader, 1):
+        if n % 500_000 == 0:
+            print(f"  … {n} lignes", file=sys.stderr, flush=True)
+        yield tuple(row[i] if i is not None else "" for i in idx)
+
+
 def crates(out):
-    raw = get("https://static.crates.io/db-dump.tar.gz", timeout=900)
+    """Dump crates.io lu en flux : archive sur disque, lecture séquentielle
+    (`r|gz`), seules les colonnes utiles sont gardées. (La lecture en mémoire
+    de toute l'archive, `readme` compris, saturait le runner.)"""
     csv.field_size_limit(1 << 30)
     crates_rows, downloads, latest = None, {}, None
-    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
-        for member in tar:
-            if member.name.endswith("/data/crates.csv"):
-                text = tar.extractfile(member).read().decode("utf-8")
-                crates_rows = list(csv.DictReader(io.StringIO(text)))
-            elif member.name.endswith("/data/crate_downloads.csv"):
-                text = tar.extractfile(member).read().decode("utf-8")
-                for row in csv.DictReader(io.StringIO(text)):
-                    downloads[row["crate_id"]] = int(row["downloads"])
-            elif member.name.endswith("/data/versions.csv"):
-                stream = io.TextIOWrapper(tar.extractfile(member), encoding="utf-8")
-                latest = latest_stable(csv.DictReader(stream))
+    with tempfile.TemporaryDirectory() as tmp:
+        dump = os.path.join(tmp, "db-dump.tar.gz")
+        download("https://static.crates.io/db-dump.tar.gz", dump)
+        with tarfile.open(dump, mode="r|gz") as tar:
+            for member in tar:
+                if member.name.endswith("/data/crates.csv"):
+                    crates_rows = list(
+                        csv_rows(tar.extractfile(member), ["id", "name"], ["downloads"])
+                    )
+                elif member.name.endswith("/data/crate_downloads.csv"):
+                    for crate_id, count in csv_rows(
+                        tar.extractfile(member), ["crate_id", "downloads"]
+                    ):
+                        downloads[crate_id] = int(count)
+                elif member.name.endswith("/data/versions.csv"):
+                    print("crates.io : lecture de versions.csv", file=sys.stderr, flush=True)
+                    latest = latest_stable(
+                        {"crate_id": c, "num": n, "yanked": y}
+                        for c, n, y in csv_rows(
+                            tar.extractfile(member), ["crate_id", "num", "yanked"]
+                        )
+                    )
     if not crates_rows:
         raise SystemExit("crates.io : crates.csv introuvable dans le dump")
     if not latest:
         raise SystemExit("crates.io : versions.csv introuvable ou vide dans le dump")
-    names = [r["name"] for r in crates_rows]
-    write(f"{out}/crates-names.txt", names)
-    lines = [f"{r['name']}\t{latest[r['id']]}" for r in crates_rows if r["id"] in latest]
+    write(f"{out}/crates-names.txt", [name for _, name, _ in crates_rows])
+    lines = [f"{name}\t{latest[cid]}" for cid, name, _ in crates_rows if cid in latest]
     if len(lines) < 100_000:
         raise SystemExit(f"crates.io : seulement {len(lines)} dernières versions, liste incomplète")
     write(f"{out}/crates-latest.tsv", lines)
 
     def count(row):
-        if row.get("downloads"):
-            return int(row["downloads"])
-        return downloads.get(row["id"], 0)
+        cid, _, dl = row
+        return int(dl) if dl else downloads.get(cid, 0)
 
     ranked = sorted(crates_rows, key=count, reverse=True)
-    write(f"{out}/crates-popular.txt", [r["name"] for r in ranked[:5000]])
+    write(f"{out}/crates-popular.txt", [name for _, name, _ in ranked[:5000]])
 
 
 if __name__ == "__main__":
