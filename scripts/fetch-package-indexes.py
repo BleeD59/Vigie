@@ -10,16 +10,19 @@ Sources (vérifiées, voir docs/VERIFICATIONS.md) :
           application/vnd.pypi.simple.v1+json) ; populaires :
           https://hugovk.dev/top-pypi-packages/top-pypi-packages.min.json ;
 - crates.io : https://static.crates.io/db-dump.tar.gz (crates.csv, et
-          crate_downloads.csv si les téléchargements n'y sont pas).
+          crate_downloads.csv si les téléchargements n'y sont pas ;
+          versions.csv pour la dernière version stable non retirée).
 
 Usage : fetch-package-indexes.py <dossier de sortie>
-Écrit <eco>-names.txt et <eco>-popular.txt (un nom par ligne).
+Écrit <eco>-names.txt et <eco>-popular.txt (un nom par ligne), et
+crates-latest.tsv (`nom<TAB>version`).
 Standard library uniquement. Toute erreur arrête le script (code != 0).
 """
 
 import csv
 import io
 import json
+import re
 import sys
 import tarfile
 import urllib.parse
@@ -73,10 +76,30 @@ def pypi(out):
     write(f"{out}/pypi-popular.txt", [row["project"] for row in rows])
 
 
+# Version SemVer stable (sans pré-version ; métadonnées de build ignorées).
+STABLE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:\+.*)?$")
+
+
+def latest_stable(versions_rows):
+    """Dernière version stable non retirée par crate_id : {crate_id: num}."""
+    best = {}
+    for row in versions_rows:
+        if row.get("yanked") in ("t", "true", "True", "1"):
+            continue
+        m = STABLE.match(row["num"])
+        if not m:
+            continue
+        key = tuple(int(x) for x in m.groups())
+        current = best.get(row["crate_id"])
+        if current is None or key > current[0]:
+            best[row["crate_id"]] = (key, row["num"].split("+")[0])
+    return {crate_id: num for crate_id, (_, num) in best.items()}
+
+
 def crates(out):
     raw = get("https://static.crates.io/db-dump.tar.gz", timeout=900)
     csv.field_size_limit(1 << 30)
-    crates_rows, downloads = None, {}
+    crates_rows, downloads, latest = None, {}, None
     with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as tar:
         for member in tar:
             if member.name.endswith("/data/crates.csv"):
@@ -86,10 +109,19 @@ def crates(out):
                 text = tar.extractfile(member).read().decode("utf-8")
                 for row in csv.DictReader(io.StringIO(text)):
                     downloads[row["crate_id"]] = int(row["downloads"])
+            elif member.name.endswith("/data/versions.csv"):
+                stream = io.TextIOWrapper(tar.extractfile(member), encoding="utf-8")
+                latest = latest_stable(csv.DictReader(stream))
     if not crates_rows:
         raise SystemExit("crates.io : crates.csv introuvable dans le dump")
+    if not latest:
+        raise SystemExit("crates.io : versions.csv introuvable ou vide dans le dump")
     names = [r["name"] for r in crates_rows]
     write(f"{out}/crates-names.txt", names)
+    lines = [f"{r['name']}\t{latest[r['id']]}" for r in crates_rows if r["id"] in latest]
+    if len(lines) < 100_000:
+        raise SystemExit(f"crates.io : seulement {len(lines)} dernières versions, liste incomplète")
+    write(f"{out}/crates-latest.tsv", lines)
 
     def count(row):
         if row.get("downloads"):

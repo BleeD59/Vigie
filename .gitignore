@@ -18,3 +18,7 @@ dist/
 # Configuration MCP volontairement vulnérable du dépôt de test.
 !tests/fixtures/vulnerable-app/.vscode/
 *.log
+
+# Python
+__pycache__/
+*.pyc

@@ -108,12 +108,9 @@ pub fn audit(
         },
     };
     outcome.checks.push(lookup.check);
-    outcome.checks.push(CheckReport::new(
-        CHECK_OUTDATED,
-        "Dépendances obsolètes",
-        CheckStatus::Skipped,
-        "non vérifié : la dernière version publiée de chaque paquet n'est pas dans les bases locales",
-    ));
+    let (check, outdated) = outdated_check(source.bases(), &deps, freshness_days, now);
+    outcome.checks.push(check);
+    outcome.issues.extend(outdated);
 
     let advisories = lookup
         .advisories
@@ -126,6 +123,119 @@ pub fn audit(
     outcome.dependencies = deps;
     outcome.advisories = advisories;
     outcome
+}
+
+const OUTDATED_LABEL: &str = "Dépendances obsolètes";
+
+/// Dépendances directes en retard sur la dernière version stable publiée
+/// (index de paquets des bases locales). Seules les versions exactes
+/// (lockfile, version figée) sont comparées : pour une contrainte (`^1.2`),
+/// la version installée peut déjà être la dernière.
+fn outdated_check(
+    bases: &Bases,
+    deps: &[Dependency],
+    freshness_days: u32,
+    now: u64,
+) -> (CheckReport, Vec<(String, Issue)>) {
+    use crate::supply_chain::{PACKAGES_BASE, PACKAGES_FILE, index::PackageIndex};
+    let report =
+        |status, detail: String| CheckReport::new(CHECK_OUTDATED, OUTDATED_LABEL, status, detail);
+    let direct: Vec<&Dependency> = deps.iter().filter(|d| d.direct && d.resolved).collect();
+    if direct.is_empty() {
+        return (
+            report(
+                CheckStatus::Done,
+                "aucune dépendance directe à version exacte".into(),
+            ),
+            Vec::new(),
+        );
+    }
+    let state = bases.state(PACKAGES_BASE, PACKAGES_FILE, freshness_days, now);
+    let BaseState::Present { path, stale, .. } = &state else {
+        return (
+            report(
+                CheckStatus::Skipped,
+                format!("non vérifié : {}", state.describe(freshness_days)),
+            ),
+            Vec::new(),
+        );
+    };
+    let index = match PackageIndex::open(path) {
+        Ok(index) => index,
+        Err(e) => {
+            return (
+                report(CheckStatus::Skipped, format!("non vérifié : {e}")),
+                Vec::new(),
+            );
+        }
+    };
+
+    let mut issues = Vec::new();
+    let mut checked = 0;
+    let mut uncovered: std::collections::BTreeMap<&str, usize> = Default::default();
+    // Fichiers des dépendances non comparées : s'ils sont tous exclus par
+    // `.vigieignore` (jeux de test), le contrôle est complet (`IgnoreFile::settle`).
+    let mut uncovered_files: BTreeSet<String> = BTreeSet::new();
+    for dep in direct {
+        if !index.latest_covers(&dep.ecosystem) {
+            *uncovered.entry(dep.ecosystem.as_str()).or_default() += 1;
+            uncovered_files.insert(dep.source.clone());
+            continue;
+        }
+        checked += 1;
+        let latest = match index.latest(&dep.ecosystem, &dep.name) {
+            Ok(Some(latest)) => latest,
+            // Paquet absent du registre (privé, chemin local) : rien à comparer.
+            Ok(None) => continue,
+            Err(e) => {
+                return (
+                    report(CheckStatus::Degraded, format!("index illisible : {e}")),
+                    issues,
+                );
+            }
+        };
+        if version::compare(&dep.ecosystem, &dep.version, &latest) == Some(std::cmp::Ordering::Less)
+        {
+            issues.push((
+                dep.source.clone(),
+                Issue {
+                    rule: "outdated-dependency".into(),
+                    category: Category::Dependencies,
+                    severity: Severity::Info,
+                    message: format!(
+                        "{} ({}) : version {latest} disponible ({})",
+                        dep.name, dep.version, dep.ecosystem
+                    ),
+                    line: 0,
+                    column: 0,
+                },
+            ));
+        }
+    }
+    let stale = if *stale { " ; bases anciennes" } else { "" };
+    let check = if uncovered.is_empty() {
+        report(
+            CheckStatus::Done,
+            format!(
+                "{checked} dépendance(s) directe(s) comparée(s), {} en retard{stale}",
+                issues.len()
+            ),
+        )
+    } else {
+        let missing: Vec<String> = uncovered
+            .iter()
+            .map(|(eco, n)| format!("{eco} ({n})"))
+            .collect();
+        report(
+            CheckStatus::Degraded,
+            format!(
+                "{checked} dépendance(s) comparée(s) ; dernières versions inconnues des bases pour : {}{stale}",
+                missing.join(", ")
+            ),
+        )
+        .with_paths(uncovered_files.into_iter().collect())
+    };
+    (check, issues)
 }
 
 struct Lookup {
@@ -448,6 +558,91 @@ mod tests {
         let osv = check(&out, CHECK_OSV);
         assert_eq!(osv.status, CheckStatus::Degraded);
         assert!(osv.detail.contains("PyPI"), "{}", osv.detail);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// Bases avec un index de paquets connaissant la dernière version npm.
+    fn bases_with_latest(name: &str, date: u64, latest: &str) -> Bases {
+        use crate::supply_chain::{PACKAGES_BASE, PACKAGES_FILE, index::IndexBuilder};
+        let dir =
+            std::env::temp_dir().join(format!("vigie-sca-latest-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let list = dir.join("npm-latest.tsv");
+        std::fs::write(&list, latest).unwrap();
+        let mut b = IndexBuilder::create(&dir.join(PACKAGES_FILE)).unwrap();
+        b.add_latest("npm", &list).unwrap();
+        b.finish(date).unwrap();
+        let manifest = Manifest {
+            format: 1,
+            version: "t".into(),
+            created: date,
+            bases: vec![BaseEntry {
+                name: PACKAGES_BASE.into(),
+                date,
+                source: String::new(),
+                ecosystems: vec!["npm".into()],
+                files: vec![FileEntry {
+                    path: PACKAGES_FILE.into(),
+                    ..Default::default()
+                }],
+            }],
+        };
+        std::fs::write(
+            dir.join(MANIFEST),
+            serde_json::to_string(&manifest).unwrap(),
+        )
+        .unwrap();
+        Bases::open(&dir)
+    }
+
+    #[test]
+    fn outdated_direct_dependency_is_reported_with_the_latest_version() {
+        let root = project("outdated");
+        let now = 1_800_000_000;
+        let source = AdvisorySource::Local(bases_with_latest("old", now, "lodash\t4.17.21\n"));
+        let out = audit(Some(&root), &[], &source, 7, now);
+        let outdated = check(&out, CHECK_OUTDATED);
+        assert_eq!(outdated.status, CheckStatus::Done, "{}", outdated.detail);
+        let found: Vec<_> = out
+            .issues
+            .iter()
+            .filter(|(_, i)| i.rule == "outdated-dependency")
+            .collect();
+        assert_eq!(found.len(), 1);
+        assert!(
+            found[0].1.message.contains("4.17.21"),
+            "{}",
+            found[0].1.message
+        );
+        assert!(matches!(found[0].1.severity, Severity::Info));
+
+        // À jour : aucun constat.
+        let source = AdvisorySource::Local(bases_with_latest("new", now, "lodash\t4.17.15\n"));
+        let out = audit(Some(&root), &[], &source, 7, now);
+        assert!(
+            out.issues
+                .iter()
+                .all(|(_, i)| i.rule != "outdated-dependency")
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn outdated_check_is_partial_for_uncovered_ecosystems_and_skipped_without_bases() {
+        let root = project("outdated-unc");
+        std::fs::write(root.join("requirements.txt"), "django==3.0.0\n").unwrap();
+        let now = 1_800_000_000;
+        let source = AdvisorySource::Local(bases_with_latest("unc", now, "lodash\t4.17.21\n"));
+        let out = audit(Some(&root), &[], &source, 7, now);
+        let outdated = check(&out, CHECK_OUTDATED);
+        assert_eq!(outdated.status, CheckStatus::Degraded);
+        assert!(outdated.detail.contains("PyPI"), "{}", outdated.detail);
+        assert_eq!(outdated.paths, vec!["requirements.txt".to_owned()]);
+
+        let empty = Bases::open(&root.join("pas-de-bases"));
+        let out = audit(Some(&root), &[], &AdvisorySource::Local(empty), 7, now);
+        assert_eq!(check(&out, CHECK_OUTDATED).status, CheckStatus::Skipped);
         std::fs::remove_dir_all(&root).ok();
     }
 }
