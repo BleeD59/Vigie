@@ -17,6 +17,7 @@
 //!   au lieu d'une référence (`${env:…}`, `${input:…}`).
 
 use std::path::Path;
+use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::Value;
@@ -54,40 +55,36 @@ pub fn strip_jsonc(text: &str) -> String {
     trailing_commas(&comments(text))
 }
 
+/// Recopie le caractère `chars[i]` d'une chaîne JSON (et le suivant s'il est
+/// échappé) ; rend la position suivante et si la chaîne continue.
+fn copy_in_string(chars: &[char], i: usize, out: &mut String) -> (usize, bool) {
+    let c = chars[i];
+    out.push(c);
+    if c == '\\' && i + 1 < chars.len() {
+        out.push(chars[i + 1]);
+        return (i + 2, true);
+    }
+    (i + 1, c != '"')
+}
+
 /// Retire les commentaires hors des chaînes JSON.
 fn comments(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let (mut i, mut in_str) = (0, false);
     while i < chars.len() {
-        let c = chars[i];
         if in_str {
-            out.push(c);
-            if c == '\\' && i + 1 < chars.len() {
-                out.push(chars[i + 1]);
-                i += 2;
-                continue;
-            }
-            in_str = c != '"';
-            i += 1;
+            (i, in_str) = copy_in_string(&chars, i, &mut out);
             continue;
         }
+        let c = chars[i];
         match (c, chars.get(i + 1)) {
             ('/', Some('/')) => {
                 while i < chars.len() && chars[i] != '\n' {
                     i += 1;
                 }
             }
-            ('/', Some('*')) => {
-                i += 2;
-                while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
-                    if chars[i] == '\n' {
-                        out.push('\n');
-                    }
-                    i += 1;
-                }
-                i += 2;
-            }
+            ('/', Some('*')) => i = skip_block_comment(&chars, i + 2, &mut out),
             _ => {
                 in_str = c == '"';
                 out.push(c);
@@ -98,29 +95,35 @@ fn comments(text: &str) -> String {
     out
 }
 
+/// Saute un commentaire `/* … */` commencé avant `i` ; garde ses sauts de
+/// ligne. Rend la position qui suit le commentaire.
+fn skip_block_comment(chars: &[char], mut i: usize, out: &mut String) -> usize {
+    while i < chars.len() && !(chars[i] == '*' && chars.get(i + 1) == Some(&'/')) {
+        if chars[i] == '\n' {
+            out.push('\n');
+        }
+        i += 1;
+    }
+    i + 2
+}
+
 fn trailing_commas(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let (mut i, mut in_str) = (0, false);
     while i < chars.len() {
-        let c = chars[i];
         if in_str {
-            out.push(c);
-            if c == '\\' && i + 1 < chars.len() {
-                out.push(chars[i + 1]);
-                i += 2;
-                continue;
-            }
-            in_str = c != '"';
-            i += 1;
+            (i, in_str) = copy_in_string(&chars, i, &mut out);
             continue;
         }
-        if c == ',' {
+        let c = chars[i];
+        let closes = || {
             let next = chars[i + 1..].iter().find(|ch| !ch.is_whitespace());
-            if matches!(next, Some('}') | Some(']')) {
-                i += 1;
-                continue;
-            }
+            matches!(next, Some('}') | Some(']'))
+        };
+        if c == ',' && closes() {
+            i += 1;
+            continue;
         }
         in_str = c == '"';
         out.push(c);
@@ -297,6 +300,10 @@ const BROAD_ROOTS: &[&str] = &[
     "/home",
 ];
 
+static SECRET_KEY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(key|token|secret|password|passwd|pat|credential|auth)").expect("regex")
+});
+
 /// Analyse une configuration MCP (texte JSON/JSONC) : constats (ligne
 /// approximative : celle du nom du serveur).
 pub fn analyze(text: &str) -> Result<Vec<Issue>, String> {
@@ -310,147 +317,192 @@ pub fn analyze(text: &str) -> Result<Vec<Issue>, String> {
     let Some(servers) = servers else {
         return Ok(Vec::new());
     };
-    let secret_key =
-        Regex::new(r"(?i)(key|token|secret|password|passwd|pat|credential|auth)").expect("regex");
     let mut out = Vec::new();
     for (name, server) in servers {
-        let line = line_of(text, &format!("\"{name}\""));
-        let command = server.get("command").and_then(Value::as_str).unwrap_or("");
-        let args = strings(server.get("args"));
+        let ctx = Server {
+            name,
+            line: line_of(text, &format!("\"{name}\"")),
+            command: server.get("command").and_then(Value::as_str).unwrap_or(""),
+            args: strings(server.get("args")),
+        };
+        out.extend(ctx.unpinned_package());
+        out.extend(ctx.docker_issues());
+        out.extend(ctx.broad_filesystem());
+        out.extend(ctx.plaintext_remote(server));
+        out.extend(ctx.literal_secrets(server, text));
+    }
+    Ok(out)
+}
 
-        if let Some(pkg) = launched_package(command, &args)
-            && !is_local(&pkg)
-            && !pinned(&pkg)
-        {
-            out.push(issue(
+/// Un serveur de la configuration.
+struct Server<'a> {
+    name: &'a str,
+    line: usize,
+    command: &'a str,
+    args: Vec<String>,
+}
+
+impl Server<'_> {
+    /// Paquet lancé par `npx`, `uvx`… sans version exacte.
+    fn unpinned_package(&self) -> Option<Issue> {
+        let (name, command) = (self.name, self.command);
+        let pkg = launched_package(command, &self.args)?;
+        (!is_local(&pkg) && !pinned(&pkg)).then(|| {
+            issue(
                 "mcp-server-unpinned",
                 Severity::Warning,
                 format!(
                     "Serveur MCP « {name} » lancé via `{command} {pkg}` sans version exacte : la \
-                        prochaine version publiée \
-                     (ou un paquet compromis) s'exécutera avec vos droits — épinglez \
-                         `{pkg}@x.y.z` / `=={{x.y.z}}` [OWASP ASI04]"
+                     prochaine version publiée (ou un paquet compromis) s'exécutera avec vos \
+                     droits — épinglez `{pkg}@x.y.z` / `=={{x.y.z}}` [OWASP ASI04]"
                 ),
-                line,
+                self.line,
+            )
+        })
+    }
+
+    /// Conteneur : image sans empreinte, privilèges ou montages de l'hôte.
+    fn docker_issues(&self) -> Vec<Issue> {
+        let name = self.name;
+        let cmd_name = self
+            .command
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(self.command);
+        if !matches!(cmd_name, "docker" | "podman" | "docker.exe" | "podman.exe") {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        if let Some(image) = docker_image(&self.args).filter(|i| !i.contains("@sha256:")) {
+            out.push(issue(
+                "mcp-server-unpinned",
+                Severity::Warning,
+                format!(
+                    "Serveur MCP « {name} » : image `{image}` sans empreinte (`@sha256:…`) — son \
+                     contenu peut changer sans que la configuration change [OWASP ASI04]"
+                ),
+                self.line,
             ));
         }
-
-        let cmd_name = command.rsplit(['/', '\\']).next().unwrap_or(command);
-        if matches!(cmd_name, "docker" | "podman" | "docker.exe" | "podman.exe") {
-            if let Some(image) = docker_image(&args)
-                && !image.contains("@sha256:")
-            {
-                out.push(issue(
-                    "mcp-server-unpinned",
-                    Severity::Warning,
-                    format!(
-                        "Serveur MCP « {name} » : image `{image}` sans empreinte (`@sha256:…`) — \
-                            son contenu peut changer \
-                         sans que la configuration change [OWASP ASI04]"
-                    ),
-                    line,
-                ));
-            }
-            let joined = args.join(" ");
-            if joined.contains("--privileged")
-                || joined.contains("/var/run/docker.sock")
-                || args
-                    .iter()
-                    .any(|a| a.starts_with("/:/") || a == "--pid=host")
-                || joined.contains("--cap-add=ALL")
-                || joined.contains("--cap-add ALL")
-            {
-                out.push(issue(
-                    "mcp-docker-privileged",
-                    Severity::Error,
-                    format!(
-                        "Serveur MCP « {name} » : conteneur privilégié ou socket Docker / racine \
-                            de l'hôte monté — un outil \
-                         détourné prend le contrôle de la machine [OWASP ASI05, ASI03]"
-                    ),
-                    line,
-                ));
-            }
+        let joined = self.args.join(" ");
+        let host_mount = self
+            .args
+            .iter()
+            .any(|a| a.starts_with("/:/") || a == "--pid=host");
+        if host_mount
+            || [
+                "--privileged",
+                "/var/run/docker.sock",
+                "--cap-add=ALL",
+                "--cap-add ALL",
+            ]
+            .iter()
+            .any(|flag| joined.contains(flag))
+        {
+            out.push(issue(
+                "mcp-docker-privileged",
+                Severity::Error,
+                format!(
+                    "Serveur MCP « {name} » : conteneur privilégié ou socket Docker / racine de \
+                     l'hôte monté — un outil détourné prend le contrôle de la machine \
+                     [OWASP ASI05, ASI03]"
+                ),
+                self.line,
+            ));
         }
+        out
+    }
 
-        let is_fs = command.contains("server-filesystem")
-            || args.iter().any(|a| a.contains("server-filesystem"));
-        if is_fs {
-            let broad: Vec<&String> = args
-                .iter()
-                .filter(|a| {
-                    BROAD_ROOTS.contains(&a.trim_end_matches(['/', '\\']).trim())
-                        || BROAD_ROOTS.contains(&a.as_str())
-                })
-                .collect();
-            if let Some(root) = broad.first() {
-                out.push(issue(
-                    "mcp-filesystem-broad",
-                    Severity::Warning,
-                    format!(
-                        "Serveur MCP de fichiers « {name} » ouvert sur `{root}` : l'agent peut \
-                            lire et modifier tout le \
-                         disque ou le dossier personnel (clés SSH, jetons) — limitez-le au dossier du projet \
-                         [OWASP LLM03:2026, ASI02]"
-                    ),
-                    line,
-                ));
-            }
+    /// Serveur de fichiers ouvert sur tout le disque ou le dossier personnel.
+    fn broad_filesystem(&self) -> Option<Issue> {
+        let name = self.name;
+        let is_fs = self.command.contains("server-filesystem")
+            || self.args.iter().any(|a| a.contains("server-filesystem"));
+        if !is_fs {
+            return None;
         }
+        let root = self.args.iter().find(|a| {
+            BROAD_ROOTS.contains(&a.trim_end_matches(['/', '\\']).trim())
+                || BROAD_ROOTS.contains(&a.as_str())
+        })?;
+        Some(issue(
+            "mcp-filesystem-broad",
+            Severity::Warning,
+            format!(
+                "Serveur MCP de fichiers « {name} » ouvert sur `{root}` : l'agent peut lire et \
+                 modifier tout le disque ou le dossier personnel (clés SSH, jetons) — limitez-le \
+                 au dossier du projet [OWASP LLM03:2026, ASI02]"
+            ),
+            self.line,
+        ))
+    }
 
+    /// Serveur distant joint en HTTP non chiffré.
+    fn plaintext_remote(&self, server: &Value) -> Vec<Issue> {
+        let name = self.name;
         let mut urls: Vec<String> = ["url", "serverUrl", "endpoint"]
             .iter()
             .filter_map(|k| server.get(*k).and_then(Value::as_str).map(str::to_owned))
             .collect();
-        urls.extend(args.iter().filter(|a| a.starts_with("http://")).cloned());
-        for url in urls {
-            if url.starts_with("http://") && !is_local_host(&url) {
-                out.push(issue(
+        urls.extend(
+            self.args
+                .iter()
+                .filter(|a| a.starts_with("http://"))
+                .cloned(),
+        );
+        urls.into_iter()
+            .filter(|url| url.starts_with("http://") && !is_local_host(url))
+            .map(|url| {
+                issue(
                     "mcp-remote-plaintext",
                     Severity::Error,
                     format!(
-                        "Serveur MCP distant « {name} » en HTTP non chiffré ({url}) : jetons, requêtes et réponses \
-                         interceptables et modifiables — utilisez HTTPS"
+                        "Serveur MCP distant « {name} » en HTTP non chiffré ({url}) : jetons, \
+                         requêtes et réponses interceptables et modifiables — utilisez HTTPS"
                     ),
-                    line,
-                ));
-            }
-        }
+                    self.line,
+                )
+            })
+            .collect()
+    }
 
+    /// Secrets en clair dans `env` ou `headers`.
+    fn literal_secrets(&self, server: &Value, text: &str) -> Vec<Issue> {
+        let name = self.name;
+        let mut out = Vec::new();
         for field in ["env", "headers"] {
             let Some(map) = server.get(field).and_then(Value::as_object) else {
                 continue;
             };
-            for (key, value) in map {
-                let Some(value) = value.as_str() else {
-                    continue;
-                };
+            let values = map.iter().filter_map(|(k, v)| Some((k, v.as_str()?)));
+            for (key, value) in values {
                 let bearer = value
                     .strip_prefix("Bearer ")
                     .or_else(|| value.strip_prefix("bearer "));
                 let candidate = bearer.unwrap_or(value).trim();
-                let sensitive = secret_key.is_match(key) || bearer.is_some();
-                if sensitive
-                    && candidate.len() >= 8
-                    && !is_reference(candidate)
-                    && !is_placeholder(candidate)
+                let sensitive = SECRET_KEY.is_match(key) || bearer.is_some();
+                if !sensitive
+                    || candidate.len() < 8
+                    || is_reference(candidate)
+                    || is_placeholder(candidate)
                 {
-                    out.push(issue(
-                        "mcp-env-literal-secret",
-                        Severity::Error,
-                        format!(
-                            "Serveur MCP « {name} » : `{field}.{key}` contient une valeur en \
-                                clair dans un fichier versionné — \
-                             utilisez une référence (`${{env:{key}}}`, `${{input:…}}`) ; {}",
-                            crate::secrets::REVOKE
-                        ),
-                        line_of(text, &format!("\"{key}\"")),
-                    ));
+                    continue;
                 }
+                out.push(issue(
+                    "mcp-env-literal-secret",
+                    Severity::Error,
+                    format!(
+                        "Serveur MCP « {name} » : `{field}.{key}` contient une valeur en clair \
+                         dans un fichier versionné — utilisez une référence (`${{env:{key}}}`, \
+                         `${{input:…}}`) ; {}",
+                        crate::secrets::REVOKE
+                    ),
+                    line_of(text, &format!("\"{key}\"")),
+                ));
             }
         }
+        out
     }
-    Ok(out)
 }
 
 /// Configurations MCP sous `root`.
@@ -508,92 +560,4 @@ pub fn audit(root: Option<&Path>) -> Outcome {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn rules(text: &str) -> Vec<String> {
-        analyze(text).unwrap().into_iter().map(|i| i.rule).collect()
-    }
-
-    #[test]
-    fn recognizes_config_files() {
-        for p in [
-            ".mcp.json",
-            ".cursor/mcp.json",
-            ".vscode/mcp.json",
-            "claude_desktop_config.json",
-            "tools/mcp.json",
-        ] {
-            assert!(is_config(p), "{p}");
-        }
-        assert!(!is_config("package.json"));
-        assert!(!is_config("src/notmcp.json"));
-    }
-
-    #[test]
-    fn jsonc_comments_and_trailing_commas() {
-        let text = "{\n // c\n \"servers\": { \"a\": { \"url\": \"https://x//y\", /* b */ }, },\n}";
-        let v: Value = serde_json::from_str(&strip_jsonc(text)).unwrap();
-        assert_eq!(v["servers"]["a"]["url"], "https://x//y");
-    }
-
-    #[test]
-    fn unpinned_and_pinned_packages() {
-        let r = rules(
-            r#"{"mcpServers":{
-              "a":{"command":"npx","args":["-y","@modelcontextprotocol/server-github"]},
-              "b":{"command":"npx","args":["-y","@modelcontextprotocol/server-github@2025.4.8"]},
-              "c":{"command":"uvx","args":["mcp-server-fetch"]},
-              "d":{"command":"uvx","args":["mcp-server-fetch==2025.4.7"]},
-              "e":{"command":"npx","args":["-y","some-mcp@latest"]},
-              "f":{"command":"node","args":["./server.js"]},
-              "g":{"command":"docker","args":["run","-i","--rm","-e","TOKEN","ghcr.io/github/github-mcp-server"]},
-              "h":{"command":"docker","args":["run","-i","--rm","ghcr.io/x/y@sha256:abc"]}
-            }}"#,
-        );
-        assert_eq!(
-            r.iter().filter(|r| *r == "mcp-server-unpinned").count(),
-            4,
-            "{r:?}"
-        );
-    }
-
-    #[test]
-    fn broad_filesystem_plaintext_privileged_and_literal_secrets() {
-        let text = r#"{
-          "servers": {
-            "fs": {"command":"npx","args":["-y","@modelcontextprotocol/server-filesystem@2025.8.21","/"]},
-            "fs-ok": {"command":"npx",
-                      "args":["-y","@modelcontextprotocol/server-filesystem@2025.8.21","${workspaceFolder}"]},
-            "remote": {"type":"http","url":"http://mcp.example.com/mcp","headers":{"Authorization":"Bearer 7Hq2mZ9xLp4Rt8Vw"}},
-            "local": {"type":"http","url":"http://localhost:3000/mcp"},
-            "dock": {"command":"docker",
-                     "args":["run","--privileged","-v","/var/run/docker.sock:/var/run/docker.sock","img@sha256:1"]},
-            "env": {"command":"node","args":["s.js"],
-                    "env":{"API_KEY":"FAUX_JETON","OTHER":"${env:API_KEY}","DEBUG":"true"}}
-          }
-        }"#
-        // Jeton factice assemblé à l'exécution (pas de littéral à forte entropie
-        // dans les sources, que l'auto-audit signalerait).
-        .replace("FAUX_JETON", &["kQ9f", "8e7Zd6", "c5b4aW"].concat());
-        let r = rules(&text);
-        for rule in [
-            "mcp-filesystem-broad",
-            "mcp-remote-plaintext",
-            "mcp-docker-privileged",
-        ] {
-            assert_eq!(r.iter().filter(|x| *x == rule).count(), 1, "{rule} {r:?}");
-        }
-        assert_eq!(
-            r.iter().filter(|x| *x == "mcp-env-literal-secret").count(),
-            2,
-            "{r:?}"
-        );
-    }
-
-    #[test]
-    fn invalid_json_is_reported() {
-        assert!(analyze("{ nope").is_err());
-        assert!(analyze("{}").unwrap().is_empty());
-    }
-}
+mod tests;

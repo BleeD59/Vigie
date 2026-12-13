@@ -105,8 +105,22 @@ fn card(out: &mut String, title: &str, s: &ScoreCard) {
 
 pub fn render(report: &Report) -> String {
     let mut h = String::new();
+    head(&mut h, report);
+    cards(&mut h, report);
+    incomplete(&mut h, report);
+    cartography(&mut h, report);
+    phases(&mut h, report);
+    findings(&mut h, report);
+    asvs(&mut h, report);
+    suppressed(&mut h, report);
+    footer(&mut h);
+    h
+}
+
+/// En-tête du document et titre du rapport.
+fn head(h: &mut String, report: &Report) {
     let _ = write!(
-        h,
+        *h,
         "<!DOCTYPE html>\n<html lang=\"fr\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
          <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; \
@@ -116,7 +130,7 @@ pub fn render(report: &Report) -> String {
         escape(&report.target)
     );
     let _ = write!(
-        h,
+        *h,
         "<div class=\"brand\">{LOGO}<div><h1>VIGIE</h1><div class=\"sub\">Rapport d'audit de \
             sécurité du code</div></div></div>\
          <div class=\"meta\"><code>{}</code> · Vigie {} · {} · {} fichier(s) · hors ligne, sans IA</div>",
@@ -125,13 +139,16 @@ pub fn render(report: &Report) -> String {
         escape(&report.generated_at),
         report.files_analyzed
     );
+}
 
+/// Cartes des notes (et baseline).
+fn cards(h: &mut String, report: &Report) {
     h.push_str("<div class=\"cards\">");
-    card(&mut h, "Sécurité", &report.security);
-    card(&mut h, "Qualité (hors sécurité)", &report.quality);
+    card(h, "Sécurité", &report.security);
+    card(h, "Qualité (hors sécurité)", &report.quality);
     if let Some(b) = &report.baseline {
         let _ = write!(
-            h,
+            *h,
             "<div class=\"card\"><div class=\"g\">Baseline</div><div class=\"v\">{} <span \
                 class=\"g\">nouveau(x)</span></div>\
              <div class=\"meta\">{} déjà connu(s) · {} corrigé(s)</div></div>",
@@ -139,7 +156,10 @@ pub fn render(report: &Report) -> String {
         );
     }
     h.push_str("</div>");
+}
 
+/// Contrôles non effectués ou partiels.
+fn incomplete(h: &mut String, report: &Report) {
     let incomplete: Vec<_> = report.incomplete_checks().collect();
     if !incomplete.is_empty() {
         h.push_str("<h2>⚠️ Contrôles non effectués ou partiels</h2><div class=\"warnbox\"><ul>");
@@ -150,7 +170,7 @@ pub fn render(report: &Report) -> String {
                 ("warning", "partiel")
             };
             let _ = write!(
-                h,
+                *h,
                 "<li><strong class=\"{cls}\">{mark}</strong> — {} : {}</li>",
                 escape(&c.label),
                 escape(&c.detail)
@@ -158,7 +178,10 @@ pub fn render(report: &Report) -> String {
         }
         h.push_str("</ul></div>");
     }
+}
 
+/// Phase 0 : cartographie et matrice des points d'entrée.
+fn cartography(h: &mut String, report: &Report) {
     if let Some(c) = &report.cartography {
         let list = |v: &[String]| {
             if v.is_empty() {
@@ -173,7 +196,7 @@ pub fn render(report: &Report) -> String {
             .map(|(l, n)| format!("{l} ({n})"))
             .collect();
         let _ = write!(
-            h,
+            *h,
             "<h2>Phase 0 — Cartographie</h2><table><tbody>\
              <tr><th>Langages</th><td>{}</td></tr><tr><th>Frameworks</th><td>{}</td></tr>\
              <tr><th>Services et SDK</th><td>{}</td></tr><tr><th>Infrastructure</th><td>{}</td></tr>\
@@ -199,7 +222,7 @@ pub fn render(report: &Report) -> String {
                     crate::cartography::Guard::Unknown => "meta",
                 };
                 let _ = write!(
-                    h,
+                    *h,
                     "<tr><td>{}</td><td><code>{}</code></td><td><code>{}:{}</code></td><td \
                         class=\"{cls}\">{}</td></tr>",
                     escape(&r.method),
@@ -212,14 +235,17 @@ pub fn render(report: &Report) -> String {
             h.push_str("</tbody></table></details>");
         }
     }
+}
 
+/// Constats par phase.
+fn phases(h: &mut String, report: &Report) {
     h.push_str(
         "<h2>Par phase</h2><table><thead><tr><th>Phase</th><th>Erreurs</th>\
          <th>Avertissements</th><th>Infos</th></tr></thead><tbody>",
     );
     for p in &report.by_phase {
         let _ = write!(
-            h,
+            *h,
             "<tr><td>{}</td><td class=\"error\">{}</td><td class=\"warning\">{}</td><td class=\"info\">{}</td></tr>",
             escape(p.label),
             p.errors,
@@ -228,8 +254,11 @@ pub fn render(report: &Report) -> String {
         );
     }
     h.push_str("</tbody></table>");
+}
 
-    let _ = write!(h, "<h2>Constats ({})</h2>", report.findings.len());
+/// Tableau des constats.
+fn findings(h: &mut String, report: &Report) {
+    let _ = write!(*h, "<h2>Constats ({})</h2>", report.findings.len());
     if report.findings.is_empty() {
         h.push_str("<p class=\"okc\">Aucun constat sur le périmètre effectivement contrôlé.</p>");
     } else {
@@ -239,7 +268,7 @@ pub fn render(report: &Report) -> String {
         );
         for f in &report.findings {
             let _ = write!(
-                h,
+                *h,
                 "<tr><td class=\"sev \
                     {}\">{}{}</td><td>{}</td><td><code>{}:{}</code></td><td><code>{}</code>{}</td><td>{}</td></tr>",
                 sev_class(&f.severity),
@@ -262,10 +291,13 @@ pub fn render(report: &Report) -> String {
         }
         h.push_str("</tbody></table>");
     }
+}
 
+/// Checklist OWASP ASVS.
+fn asvs(h: &mut String, report: &Report) {
     if let Some(list) = &report.asvs {
         let _ = write!(
-            h,
+            *h,
             "<h2>Checklist OWASP ASVS {} — niveau L{}</h2><p class=\"meta\">{} écart(s) · {} \
                 sans écart détecté (vérification automatique partielle) · {} non contrôlée(s) · \
                 {} à vérifier manuellement</p>\
@@ -286,7 +318,7 @@ pub fn render(report: &Report) -> String {
                 crate::asvs::Status::Manual => "meta",
             };
             let _ = write!(
-                h,
+                *h,
                 "<tr><td><strong>{}</strong> {}<div class=\"meta\">{} › \
                     {}</div></td><td>L{}</td><td \
                     class=\"{cls}\">{}</td><td><code>{}</code></td></tr>",
@@ -300,15 +332,18 @@ pub fn render(report: &Report) -> String {
             );
         }
         let _ = write!(
-            h,
+            *h,
             "</tbody></table><p class=\"meta\">{}</p>",
             escape(list.attribution)
         );
     }
+}
 
+/// Exclusions de `.vigieignore` appliquées.
+fn suppressed(h: &mut String, report: &Report) {
     if !report.suppressed.is_empty() {
         let _ = write!(
-            h,
+            *h,
             "<h2>Exclusions appliquées \
                 ({})</h2><table><thead><tr><th>Emplacement</th><th>Règle</th><th>Justification</th><th>Expire \
                 le</th></tr></thead><tbody>",
@@ -316,7 +351,7 @@ pub fn render(report: &Report) -> String {
         );
         for s in &report.suppressed {
             let _ = write!(
-                h,
+                *h,
                 "<tr><td><code>{}:{}</code></td><td><code>{}</code></td><td>{}</td><td>{}</td></tr>",
                 escape(&s.finding.path),
                 s.finding.line,
@@ -327,13 +362,15 @@ pub fn render(report: &Report) -> String {
         }
         h.push_str("</tbody></table>");
     }
+}
 
+/// Pied de page et fin du document.
+fn footer(h: &mut String) {
     h.push_str(
         "<footer>Un constat est un signal à vérifier, pas une preuve d'exploitation. \
          L'absence de constat ne vaut que pour les contrôles effectués. \
          Vigie est un fork de Herald (async-herald), AGPL-3.0-only.</footer></main></body></html>\n",
     );
-    h
 }
 
 #[cfg(test)]

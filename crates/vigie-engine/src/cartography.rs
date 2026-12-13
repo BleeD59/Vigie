@@ -197,155 +197,174 @@ fn next_route(path: &str) -> Option<String> {
 
 /// Points d'entrée HTTP d'un fichier.
 pub fn routes_of(path: &str, code: &str) -> Vec<Route> {
-    let mut out = Vec::new();
-    let lang = Language::from_path(path);
-    let file_guard = AUTH_WORD.is_match(code);
-    match lang {
+    match Language::from_path(path) {
         Some(Language::JavaScript | Language::TypeScript) => {
-            let global = EXPRESS_GLOBAL
-                .captures_iter(code)
-                .any(|c| AUTH_WORD.is_match(&c[2]));
-            for c in EXPRESS.captures_iter(code) {
-                let m = c.get_match();
-                let guard = if AUTH_WORD.is_match(&c[4]) {
-                    Guard::Visible
-                } else if global {
-                    Guard::Global
-                } else {
-                    Guard::None
-                };
-                out.push(Route {
-                    method: c[2].to_uppercase(),
-                    path: c[3].to_owned(),
-                    file: path.to_owned(),
-                    line: line_of(code, m.start()),
-                    framework: "Express/Fastify/Hono",
-                    guard,
-                });
-            }
-            if let Some(route) = next_route(path) {
-                let methods: Vec<String> = if path.contains("pages/api/") {
-                    vec!["ANY".into()]
-                } else {
-                    NEXT_EXPORT
-                        .captures_iter(code)
-                        .map(|c| c[1].to_owned())
-                        .collect()
-                };
-                for method in methods {
-                    out.push(Route {
-                        method,
-                        path: route.clone(),
-                        file: path.to_owned(),
-                        line: 1,
-                        framework: "Next.js",
-                        guard: if file_guard {
-                            Guard::Visible
-                        } else {
-                            Guard::None
-                        },
-                    });
-                }
-            }
+            let mut out = express_routes(path, code);
+            out.extend(next_routes(path, code));
+            out
         }
         Some(Language::Python) => {
-            let lines: Vec<&str> = code.lines().collect();
-            for (i, line) in lines.iter().enumerate() {
-                let Some(c) = PY_DECORATOR.captures(line) else {
-                    continue;
-                };
-                let verb = &c[2];
-                let methods: Vec<String> = if verb == "route" || verb == "api_route" {
-                    PY_METHODS
-                        .captures(&c[4])
-                        .map(|m| {
-                            m[1].split(',')
-                                .map(|s| s.trim().trim_matches(['"', '\'']).to_uppercase())
-                                .filter(|s| !s.is_empty())
-                                .collect()
-                        })
-                        .unwrap_or_else(|| vec!["GET".into()])
-                } else {
-                    vec![verb.to_uppercase()]
-                };
-                // Décorateurs voisins et signature de la fonction.
-                let window: String =
-                    lines[i.saturating_sub(3)..(i + 6).min(lines.len())].join("\n");
-                let guard = if AUTH_WORD.is_match(&c[4]) || AUTH_WORD.is_match(&window) {
-                    Guard::Visible
-                } else {
-                    Guard::None
-                };
-                for method in methods {
-                    out.push(Route {
-                        method,
-                        path: c[3].to_owned(),
-                        file: path.to_owned(),
-                        line: i + 1,
-                        framework: "Flask/FastAPI",
-                        guard,
-                    });
-                }
-            }
+            let mut out = python_routes(path, code);
             if path.ends_with("urls.py") {
-                static DJANGO: LazyLock<Regex> = LazyLock::new(|| {
-                    Regex::new(r#"\b(?:re_)?path\(\s*r?['"]([^'"]*)['"]"#).expect("regex")
-                });
-                for c in DJANGO.captures_iter(code) {
-                    let m = c.get_match();
-                    out.push(Route {
-                        method: "ANY".into(),
-                        path: format!("/{}", c[1].trim_start_matches('^')),
-                        file: path.to_owned(),
-                        line: line_of(code, m.start()),
-                        framework: "Django",
-                        guard: Guard::Unknown,
-                    });
-                }
+                out.extend(django_routes(path, code));
             }
+            out
         }
-        Some(Language::Java | Language::Kotlin) => {
-            for c in SPRING.captures_iter(code) {
-                let m = c.get_match();
-                let start = m.start().saturating_sub(300);
-                let around = &code[start..(m.end() + 300).min(code.len())];
-                out.push(Route {
-                    method: match &c[1] {
-                        "Request" => "ANY".into(),
-                        v => v.to_uppercase(),
-                    },
-                    path: c[2].to_owned(),
+        Some(Language::Java | Language::Kotlin) => spring_routes(path, code),
+        Some(Language::Php) => laravel_routes(path, code),
+        _ => Vec::new(),
+    }
+}
+
+fn visible_or(guarded: bool, otherwise: Guard) -> Guard {
+    if guarded { Guard::Visible } else { otherwise }
+}
+
+/// Express, Fastify, Hono : `app.get('/x', …)`.
+fn express_routes(path: &str, code: &str) -> Vec<Route> {
+    let global = EXPRESS_GLOBAL
+        .captures_iter(code)
+        .any(|c| AUTH_WORD.is_match(&c[2]));
+    let fallback = if global { Guard::Global } else { Guard::None };
+    EXPRESS
+        .captures_iter(code)
+        .map(|c| Route {
+            method: c[2].to_uppercase(),
+            path: c[3].to_owned(),
+            file: path.to_owned(),
+            line: line_of(code, c.get_match().start()),
+            framework: "Express/Fastify/Hono",
+            guard: visible_or(AUTH_WORD.is_match(&c[4]), fallback),
+        })
+        .collect()
+}
+
+/// Next.js : route d'après le chemin, méthodes exportées.
+fn next_routes(path: &str, code: &str) -> Vec<Route> {
+    let Some(route) = next_route(path) else {
+        return Vec::new();
+    };
+    let methods: Vec<String> = if path.contains("pages/api/") {
+        vec!["ANY".into()]
+    } else {
+        NEXT_EXPORT
+            .captures_iter(code)
+            .map(|c| c[1].to_owned())
+            .collect()
+    };
+    let guard = visible_or(AUTH_WORD.is_match(code), Guard::None);
+    methods
+        .into_iter()
+        .map(|method| Route {
+            method,
+            path: route.clone(),
+            file: path.to_owned(),
+            line: 1,
+            framework: "Next.js",
+            guard,
+        })
+        .collect()
+}
+
+/// Méthodes d'un décorateur Flask/FastAPI (`route(..., methods=[...])`).
+fn decorator_methods(verb: &str, args: &str) -> Vec<String> {
+    if verb != "route" && verb != "api_route" {
+        return vec![verb.to_uppercase()];
+    }
+    PY_METHODS
+        .captures(args)
+        .map(|m| {
+            m[1].split(',')
+                .map(|s| s.trim().trim_matches(['"', '\'']).to_uppercase())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_else(|| vec!["GET".into()])
+}
+
+/// Flask, FastAPI : décorateurs de route.
+fn python_routes(path: &str, code: &str) -> Vec<Route> {
+    let lines: Vec<&str> = code.lines().collect();
+    let mut out = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let Some(c) = PY_DECORATOR.captures(line) else {
+            continue;
+        };
+        // Décorateurs voisins et signature de la fonction.
+        let window: String = lines[i.saturating_sub(3)..(i + 6).min(lines.len())].join("\n");
+        let guard = visible_or(
+            AUTH_WORD.is_match(&c[4]) || AUTH_WORD.is_match(&window),
+            Guard::None,
+        );
+        out.extend(
+            decorator_methods(&c[2], &c[4])
+                .into_iter()
+                .map(|method| Route {
+                    method,
+                    path: c[3].to_owned(),
                     file: path.to_owned(),
-                    line: line_of(code, m.start()),
-                    framework: "Spring",
-                    guard: if AUTH_WORD.is_match(around) {
-                        Guard::Visible
-                    } else {
-                        Guard::Unknown
-                    },
-                });
-            }
-        }
-        Some(Language::Php) => {
-            for c in LARAVEL.captures_iter(code) {
-                let m = c.get_match();
-                out.push(Route {
-                    method: c[1].to_uppercase(),
-                    path: c[2].to_owned(),
-                    file: path.to_owned(),
-                    line: line_of(code, m.start()),
-                    framework: "Laravel",
-                    guard: if AUTH_WORD.is_match(&c[3]) {
-                        Guard::Visible
-                    } else {
-                        Guard::Unknown
-                    },
-                });
-            }
-        }
-        _ => {}
+                    line: i + 1,
+                    framework: "Flask/FastAPI",
+                    guard,
+                }),
+        );
     }
     out
+}
+
+/// Django : `path(...)` d'un `urls.py`.
+fn django_routes(path: &str, code: &str) -> Vec<Route> {
+    static DJANGO: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"\b(?:re_)?path\(\s*r?['"]([^'"]*)['"]"#).expect("regex"));
+    DJANGO
+        .captures_iter(code)
+        .map(|c| Route {
+            method: "ANY".into(),
+            path: format!("/{}", c[1].trim_start_matches('^')),
+            file: path.to_owned(),
+            line: line_of(code, c.get_match().start()),
+            framework: "Django",
+            guard: Guard::Unknown,
+        })
+        .collect()
+}
+
+/// Spring : annotations `@GetMapping("/x")`…
+fn spring_routes(path: &str, code: &str) -> Vec<Route> {
+    SPRING
+        .captures_iter(code)
+        .map(|c| {
+            let m = c.get_match();
+            let start = m.start().saturating_sub(300);
+            let around = &code[start..(m.end() + 300).min(code.len())];
+            Route {
+                method: match &c[1] {
+                    "Request" => "ANY".into(),
+                    v => v.to_uppercase(),
+                },
+                path: c[2].to_owned(),
+                file: path.to_owned(),
+                line: line_of(code, m.start()),
+                framework: "Spring",
+                guard: visible_or(AUTH_WORD.is_match(around), Guard::Unknown),
+            }
+        })
+        .collect()
+}
+
+/// Laravel : `Route::get('/x', …)`.
+fn laravel_routes(path: &str, code: &str) -> Vec<Route> {
+    LARAVEL
+        .captures_iter(code)
+        .map(|c| Route {
+            method: c[1].to_uppercase(),
+            path: c[2].to_owned(),
+            file: path.to_owned(),
+            line: line_of(code, c.get_match().start()),
+            framework: "Laravel",
+            guard: visible_or(AUTH_WORD.is_match(&c[3]), Guard::Unknown),
+        })
+        .collect()
 }
 
 fn manifest_packages(root: &Path, rel: &str) -> Vec<String> {
@@ -396,6 +415,76 @@ fn manifest_packages(root: &Path, rel: &str) -> Vec<String> {
     }
 }
 
+const MANIFESTS: &[&str] = &[
+    "package.json",
+    "composer.json",
+    "requirements.txt",
+    "pyproject.toml",
+    "Cargo.toml",
+    "go.mod",
+    "Gemfile",
+];
+
+/// Infrastructure reconnue d'après un fichier du projet.
+fn infrastructure_of(path: &str, name: &str) -> Option<&'static str> {
+    let yaml = name.ends_with(".yaml") || name.ends_with(".yml");
+    let k8s = path.contains("k8s/") || path.contains("kubernetes/") || path.contains("helm/");
+    Some(match name {
+        "Dockerfile" => "Docker",
+        _ if name.ends_with(".dockerfile") => "Docker",
+        _ if name.starts_with("docker-compose") || name.starts_with("compose.") => "Docker Compose",
+        _ if name.ends_with(".tf") => "Terraform",
+        _ if path.starts_with(".github/workflows/") => "GitHub Actions",
+        ".gitlab-ci.yml" => "GitLab CI",
+        "vercel.json" => "Vercel",
+        "netlify.toml" => "Netlify",
+        _ if yaml && k8s => "Kubernetes",
+        _ => return None,
+    })
+}
+
+/// Service (BaaS, MCP) reconnu d'après un fichier du projet.
+fn service_of(path: &str, name: &str) -> Option<&'static str> {
+    if path.contains("supabase/") {
+        Some("Supabase")
+    } else if name == "firestore.rules" || name == "firebase.json" {
+        Some("Firebase")
+    } else if crate::mcp::is_config(path) {
+        Some("Configuration MCP")
+    } else {
+        None
+    }
+}
+
+/// Frameworks, services et infrastructure d'après les fichiers du projet.
+fn detect_stack(root: &Path, c: &mut Cartography) {
+    use std::collections::BTreeSet;
+    let all = crate::baas::files(root);
+    let mut frameworks = BTreeSet::new();
+    let mut services = BTreeSet::new();
+    let manifests = all
+        .iter()
+        .filter(|f| MANIFESTS.contains(&f.rsplit('/').next().unwrap_or(f)));
+    for rel in manifests {
+        for pkg in manifest_packages(root, rel) {
+            match PACKAGES.iter().find(|(p, _, _)| *p == pkg) {
+                Some((_, label, true)) => frameworks.insert((*label).to_owned()),
+                Some((_, label, false)) => services.insert((*label).to_owned()),
+                None => false,
+            };
+        }
+    }
+    let mut infra = BTreeSet::new();
+    for f in &all {
+        let name = f.rsplit('/').next().unwrap_or(f);
+        infra.extend(infrastructure_of(f, name));
+        services.extend(service_of(f, name).map(str::to_owned));
+    }
+    c.frameworks = frameworks.into_iter().collect();
+    c.services = services.into_iter().collect();
+    c.infrastructure = infra.into_iter().map(str::to_owned).collect();
+}
+
 /// Cartographie du projet.
 pub fn map(root: Option<&Path>, files: &[FileInput]) -> Cartography {
     let mut c = Cartography::default();
@@ -410,73 +499,7 @@ pub fn map(root: Option<&Path>, files: &[FileInput]) -> Cartography {
         c.routes.extend(routes_of(&rel, &f.code));
     }
     if let Some(root) = root {
-        let all = crate::baas::files(root);
-        let mut frameworks = std::collections::BTreeSet::new();
-        let mut services = std::collections::BTreeSet::new();
-        for rel in all.iter().filter(|f| {
-            matches!(
-                f.rsplit('/').next().unwrap_or(f),
-                "package.json"
-                    | "composer.json"
-                    | "requirements.txt"
-                    | "pyproject.toml"
-                    | "Cargo.toml"
-                    | "go.mod"
-                    | "Gemfile"
-            )
-        }) {
-            for pkg in manifest_packages(root, rel) {
-                if let Some((_, label, is_fw)) = PACKAGES.iter().find(|(p, _, _)| *p == pkg) {
-                    if *is_fw {
-                        frameworks.insert((*label).to_owned());
-                    } else {
-                        services.insert((*label).to_owned());
-                    }
-                }
-            }
-        }
-        let mut infra = std::collections::BTreeSet::new();
-        for f in &all {
-            let name = f.rsplit('/').next().unwrap_or(f);
-            if name == "Dockerfile" || name.ends_with(".dockerfile") {
-                infra.insert("Docker");
-            }
-            if name.starts_with("docker-compose") || name.starts_with("compose.") {
-                infra.insert("Docker Compose");
-            }
-            if name.ends_with(".tf") {
-                infra.insert("Terraform");
-            }
-            if f.starts_with(".github/workflows/") {
-                infra.insert("GitHub Actions");
-            }
-            if name == ".gitlab-ci.yml" {
-                infra.insert("GitLab CI");
-            }
-            if f.contains("supabase/") {
-                services.insert("Supabase".into());
-            }
-            if name == "firestore.rules" || name == "firebase.json" {
-                services.insert("Firebase".into());
-            }
-            if crate::mcp::is_config(f) {
-                services.insert("Configuration MCP".into());
-            }
-            if name == "vercel.json" {
-                infra.insert("Vercel");
-            }
-            if name == "netlify.toml" {
-                infra.insert("Netlify");
-            }
-            if (name.ends_with(".yaml") || name.ends_with(".yml"))
-                && (f.contains("k8s/") || f.contains("kubernetes/") || f.contains("helm/"))
-            {
-                infra.insert("Kubernetes");
-            }
-        }
-        c.frameworks = frameworks.into_iter().collect();
-        c.services = services.into_iter().collect();
-        c.infrastructure = infra.into_iter().map(str::to_owned).collect();
+        detect_stack(root, &mut c);
     }
     c.routes
         .sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));
@@ -484,65 +507,4 @@ pub fn map(root: Option<&Path>, files: &[FileInput]) -> Cartography {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn express_routes_and_guards() {
-        let code = "const app = express();\napp.get('/health', (req, res) => \
-            res.send('ok'));\napp.post('/factures', requireAuth, \
-            creer);\nrouter.delete(\"/factures/:id\", supprimer);\n";
-        let r = routes_of("src/server.js", code);
-        assert_eq!(r.len(), 3);
-        assert_eq!(
-            (r[0].method.as_str(), r[0].path.as_str(), r[0].guard),
-            ("GET", "/health", Guard::None)
-        );
-        assert_eq!(r[1].guard, Guard::Visible);
-        assert_eq!(r[2].line, 4);
-        let global = routes_of("s.js", "app.use(authMiddleware);\napp.get('/x', h);\n");
-        assert_eq!(global[0].guard, Guard::Global);
-    }
-
-    #[test]
-    fn python_and_next_routes() {
-        let code = "@app.post(\"/items\")\nasync def create(item: Item, \
-            user=Depends(get_current_user)):\n    pass\n\n@bp.route('/admin', \
-            methods=['GET', 'POST'])\ndef admin():\n    pass\n";
-        let r = routes_of("api/main.py", code);
-        assert_eq!(r.len(), 3);
-        assert_eq!(r[0].guard, Guard::Visible);
-        assert_eq!(r[1].method, "GET");
-        assert_eq!(r[2].method, "POST");
-        let n = routes_of(
-            "web/app/api/(prive)/factures/[id]/route.ts",
-            "export async function GET(req) {}\nexport async function DELETE(req) {}\n",
-        );
-        assert_eq!(n.len(), 2);
-        assert_eq!(n[0].path, "/api/factures/[id]");
-        assert_eq!(n[0].guard, Guard::None);
-        let p = routes_of(
-            "pages/api/users/index.ts",
-            "export default function h(req, res) { const s = await getServerSession(); }",
-        );
-        assert_eq!(p[0].path, "/api/users");
-        assert_eq!(p[0].guard, Guard::Visible);
-    }
-
-    #[test]
-    fn spring_and_laravel() {
-        let r = routes_of(
-            "A.java",
-            "@PreAuthorize(\"hasRole('ADMIN')\")\n@DeleteMapping(\"/users/{id}\")\npublic void del() {}",
-        );
-        assert_eq!(r[0].method, "DELETE");
-        assert_eq!(r[0].guard, Guard::Visible);
-        let l = routes_of(
-            "routes/web.php",
-            "Route::post('/pay', [Pay::class, 'go'])->middleware('auth');\nRoute::get('/', fn() => view('home'));",
-        );
-        assert_eq!(l.len(), 2);
-        assert_eq!(l[0].guard, Guard::Visible);
-        assert_eq!(l[1].guard, Guard::Unknown);
-    }
-}
+mod tests;
