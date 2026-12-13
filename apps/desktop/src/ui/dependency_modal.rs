@@ -346,7 +346,10 @@ impl VigieApp {
         });
 
         let output = modal.run.as_ref().map(|_| {
-            let text = modal.output.lock().map(|t| t.clone()).unwrap_or_default();
+            let text = modal
+                .output
+                .lock()
+                .map_or_else(|poisoned| poisoned.into_inner().clone(), |t| t.clone());
             div()
                 .id("dependency-modal-output")
                 .max_h(OUTPUT_MAX_H)

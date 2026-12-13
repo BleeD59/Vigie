@@ -19,3 +19,9 @@ path = "crates/vigie-engine/src/mcp.rs"
 fingerprint = "98da99f21fe17832cb763b4746e85ba3"
 reason = "Valeur factice d'un test unitaire de l'audit MCP (commit 011eaac), écrite pour le test : aucun service réel derrière"
 expires = "2027-12-31"
+
+[[ignore]]
+rule = "no_debug_print"
+path = "crates/vigie-cli/src/main.rs"
+reason = "Messages d'erreur de la CLI sur la sortie d'erreur (stderr), destinés à l'utilisateur : ce ne sont pas des traces de débogage"
+expires = "2027-12-31"

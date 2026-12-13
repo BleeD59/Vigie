@@ -46,7 +46,7 @@ impl Parser<'_> {
             }
         }
         self.ws();
-        self.expect('{')?;
+        self.consume('{')?;
 
         self.ws();
         match self.ident()?.as_str() {
@@ -71,7 +71,7 @@ impl Parser<'_> {
         }
 
         self.ws();
-        self.expect('}')?;
+        self.consume('}')?;
 
         // Compile the query for each language of this variant (same source,
         // different grammar).
@@ -99,7 +99,7 @@ impl Parser<'_> {
         message: &mut String,
     ) -> Result<(), String> {
         self.ws();
-        self.expect('{')?;
+        self.consume('{')?;
         loop {
             self.ws();
             if self.eat('}') {
@@ -107,7 +107,7 @@ impl Parser<'_> {
             }
             let key = self.ident()?;
             self.ws();
-            self.expect(':')?;
+            self.consume(':')?;
             match key.as_str() {
                 "type" | "category" => *category = Some(parse_category(&self.ident()?)?),
                 "severity" => *severity = Some(parse_severity(&self.ident()?)?),
@@ -121,7 +121,7 @@ impl Parser<'_> {
     /// `match { <langs>: forme   <langs>: forme … }` → one [`Variant`] per line.
     pub(super) fn match_block(&mut self, rule_id: &str) -> Result<Vec<Variant>, String> {
         self.ws();
-        self.expect('{')?;
+        self.consume('{')?;
         let mut variants = Vec::new();
         loop {
             self.ws();
@@ -138,7 +138,7 @@ impl Parser<'_> {
     /// single quotes inside) so `=>` and braces in the code don't terminate it.
     pub(super) fn tests_block(&mut self) -> Result<Vec<Example>, String> {
         self.ws();
-        self.expect('{')?;
+        self.consume('{')?;
         let mut out = Vec::new();
         loop {
             self.ws();
@@ -154,7 +154,7 @@ impl Parser<'_> {
                 other => Target::Code(parse_language(other)?),
             };
             self.ws();
-            self.expect('{')?;
+            self.consume('{')?;
             loop {
                 self.ws();
                 if self.eat('}') {
@@ -192,7 +192,7 @@ impl Parser<'_> {
         self.ws();
         let negated = self.try_keyword("not");
         self.ws();
-        self.expect(':')?;
+        self.consume(':')?;
         self.ws();
         let pattern = self.regex_literal()?;
         let regex =
@@ -301,7 +301,7 @@ impl Parser<'_> {
     /// `examples { flag <lang>: <code>  ok <lang>: <code> … }`.
     pub(super) fn examples_block(&mut self) -> Result<Vec<Example>, String> {
         self.ws();
-        self.expect('{')?;
+        self.consume('{')?;
         let mut out = Vec::new();
         loop {
             self.ws();
@@ -319,7 +319,7 @@ impl Parser<'_> {
             };
             let language = parse_language(&self.ident()?)?;
             self.ws();
-            self.expect(':')?;
+            self.consume(':')?;
             let value = self.rest_of_line();
             if value.is_empty() {
                 return Err("empty example code".into());
@@ -356,7 +356,7 @@ impl Parser<'_> {
                 }
             }
             self.ws();
-            self.expect(')')?;
+            self.consume(')')?;
         }
         Ok((key, default, per_lang))
     }
@@ -370,7 +370,7 @@ impl Parser<'_> {
         loop {
             let key = self.ident()?;
             self.ws();
-            self.expect('=')?;
+            self.consume('=')?;
             let n = self.number()?;
             if key == "default" {
                 *default = Some(n);

@@ -142,28 +142,42 @@ fn table_name(raw: &str) -> (String, String) {
     }
 }
 
-const IDENT: &str = r#"((?:"[^"]+"|[A-Za-z_][\w$]*)(?:\s*\.\s*(?:"[^"]+"|[A-Za-z_][\w$]*))?)"#;
+/// Identifiant SQL, éventuellement qualifié par son schéma (`"Notes"`,
+/// `public.profiles`). Macro plutôt que constante : les motifs restent des
+/// littéraux (`concat!`), vérifiés à la compilation par `clippy::invalid_regex`.
+macro_rules! ident {
+    () => {
+        r#"((?:"[^"]+"|[A-Za-z_][\w$]*)(?:\s*\.\s*(?:"[^"]+"|[A-Za-z_][\w$]*))?)"#
+    };
+}
 
 static CREATE_TABLE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"(?is)^create\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?{IDENT}"
+    Regex::new(concat!(
+        r"(?is)^create\s+(?:unlogged\s+)?table\s+(?:if\s+not\s+exists\s+)?",
+        ident!()
     ))
     .unwrap()
 });
 static ALTER_RLS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        "{}{IDENT}{}",
+    Regex::new(concat!(
         r"(?is)^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?",
+        ident!(),
         r"\s+(enable|disable|force|no\s+force)\s+row\s+level\s+security"
     ))
     .unwrap()
 });
 static DROP_TABLE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(r"(?is)^drop\s+table\s+(?:if\s+exists\s+)?{IDENT}")).unwrap()
+    Regex::new(concat!(
+        r"(?is)^drop\s+table\s+(?:if\s+exists\s+)?",
+        ident!()
+    ))
+    .unwrap()
 });
 static CREATE_POLICY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r#"(?is)^create\s+policy\s+("[^"]+"|\w+)\s+on\s+{IDENT}(.*)$"#
+    Regex::new(concat!(
+        r#"(?is)^create\s+policy\s+("[^"]+"|\w+)\s+on\s+"#,
+        ident!(),
+        r"(.*)$"
     ))
     .unwrap()
 });
@@ -181,14 +195,18 @@ static AUTH_FN: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 static SECURITY_DEFINER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"(?is)^create\s+(?:or\s+replace\s+)?function\s+{IDENT}.*\bsecurity\s+definer\b"
+    Regex::new(concat!(
+        r"(?is)^create\s+(?:or\s+replace\s+)?function\s+",
+        ident!(),
+        r".*\bsecurity\s+definer\b"
     ))
     .unwrap()
 });
 static CREATE_VIEW: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"(?is)^create\s+(?:or\s+replace\s+)?(?:materialized\s+)?view\s+(?:if\s+not\s+exists\s+)?{IDENT}"
+    Regex::new(concat!(
+        r"(?is)^create\s+(?:or\s+replace\s+)?(?:materialized\s+)?view\s+",
+        r"(?:if\s+not\s+exists\s+)?",
+        ident!()
     ))
     .unwrap()
 });

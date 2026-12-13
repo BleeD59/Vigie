@@ -6,6 +6,8 @@ description = "Moteur d'audit de code Vigie (sans IA, hors ligne) — fork de He
 license = "AGPL-3.0-only"
 
 [dependencies]
+# Façade de journalisation (journal de l'app, avertissements de la CLI).
+log = "0.4.35"
 # Lecture de la checklist OWASP ASVS (CSV officiel embarqué).
 csv = "1.4"
 directories = "6"

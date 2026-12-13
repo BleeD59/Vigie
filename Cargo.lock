@@ -6710,6 +6710,7 @@ version = "0.1.0-beta.5"
 dependencies = [
  "clap",
  "ignore",
+ "log",
  "serde",
  "serde_json",
  "tokio",
@@ -6732,6 +6733,7 @@ dependencies = [
  "gpui_platform",
  "ignore",
  "include_dir",
+ "log",
  "rusqlite",
  "semver",
  "serde",
@@ -6755,6 +6757,7 @@ dependencies = [
  "globset",
  "ignore",
  "include_dir",
+ "log",
  "rayon",
  "regex",
  "rusqlite",

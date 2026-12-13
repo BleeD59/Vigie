@@ -161,8 +161,7 @@ fn scan_scope(text: &str, base_row: usize, spec: &LangSpec, cfg: &Cfg, out: &mut
         let mut changed = false;
         for line in text.lines() {
             if let Some(c) = ASSIGN.captures(line) {
-                let var = c.get(1).unwrap().as_str();
-                let rhs = c.get(2).unwrap().as_str();
+                let (var, rhs) = (&c[1], &c[2]);
                 if spec.sani.is_match(rhs) {
                     continue;
                 }

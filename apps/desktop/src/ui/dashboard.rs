@@ -32,7 +32,7 @@ pub(super) fn load_snapshot(path: &Path) -> Option<Snapshot> {
     match serde_json::from_str(&text) {
         Ok(snapshot) => Some(snapshot),
         Err(e) => {
-            eprintln!(
+            log::error!(
                 "[tableau de bord] instantané illisible ({}) : {e}",
                 path.display()
             );
@@ -44,7 +44,7 @@ pub(super) fn load_snapshot(path: &Path) -> Option<Snapshot> {
 pub(super) fn save_snapshot(path: &Path, snapshot: &Snapshot) {
     match serde_json::to_string(snapshot) {
         Ok(text) => store::set_text_setting(&key(path), &text),
-        Err(e) => eprintln!("[tableau de bord] enregistrement impossible : {e}"),
+        Err(e) => log::error!("[tableau de bord] enregistrement impossible : {e}"),
     }
 }
 

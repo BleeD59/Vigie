@@ -184,7 +184,7 @@ pub struct DastRun {
 fn run_dast(dast: &DastRun, response: &mut vigie_engine::types::AnalyzeResponse) {
     let (cfg, error) = vigie_engine::plugins::PluginsConfig::load_user();
     if let Some(error) = error {
-        eprintln!("[dast] plugins.toml : {error}");
+        log::error!("[dast] plugins.toml : {error}");
     }
     let outcome = vigie_engine::plugins::dast::run(&dast.tools, &dast.target, &cfg);
     response.checks.extend(outcome.checks);

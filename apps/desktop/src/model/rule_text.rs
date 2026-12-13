@@ -47,7 +47,7 @@ static TEXTS: LazyLock<HashMap<&'static str, RuleText>> = LazyLock::new(|| {
         // Fichier embarqué : une erreur est un défaut de construction, détecté
         // par le test `texts_file_is_valid`.
         Err(err) => {
-            eprintln!("[rule_text] rule_texts.toml invalide : {err}");
+            log::error!("[rule_text] rule_texts.toml invalide : {err}");
             HashMap::new()
         }
     }

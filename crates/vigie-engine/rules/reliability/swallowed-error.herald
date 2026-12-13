@@ -13,9 +13,18 @@ rule swallowed-error {
     pattern (if_statement) @match
     where @match ~ /if\s+\w+\s*!=\s*nil\s*\{\s*\}/
   }
+  // Rust : seul l'appel `.unwrap_or_default()` lui-même est relevé (pas les
+  // appels qui l'englobent), et seulement quand ce qu'il déballe vient d'une
+  // opération faillible reconnaissable (`.ok()`, parse, lecture de fichier,
+  // désérialisation, verrou, requête SQL…). Sur une Option ordinaire (max,
+  // get, next, map…), il traite une absence de valeur, pas une erreur.
   lang rust {
-    pattern (call_expression) @match
-    where @match ~ /\.unwrap_or_default\s*\(/
+    pattern (call_expression
+      function: (field_expression
+        value: (_) @recv
+        field: (field_identifier) @m)
+      (#eq? @m "unwrap_or_default")) @match
+    where @recv ~ /(?s)\.ok\s*\(\s*\)|\b(?:from_str|from_slice|from_reader|from_utf8|read_to_string|read_dir|parse|lock|prepare|query_row|query_map|execute|to_string_pretty|try_from|try_into|var)\s*(?:::<[^()]*>)?\s*\(/
   }
 
   tests {
@@ -30,6 +39,14 @@ rule swallowed-error {
     rust {
       "fn f() { let v = parse(s).unwrap_or_default(); }" => fail
       "fn f() { let v = parse(s).unwrap_or(0); }" => pass
+      "fn f() { let v = s.parse::<u8>().ok().unwrap_or_default(); }" => fail
+      "fn f() { let m = v.iter().copied().max().unwrap_or_default(); }" => pass
+      "fn f() { let x = map.get(&k).cloned().unwrap_or_default(); }" => pass
+      "fn f() { let n = opt.map(|x| x.len()).unwrap_or_default(); }" => pass
+      "fn f() { let t = m.lock().map(|g| g.clone()).unwrap_or_default(); }" => fail
+      "fn f() { let s = std::fs::read_to_string(p).unwrap_or_default(); }" => fail
+      "fn f() { let v: Vec<u8> = serde_json::from_str(s).unwrap_or_default(); }" => fail
+      "fn f() { let x = parts.next().unwrap_or_default(); }" => pass
     }
   }
 }

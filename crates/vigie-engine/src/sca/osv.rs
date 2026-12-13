@@ -14,7 +14,7 @@ use std::cmp::Ordering;
 use std::io::Read;
 use std::path::Path;
 
-use rusqlite::{Connection, OpenFlags, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use super::version;
@@ -287,14 +287,16 @@ impl LocalDb {
 
     pub fn info(&self) -> DbInfo {
         let get = |key: &str| -> Option<String> {
-            self.conn
+            let value = self
+                .conn
                 .query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0))
-                .ok()
+                .optional();
+            crate::util::warn_err(value, "base OSV : métadonnée illisible").flatten()
         };
         DbInfo {
             built_at: get("built_at").and_then(|v| v.parse().ok()).unwrap_or(0),
             ecosystems: get("ecosystems")
-                .and_then(|v| serde_json::from_str(&v).ok())
+                .map(|v| crate::util::json_or_warn(&v, "base OSV : écosystèmes"))
                 .unwrap_or_default(),
             vulns: self
                 .conn

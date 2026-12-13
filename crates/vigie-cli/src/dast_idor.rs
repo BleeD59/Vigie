@@ -140,11 +140,10 @@ pub fn run(plan_text: &str, target: &Target) -> Outcome {
     let mut errors = Vec::new();
     let mut tested = 0;
     for r in &plan.resources {
-        let owner = plan
-            .users
-            .iter()
-            .find(|u| u.name == r.owner)
-            .expect("vérifié");
+        // Propriétaire vérifié à la lecture du plan : jamais absent ici.
+        let Some(owner) = plan.users.iter().find(|u| u.name == r.owner) else {
+            continue;
+        };
         let reference = match fetch(&agent, &r.url, &owner.headers) {
             Ok((200, body)) if !body.is_empty() => body,
             Ok((status, _)) => {

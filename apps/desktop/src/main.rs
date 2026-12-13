@@ -10,6 +10,7 @@ mod assets;
 mod engine;
 mod export;
 mod headless;
+mod logging;
 mod model;
 mod paths;
 mod store;
@@ -30,6 +31,7 @@ use crate::ui::VigieApp;
 actions!(vigie, [Quit]);
 
 fn main() {
+    logging::init();
     // Ligne de commande (extension VS Code) : `--analyze` ne crée aucune fenêtre.
     match headless::parse(std::env::args_os().skip(1)) {
         headless::Command::Analyze(path) => std::process::exit(headless::run_analyze(&path)),
@@ -45,7 +47,7 @@ fn main() {
         .with_assets(assets::Assets)
         .run(|cx: &mut App| {
             if let Err(err) = assets::register_fonts(cx) {
-                eprintln!(
+                log::error!(
                     "vigie: polices embarquées non chargées ({err:#}), police système utilisée"
                 );
             }
@@ -72,7 +74,7 @@ fn main() {
             cx.spawn(async move |cx| match window.await {
                 Ok(_) => cx.update(|cx| cx.activate(true)),
                 Err(err) => {
-                    eprintln!("vigie: impossible d'ouvrir la fenêtre principale : {err:#}");
+                    log::error!("vigie: impossible d'ouvrir la fenêtre principale : {err:#}");
                     cx.update(|cx| cx.quit());
                 }
             })

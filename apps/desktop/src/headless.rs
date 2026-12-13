@@ -168,7 +168,7 @@ fn analyze(path: &Path) -> Result<Value, Failure> {
     progress(97, "Vérification des dépendances (CVE)");
     match cve::scan(&name, &path, &analysis.dependencies) {
         Ok(advisories) => store::replace_alerts(&path, &advisories),
-        Err(err) => eprintln!("[cve] {err}"),
+        Err(err) => log::error!("[cve] {err}"),
     }
     progress(100, "Analyse terminée");
 

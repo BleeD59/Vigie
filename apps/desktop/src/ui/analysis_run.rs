@@ -302,7 +302,7 @@ impl VigieApp {
             this.update(cx, |app, cx| {
                 match scanned {
                     Ok(_) => app.alerts = store::load_alerts(),
-                    Err(err) => eprintln!("[cve] {err}"),
+                    Err(err) => log::error!("[cve] {err}"),
                 }
                 cx.notify();
             })

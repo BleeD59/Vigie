@@ -286,7 +286,7 @@ impl VigieApp {
                                 changed = true;
                             }
                             Err(err) => {
-                                eprintln!("[cve] {err}");
+                                log::error!("[cve] {err}");
                                 break;
                             }
                         }

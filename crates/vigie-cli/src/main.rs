@@ -252,8 +252,36 @@ enum BasesCommand {
     },
 }
 
+/// Avertissements du moteur (fichier illisible, sortie de plugin…) sur la
+/// sortie d'erreur, préfixés comme les autres messages de la CLI.
+struct StderrLogger;
+
+static STDERR_LOGGER: StderrLogger = StderrLogger;
+
+impl log::Log for StderrLogger {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.level() <= log::Level::Warn
+    }
+
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            use std::io::Write;
+            let level = match record.level() {
+                log::Level::Error => "erreur",
+                _ => "avertissement",
+            };
+            let _ = writeln!(std::io::stderr(), "vigie: {level} : {}", record.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
+    if log::set_logger(&STDERR_LOGGER).is_ok() {
+        log::set_max_level(log::LevelFilter::Warn);
+    }
     let cli = Cli::parse();
     match cli.command {
         Command::Scan {
@@ -1114,7 +1142,10 @@ fn collect_files(p: &Path, config: &Config) -> Vec<FileInput> {
                 || vigie_engine::builtins::devops::is_dockerfile(&display)
                 || vigie_engine::builtins::devops::is_ci_workflow(&display);
             let code = if wanted {
-                fs::read_to_string(path).unwrap_or_default()
+                vigie_engine::util::or_warn(
+                    fs::read_to_string(path),
+                    &format!("{display} illisible, ignoré"),
+                )
             } else {
                 String::new()
             };

@@ -148,7 +148,9 @@ pub fn parse_selection(text: &str) -> Result<Vec<Phase>, String> {
             return Err(format!("intervalle de phases invalide : `{part}`"));
         }
         for n in a..=b {
-            let phase = Phase::from_number(n).expect("0..=6");
+            let Some(phase) = Phase::from_number(n) else {
+                return Err(format!("phase inconnue : {n}"));
+            };
             if !out.contains(&phase) {
                 out.push(phase);
             }

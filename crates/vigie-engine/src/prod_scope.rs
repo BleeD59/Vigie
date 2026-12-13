@@ -53,6 +53,9 @@ const PROD_ONLY_RULES: &[&str] = &[
     "unhandled-promise",
     "unsafe-negation",
     "php-error-suppression",
+    // Un message de diagnostic dans un test (test ignoré, contexte d'échec)
+    // n'est pas livré.
+    "no_debug_print",
     // Pattern (architecture) — pas de sens à juger un fichier de test sur les
     // mêmes critères qu'un module de prod.
     "import-cycle",
@@ -122,6 +125,11 @@ static NON_PROD_CLASS_FILE: LazyLock<Regex> =
 /// d'après son chemin — indépendamment du langage.
 pub fn is_non_prod_file(path: &str) -> bool {
     let norm = path.replace('\\', "/");
+    // Script de build Cargo : exécuté à la compilation, il signale un échec en
+    // paniquant (convention de Cargo), pas du code livré.
+    if norm == "build.rs" || norm.ends_with("/build.rs") {
+        return true;
+    }
     // Un segment de dossier suffit (`crate/tests/foo.rs`, `benches/db.rs`).
     if norm.split('/').any(|seg| NON_PROD_SEGMENT.is_match(seg)) {
         return true;
@@ -349,6 +357,8 @@ mod tests {
     fn detects_non_prod_files() {
         assert!(is_non_prod_file("tests/streaming_test.rs"));
         assert!(is_non_prod_file("benches/database.rs"));
+        assert!(is_non_prod_file("apps/desktop/build.rs"));
+        assert!(!is_non_prod_file("src/builder.rs"));
         assert!(is_non_prod_file("examples/demo.rs"));
         assert!(is_non_prod_file("src/foo/__tests__/bar.js"));
         assert!(is_non_prod_file("db_test.rs"));

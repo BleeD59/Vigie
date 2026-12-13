@@ -512,7 +512,7 @@ impl VigieApp {
             AuditFormat::Sarif => match serde_json::to_vec_pretty(&sarif::render(&audit)) {
                 Ok(b) => (b, "sarif"),
                 Err(e) => {
-                    eprintln!("[audit] SARIF : {e}");
+                    log::error!("[audit] SARIF : {e}");
                     return;
                 }
             },
@@ -531,7 +531,7 @@ impl VigieApp {
                 Ok(()) => {
                     cx.update(|cx| cx.reveal_path(&path));
                 }
-                Err(err) => eprintln!("[audit] écriture de {} : {err}", path.display()),
+                Err(err) => log::error!("[audit] écriture de {} : {err}", path.display()),
             }
         })
         .detach();

@@ -436,7 +436,10 @@ fn git_form(modal: &NewProjectModal, theme: Theme, cx: &mut Context<VigieApp>) -
         "Cloner et ajouter"
     };
     let progress = modal.busy.then(|| {
-        let current = modal.progress.lock().map(|p| p.clone()).unwrap_or_default();
+        let current = modal
+            .progress
+            .lock()
+            .map_or_else(|poisoned| poisoned.into_inner().clone(), |p| p.clone());
         let mut label = format!("{} · {} %", current.step, current.percent);
         if !current.detail.is_empty() {
             label.push_str(&format!(" · {}", current.detail));

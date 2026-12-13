@@ -22,6 +22,7 @@ Standard library uniquement. Toute erreur arrête le script (code != 0).
 import csv
 import io
 import json
+import logging
 import os
 import re
 import shutil
@@ -31,6 +32,7 @@ import tempfile
 import urllib.parse
 import urllib.request
 
+LOG = logging.getLogger("fetch-package-indexes")
 UA = {"User-Agent": "vigie-bases (https://github.com/BleeD59/Vigie)"}
 
 
@@ -44,7 +46,7 @@ def write(path, names):
     with open(path, "w", encoding="utf-8") as f:
         for name in names:
             f.write(name + "\n")
-    print(f"{path}: {len(names)} noms", file=sys.stderr)
+    LOG.info("%s : %d noms", path, len(names))
 
 
 def npm_names(out):
@@ -104,7 +106,7 @@ def download(url, path, timeout=900):
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=timeout) as resp, open(path, "wb") as f:
         shutil.copyfileobj(resp, f, 1 << 20)
-    print(f"{url}: {os.path.getsize(path) // (1 << 20)} Mo", file=sys.stderr, flush=True)
+    LOG.info("%s : %d Mo", url, os.path.getsize(path) // (1 << 20))
 
 
 class _Sequential(io.RawIOBase):
@@ -135,7 +137,7 @@ def csv_rows(fileobj, wanted, optional=()):
     idx = [header.index(c) if c in header else None for c in (*wanted, *optional)]
     for n, row in enumerate(reader, 1):
         if n % 500_000 == 0:
-            print(f"  … {n} lignes", file=sys.stderr, flush=True)
+            LOG.info("  … %d lignes", n)
         yield tuple(row[i] if i is not None else "" for i in idx)
 
 
@@ -160,7 +162,7 @@ def crates(out):
                     ):
                         downloads[crate_id] = int(count)
                 elif member.name.endswith("/data/versions.csv"):
-                    print("crates.io : lecture de versions.csv", file=sys.stderr, flush=True)
+                    LOG.info("crates.io : lecture de versions.csv")
                     latest = latest_stable(
                         {"crate_id": c, "num": n, "yanked": y}
                         for c, n, y in csv_rows(
@@ -188,6 +190,7 @@ def crates(out):
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
     target = sys.argv[1]
     npm_names(target)
     pypi(target)

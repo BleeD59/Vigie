@@ -526,8 +526,8 @@ pub fn declared_names(path: &str, text: &str) -> Vec<(&'static str, String)> {
                 #[serde(default, rename = "require-dev")]
                 require_dev: BTreeMap<String, serde_json::Value>,
             }
-            serde_json::from_str::<ComposerJson>(text)
-                .map(|composer| {
+            crate::util::or_warn(
+                serde_json::from_str::<ComposerJson>(text).map(|composer| {
                     composer
                         .require
                         .into_keys()
@@ -536,8 +536,9 @@ pub fn declared_names(path: &str, text: &str) -> Vec<(&'static str, String)> {
                         .filter(|name| name.contains('/'))
                         .map(|name| ("Packagist", name))
                         .collect()
-                })
-                .unwrap_or_default()
+                }),
+                "composer.json illisible",
+            )
         }
         _ => Vec::new(),
     }

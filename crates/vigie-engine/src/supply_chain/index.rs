@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
-use rusqlite::{Connection, OpenFlags, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 
 use crate::sca::osv::normalized_name;
 
@@ -25,6 +25,20 @@ pub struct PackageIndex {
     ecosystems: Vec<String>,
     /// Écosystèmes dont la dernière version de chaque paquet est connue.
     latest_ecosystems: Vec<String>,
+}
+
+/// Liste JSON rangée dans la table `meta` (vide si la clé est absente ; une
+/// erreur de lecture est journalisée).
+fn meta_list(conn: &Connection, key: &str) -> Vec<String> {
+    let value = conn
+        .query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| {
+            r.get::<_, String>(0)
+        })
+        .optional();
+    crate::util::warn_err(value, "index de paquets : métadonnée illisible")
+        .flatten()
+        .map(|v| crate::util::json_or_warn(&v, "index de paquets : liste"))
+        .unwrap_or_default()
 }
 
 impl PackageIndex {
@@ -42,22 +56,8 @@ impl PackageIndex {
         if format != FORMAT.to_string() {
             return Err(format!("format d'index {format} non pris en charge"));
         }
-        let ecosystems: Vec<String> = conn
-            .query_row("SELECT value FROM meta WHERE key = 'ecosystems'", [], |r| {
-                r.get::<_, String>(0)
-            })
-            .ok()
-            .and_then(|v| serde_json::from_str(&v).ok())
-            .unwrap_or_default();
-        let latest_ecosystems: Vec<String> = conn
-            .query_row(
-                "SELECT value FROM meta WHERE key = 'latest_ecosystems'",
-                [],
-                |r| r.get::<_, String>(0),
-            )
-            .ok()
-            .and_then(|v| serde_json::from_str(&v).ok())
-            .unwrap_or_default();
+        let ecosystems = meta_list(&conn, "ecosystems");
+        let latest_ecosystems = meta_list(&conn, "latest_ecosystems");
         let mut popular: HashMap<String, Vec<String>> = HashMap::new();
         {
             let mut stmt = conn

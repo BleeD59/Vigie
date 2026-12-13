@@ -126,7 +126,7 @@ impl Config {
         match Self::try_load(dir) {
             Ok(config) => config,
             Err(e) => {
-                eprintln!("⚠ {e} — configuration par défaut utilisée");
+                log::warn!("{e} — configuration par défaut utilisée");
                 Self::default()
             }
         }
@@ -155,8 +155,8 @@ impl Config {
     }
 
     /// Texte `vigie.toml` de cette configuration.
-    pub fn to_toml(&self) -> String {
-        toml::to_string_pretty(self).unwrap_or_default()
+    pub fn to_toml(&self) -> Result<String, String> {
+        toml::to_string_pretty(self).map_err(|e| e.to_string())
     }
 
     pub fn is_rule_enabled(&self, name: &str) -> bool {
@@ -193,7 +193,7 @@ mod tests {
     fn toml_round_trip() {
         let mut config = Config::default();
         config.rules.disable.push("console-log".into());
-        let again = Config::parse(&config.to_toml(), Format::Toml).unwrap();
+        let again = Config::parse(&config.to_toml().unwrap(), Format::Toml).unwrap();
         assert_eq!(again.rules.disable, ["console-log"]);
     }
 

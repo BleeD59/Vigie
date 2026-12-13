@@ -255,7 +255,12 @@ pub(crate) fn run_bounded(
             Err(e) => return Err(e.to_string()),
         }
     };
-    let read = |p: &Path| std::fs::read_to_string(p).unwrap_or_default();
+    let read = |p: &Path| {
+        crate::util::or_warn(
+            std::fs::read_to_string(p),
+            &format!("plugin : sortie {} illisible", p.display()),
+        )
+    };
     Ok((status.code(), read(&out_path), read(&err_path)))
 }
 

@@ -51,7 +51,7 @@ impl Parser<'_> {
         if self.eat('(') {
             let inner = self.parse_or()?;
             self.ws();
-            self.expect(')')?;
+            self.consume(')')?;
             return Ok(inner);
         }
         // `@cap`/`$cap` followed by `~`/`!~`/`matches`/`is`.
@@ -117,10 +117,10 @@ impl Parser<'_> {
     fn parse_func(&mut self) -> Result<Pred, String> {
         let name = self.ident()?;
         self.ws();
-        self.expect('(')?;
+        self.consume('(')?;
         let capture = self.capture_name()?;
         self.ws();
-        self.expect(')')?;
+        self.consume(')')?;
 
         // optional numeric comparison
         self.ws();
@@ -169,7 +169,7 @@ impl Parser<'_> {
 
     /// Read a `/.../`-delimited regex, unescaping only `\/`.
     pub(super) fn regex_literal(&mut self) -> Result<String, String> {
-        self.expect('/')?;
+        self.consume('/')?;
         let mut out = String::new();
         while let Some(c) = self.bump() {
             match c {

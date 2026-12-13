@@ -305,7 +305,7 @@ impl VigieApp {
         ) {
             Ok(bytes) => bytes,
             Err(err) => {
-                eprintln!("[export] {err}");
+                log::error!("[export] {err}");
                 return;
             }
         };
@@ -323,7 +323,7 @@ impl VigieApp {
                 Ok(()) => {
                     cx.update(|cx| cx.reveal_path(&path));
                 }
-                Err(err) => eprintln!("[export] écriture de {} : {err}", path.display()),
+                Err(err) => log::error!("[export] écriture de {} : {err}", path.display()),
             }
         })
         .detach();

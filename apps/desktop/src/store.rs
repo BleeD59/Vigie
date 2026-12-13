@@ -17,6 +17,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::engine::cve::{self, Dependency};
+use crate::logging::OrLog;
 use crate::model::{Advisory, AnalysisReport, CategoryScore, Issue, Project, Summary};
 
 /// Dossier de l'app, partagé avec la session et les dépôts clonés.
@@ -124,7 +125,7 @@ fn db() -> Option<MutexGuard<'static, Connection>> {
     DB.get_or_init(|| match open() {
         Ok(conn) => Some(Mutex::new(conn)),
         Err(err) => {
-            eprintln!("[store] base locale indisponible : {err}");
+            log::error!("[store] base locale indisponible : {err}");
             None
         }
     })
@@ -167,7 +168,7 @@ fn migrate(conn: &Connection) {
 
 fn log<T>(context: &str, result: rusqlite::Result<T>) -> Option<T> {
     result
-        .map_err(|err| eprintln!("[store] {context} : {err}"))
+        .map_err(|err| log::error!("[store] {context} : {err}"))
         .ok()
 }
 
@@ -231,7 +232,7 @@ fn latest_report(conn: &Connection, path: &Path) -> Option<AnalysisReport> {
         .optional(),
     )??;
     let stored: StoredReport = serde_json::from_str(&json)
-        .map_err(|err| eprintln!("[store] rapport illisible ({}) : {err}", path.display()))
+        .map_err(|err| log::error!("[store] rapport illisible ({}) : {err}", path.display()))
         .ok()?;
     let mut stored = stored;
     // Titres et « À revoir » recalculés : un rapport ancien profite des textes
@@ -246,7 +247,8 @@ fn latest_report(conn: &Connection, path: &Path) -> Option<AnalysisReport> {
     let packages = std::mem::take(&mut stored.packages);
     let mut report = AnalysisReport::new(summary, stored.categories, stored.issues, sources);
     report.packages = packages;
-    let resolved: Vec<usize> = serde_json::from_str(&resolved).unwrap_or_default();
+    let resolved: Vec<usize> =
+        serde_json::from_str(&resolved).or_log("[store] constats résolus illisibles");
     report.set_resolved(resolved);
     Some(report)
 }
@@ -282,7 +284,7 @@ pub fn save_projects(projects: &[Project]) {
     let existing: Vec<String> = tx
         .prepare("SELECT path FROM projects")
         .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect())
-        .unwrap_or_default();
+        .or_log("[store] lecture des projets");
     for path in existing.into_iter().filter(|p| !keep.contains(p)) {
         // Requêtes fixes : aucun nom de table ou de colonne n'est assemblé.
         for sql in [
@@ -395,7 +397,7 @@ pub fn history(path: &Path) -> Vec<HistoryEntry> {
                 )?
                 .collect()
             })
-            .unwrap_or_default();
+            .or_log("[store] notes par catégorie");
         for (entry, report) in entries.iter_mut().zip(reports) {
             if let Ok(stored) = serde_json::from_str::<StoredCategories>(&report) {
                 entry.categories = stored.categories;
@@ -403,7 +405,7 @@ pub fn history(path: &Path) -> Vec<HistoryEntry> {
         }
         entries
     })
-    .unwrap_or_default()
+    .or_log("[store] historique des analyses")
 }
 
 // ── Dépendances ────────────────────────────────────────────────────────────
@@ -469,7 +471,7 @@ pub fn all_dependencies() -> HashMap<PathBuf, Vec<Dependency>> {
             })?
             .collect()
         })
-        .unwrap_or_default();
+        .or_log("[store] lecture des dépendances");
     let mut out: HashMap<PathBuf, Vec<Dependency>> = HashMap::new();
     for (path, dep) in rows {
         out.entry(PathBuf::from(path)).or_default().push(dep);
@@ -493,7 +495,7 @@ pub fn replace_alerts(path: &Path, advisories: &[Advisory]) {
             stmt.query_map(params![key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect()
         })
-        .unwrap_or_default();
+        .or_log("[store] alertes lues");
     let first_seen: HashMap<(String, String, String), i64> = tx
         .prepare("SELECT osv_id, package, installed_version, first_seen FROM alerts WHERE project_path = ?1")
         .and_then(|mut stmt| {
@@ -502,7 +504,7 @@ pub fn replace_alerts(path: &Path, advisories: &[Advisory]) {
             })?
             .collect()
         })
-        .unwrap_or_default();
+        .or_log("[store] dates des alertes");
     log(
         "alertes",
         tx.execute("DELETE FROM alerts WHERE project_path = ?1", params![key]),
@@ -551,7 +553,7 @@ pub fn load_alerts() -> Vec<Advisory> {
             stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect()
         })
-        .unwrap_or_default();
+        .or_log("[store] lecture des alertes");
     let mut alerts: Vec<Advisory> = rows
         .into_iter()
         .filter_map(|(data, read)| {
@@ -607,7 +609,7 @@ pub fn rule_overrides() -> HashMap<String, bool> {
             stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
                 .collect()
         })
-        .unwrap_or_default()
+        .or_log("[store] règles désactivées")
 }
 
 /// Enregistre le choix pour une règle ; `None` revient à l'état par défaut.
@@ -688,7 +690,7 @@ pub fn custom_rules() -> Vec<CustomRule> {
             })?
             .collect()
         })
-        .unwrap_or_default()
+        .or_log("[store] règles personnelles")
 }
 
 /// Enregistre une règle personnelle. `previous_id` : son identifiant avant

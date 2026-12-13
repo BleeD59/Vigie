@@ -206,7 +206,7 @@ pub fn routes_of(path: &str, code: &str) -> Vec<Route> {
                 .captures_iter(code)
                 .any(|c| AUTH_WORD.is_match(&c[2]));
             for c in EXPRESS.captures_iter(code) {
-                let m = c.get(0).expect("match");
+                let m = c.get_match();
                 let guard = if AUTH_WORD.is_match(&c[4]) {
                     Guard::Visible
                 } else if global {
@@ -292,7 +292,7 @@ pub fn routes_of(path: &str, code: &str) -> Vec<Route> {
                     Regex::new(r#"\b(?:re_)?path\(\s*r?['"]([^'"]*)['"]"#).expect("regex")
                 });
                 for c in DJANGO.captures_iter(code) {
-                    let m = c.get(0).expect("match");
+                    let m = c.get_match();
                     out.push(Route {
                         method: "ANY".into(),
                         path: format!("/{}", c[1].trim_start_matches('^')),
@@ -306,7 +306,7 @@ pub fn routes_of(path: &str, code: &str) -> Vec<Route> {
         }
         Some(Language::Java | Language::Kotlin) => {
             for c in SPRING.captures_iter(code) {
-                let m = c.get(0).expect("match");
+                let m = c.get_match();
                 let start = m.start().saturating_sub(300);
                 let around = &code[start..(m.end() + 300).min(code.len())];
                 out.push(Route {
@@ -328,7 +328,7 @@ pub fn routes_of(path: &str, code: &str) -> Vec<Route> {
         }
         Some(Language::Php) => {
             for c in LARAVEL.captures_iter(code) {
-                let m = c.get(0).expect("match");
+                let m = c.get_match();
                 out.push(Route {
                     method: c[1].to_uppercase(),
                     path: c[2].to_owned(),
@@ -354,16 +354,16 @@ fn manifest_packages(root: &Path, rel: &str) -> Vec<String> {
     };
     let name = rel.rsplit('/').next().unwrap_or(rel);
     match name {
-        "package.json" | "composer.json" => serde_json::from_str::<serde_json::Value>(&text)
-            .ok()
-            .map(|v| {
+        "package.json" | "composer.json" => crate::util::or_warn(
+            serde_json::from_str::<serde_json::Value>(&text).map(|v| {
                 ["dependencies", "devDependencies", "require"]
                     .iter()
                     .filter_map(|k| v[*k].as_object())
                     .flat_map(|o| o.keys().cloned())
                     .collect()
-            })
-            .unwrap_or_default(),
+            }),
+            &format!("cartographie : {rel} illisible"),
+        ),
         "requirements.txt" => text
             .lines()
             .filter_map(|l| {

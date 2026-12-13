@@ -213,19 +213,22 @@ impl VigieApp {
 
     /// Règles proposées pour `query`, hors celles déjà désactivées.
     fn rule_suggestions(&self, query: &str) -> Vec<String> {
-        let disabled: Vec<String> = self
+        let text = self
             .settings_source()
-            .and_then(|(_, source)| source.text().map(str::to_owned))
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .and_then(|value| {
-                value["rules"]["disable"].as_array().map(|items| {
+            .and_then(|(_, source)| source.text().map(str::to_owned));
+        let disabled: Vec<String> = match text.map(|t| serde_json::from_str::<Value>(&t)) {
+            Some(Ok(value)) => value["rules"]["disable"]
+                .as_array()
+                .map(|items| {
                     items
                         .iter()
                         .filter_map(|item| item.as_str().map(str::to_owned))
                         .collect()
                 })
-            })
-            .unwrap_or_default();
+                .unwrap_or_default(),
+            // JSON invalide : l'erreur est déjà affichée sous l'éditeur.
+            Some(Err(_)) | None => Vec::new(),
+        };
         suggest_rules(&self.settings_tab.known_rules, query, &disabled)
             .into_iter()
             .map(str::to_owned)
