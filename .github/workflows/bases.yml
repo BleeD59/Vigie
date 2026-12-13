@@ -75,7 +75,8 @@ jobs:
           ./target/release/vigie bases build --out out "${args[@]}" \
             --package-names npm=packages/npm-names.txt --popular npm=packages/npm-popular.txt \
             --package-names PyPI=packages/pypi-names.txt --popular PyPI=packages/pypi-popular.txt \
-            --package-names crates.io=packages/crates-names.txt --popular crates.io=packages/crates-popular.txt
+            --package-names crates.io=packages/crates-names.txt --popular crates.io=packages/crates-popular.txt \
+            --latest crates.io=packages/crates-latest.tsv
 
       - name: Signer
         env:

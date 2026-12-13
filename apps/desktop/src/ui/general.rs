@@ -16,7 +16,7 @@ use gpui::{
 
 use super::app::{VigieApp, WorkspaceView};
 use super::components::{
-    Button, ButtonVariant, ProgressBar, grade_color, vigie_banner, vigie_banner_with,
+    Button, ButtonVariant, ProgressBar, grade_color, info_banner, info_banner_with,
 };
 use super::home::{count_label, surface, thousands};
 use crate::model::code_map::{self, Folder, Rect};
@@ -96,8 +96,8 @@ impl VigieApp {
                 .map(|next| (next.grade.label(), next.points_needed)),
         );
         let banner = match self.run_progress() {
-            Some(run) => vigie_banner_with(
-                "Le héraut analyse",
+            Some(run) => info_banner_with(
+                "Analyse en cours",
                 run.title,
                 format!("{} · {}", run.facts, run.detail),
                 Some(ProgressBar::new(run.percent as f32 / 100., theme).into_any_element()),
@@ -112,8 +112,8 @@ impl VigieApp {
                 ),
                 theme,
             ),
-            None => vigie_banner(
-                "Le héraut annonce",
+            None => info_banner(
+                "Synthèse",
                 headline,
                 detail,
                 Some(

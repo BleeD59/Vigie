@@ -15,7 +15,7 @@ VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
 # Binaire du workspace Cargo : `target/` à la racine du dépôt.
 BIN="${VIGIE_BIN:-../../target/release/vigie-desktop}"
 case "$BIN" in /*) ;; *) BIN="$ROOT/$BIN" ;; esac
-LOGO="$ROOT/assets/brand/angel.png"
+LOGO="$ROOT/assets/brand/png/vigie-256.png"
 DESKTOP="$ROOT/scripts/linux/async-vigie.desktop"
 APPIMAGETOOL_VERSION="1.9.0"
 

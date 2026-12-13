@@ -143,6 +143,7 @@ fn analyze(path: &Path) -> Result<Value, Failure> {
             path: &path,
             remote: remote.as_deref(),
             previous_score,
+            dast: None,
         },
         &phase,
     );

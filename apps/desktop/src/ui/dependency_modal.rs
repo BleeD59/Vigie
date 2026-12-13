@@ -536,7 +536,7 @@ fn loading_bar(elapsed_secs: u64, theme: Theme) -> impl IntoElement {
                         .h_full()
                         .w(gpui::relative(SEGMENT))
                         .rounded_full()
-                        .bg(theme.halo)
+                        .bg(theme.accent)
                         .with_animation(
                             "dependency-fix-progress",
                             Animation::new(Duration::from_millis(1400)).repeat(),

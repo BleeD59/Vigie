@@ -142,3 +142,12 @@ Dernières versions relevées le 2026-12-11 par `git ls-remote --tags` sur les d
 |---|---|---|
 | `grid` 0.18 (CVE-2026-42199), `rustybuzz`, `ttf-parser`, `zbus_names`, `zvariant`, `async-std`, `paste`, `instant`, `pin-utils`, `proc-macro-error2`, `rustls-pemfile` | tous tirés par `gpui` 0.2.2 (`cargo tree -i`) ; aucun n'est utilisé directement par Vigie | ⚠️ restent visibles dans l'audit |
 | `gpui` 0.3.0 | sa résolution ne tire plus `grid`, `rustybuzz`, `zbus` ni `async-std` (lockfile d'essai) ; mais l'API change (≈ 26 erreurs de compilation : `Application::new` retiré au profit d'une plateforme fournie séparément, `Window::focus`, `ShapedLine::paint`, `IntoElement` dérivé…) | 🔜 migration à faire dans une étape dédiée, avec test visuel de l'interface |
+
+## Dépendances obsolètes, historique Git complet, DAST dans l'app
+
+| Élément | Vérification | Statut |
+|---|---|---|
+| Dump crates.io `versions.csv` | colonnes `id`, `crate_id`, `num`, …, `yanked` (documentation de la crate `db-dump`, [versions.rs](https://docs.rs/crate/db-dump/latest/source/src/versions.rs)) ; dernière version = plus grand SemVer stable non retiré | ✅ sélection testée (pré-versions et versions retirées écartées, 1.10.0 > 1.9.0) |
+| npm, PyPI | aucune source « dernière version » téléchargeable en une fois trouvée (réplication npm sans version, index simple PyPI sans version) | ⚠️ contrôle signalé partiel pour ces écosystèmes |
+| `git fetch --unshallow` | « convertit un dépôt superficiel en dépôt complet » si la source est complète ([git-fetch](https://git-scm.com/docs/git-fetch.html)) | ✅ testé : clone `--depth 1` → historique complet, puis `reset --hard FETCH_HEAD` |
+| DAST dans l'app | réutilise `plugins::dast::authorize` et `plugins::dast::run` (mêmes garde-fous que la CLI) ; confirmation par saisie de l'hôte | ✅ parcours testé dans l'app réelle avec un faux `nuclei` local (écrit un SARIF, aucune requête) ; vrais Nuclei/ZAP non testés ici |

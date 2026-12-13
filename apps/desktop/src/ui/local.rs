@@ -3,10 +3,7 @@
 
 use std::io::Write;
 
-use gpui::{AnyElement, div, prelude::*};
-
 use super::app::VigieApp;
-use crate::theme::{Theme, metrics};
 
 /// Nom du journal local des faux positifs, dans le dossier de données.
 pub(super) const FALSE_POSITIVE_LOG: &str = "false-positives.jsonl";
@@ -33,17 +30,5 @@ impl ReportService {
 impl VigieApp {
     pub(super) fn report_service(&self) -> ReportService {
         ReportService
-    }
-
-    /// Version de l'app en bas à droite.
-    pub(super) fn render_version(&self, theme: Theme, _cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .absolute()
-            .bottom(metrics::SPACE_2)
-            .right(metrics::SPACE_3)
-            .text_size(metrics::TEXT_XS)
-            .text_color(theme.ink_soft)
-            .child(format!("Vigie {}", crate::VERSION))
-            .into_any_element()
     }
 }

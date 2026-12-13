@@ -223,6 +223,10 @@ enum BasesCommand {
         /// Paquets populaires, du plus au moins populaire : `npm=top.txt`.
         #[arg(long = "popular", value_name = "ECOSYSTEME=FICHIER")]
         popular: Vec<String>,
+        /// Dernière version stable de chaque paquet, lignes `nom<TAB>version` :
+        /// `crates.io=latest.tsv` (répétable ; contrôle des dépendances obsolètes).
+        #[arg(long = "latest", value_name = "ECOSYSTEME=FICHIER")]
+        latest: Vec<String>,
         /// Dossier de sortie (créé) : bases SQLite + `manifest.json`.
         #[arg(long)]
         out: PathBuf,
@@ -317,10 +321,20 @@ async fn main() -> ExitCode {
                     osv_zip,
                     package_names,
                     popular,
+                    latest,
                     out,
                     date,
                 },
-        } => bases_build(&osv_zip, &package_names, &popular, &out, date),
+        } => bases_build(
+            &BuildLists {
+                zips: osv_zip,
+                names: package_names,
+                popular,
+                latest,
+            },
+            &out,
+            date,
+        ),
         Command::Bases {
             command: BasesCommand::SignFile { file, comment },
         } => sign_file(&file, &comment),
@@ -498,26 +512,26 @@ fn split_spec(spec: &str, option: &str) -> Result<(String, PathBuf), String> {
         .ok_or_else(|| format!("{option} attend ECOSYSTEME=chemin, reçu « {spec} »"))
 }
 
-fn bases_build(
-    zips: &[String],
-    names: &[String],
-    popular: &[String],
-    out: &Path,
-    date_arg: Option<u64>,
-) -> ExitCode {
-    match build_bases(zips, names, popular, out, date_arg) {
+/// Listes d'entrée de `vigie bases build` (chacune `ECOSYSTEME=FICHIER`).
+struct BuildLists {
+    zips: Vec<String>,
+    names: Vec<String>,
+    popular: Vec<String>,
+    latest: Vec<String>,
+}
+
+fn bases_build(lists: &BuildLists, out: &Path, date_arg: Option<u64>) -> ExitCode {
+    match build_bases(lists, out, date_arg) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(e),
     }
 }
 
-fn build_bases(
-    zips: &[String],
-    names: &[String],
-    popular: &[String],
-    out: &Path,
-    date_arg: Option<u64>,
-) -> Result<(), String> {
+fn build_bases(lists: &BuildLists, out: &Path, date_arg: Option<u64>) -> Result<(), String> {
+    let (zips, names, popular) = (&lists.zips, &lists.names, &lists.popular);
+    if !lists.latest.is_empty() && names.is_empty() {
+        return Err("--latest demande aussi --package-names (même index)".into());
+    }
     if zips.is_empty() && names.is_empty() {
         return Err("rien à construire : --osv-zip ou --package-names requis".into());
     }
@@ -566,11 +580,16 @@ fn build_bases(
             let n = builder.add_popular(&ecosystem, &list, 5_000)?;
             eprintln!("  populaires {ecosystem} : {n}");
         }
+        for spec in &lists.latest {
+            let (ecosystem, list) = split_spec(spec, "--latest")?;
+            let n = builder.add_latest(&ecosystem, &list)?;
+            eprintln!("  dernières versions {ecosystem} : {n}");
+        }
         let ecosystems = builder.finish(built_at)?;
         bases.push(kb::BaseEntry {
             name: PACKAGES_BASE.into(),
             date: built_at,
-            source: "registres npm, PyPI, crates.io (voir docs/VERIFICATIONS.md)".into(),
+            source: "registres npm, PyPI, crates.io ; dernières versions : dump crates.io (voir docs/VERIFICATIONS.md)".into(),
             ecosystems,
             files: vec![kb::FileEntry {
                 path: PACKAGES_FILE.into(),

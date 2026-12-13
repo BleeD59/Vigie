@@ -4,8 +4,7 @@ use gpui::{AnyElement, Div, ExternalPaths, FontWeight, SharedString, div, prelud
 
 use super::app::VigieApp;
 use super::components::{
-    Button, ButtonVariant, GradeText, Icon, IconName, ProgressBar, SeverityLabel, VigieEmblem,
-    grade_color,
+    Button, ButtonVariant, GradeText, Icon, IconName, Logo, ProgressBar, SeverityLabel, grade_color,
 };
 use super::new_project::Kind;
 use crate::model::{AnalysisReport, Project, format_points};
@@ -16,7 +15,7 @@ const SCORE_COLUMN_WIDTH: gpui::Pixels = px(240.);
 const LOCATION_WIDTH: gpui::Pixels = px(220.);
 const LABEL_WIDTH: gpui::Pixels = px(96.);
 const POINTS_WIDTH: gpui::Pixels = px(56.);
-const WELCOME_EMBLEM_SIZE: gpui::Pixels = px(170.);
+const WELCOME_EMBLEM_SIZE: gpui::Pixels = px(120.);
 const WELCOME_TITLE_SIZE: gpui::Pixels = px(26.);
 const DROP_ZONE_HEIGHT: gpui::Pixels = px(260.);
 const QUICK_WIN_LIMIT: usize = 5;
@@ -42,7 +41,7 @@ impl VigieApp {
                 .flex()
                 .items_center()
                 .gap(metrics::SPACE_5)
-                .child(VigieEmblem::new(px(72.), theme))
+                .child(Logo::new(px(72.)))
                 .child(
                     div()
                         .flex_1()
@@ -184,7 +183,7 @@ impl VigieApp {
             .items_center()
             .gap(metrics::SPACE_5)
             .pt(metrics::SPACE_4)
-            .child(VigieEmblem::new(WELCOME_EMBLEM_SIZE, theme))
+            .child(Logo::new(WELCOME_EMBLEM_SIZE))
             .child(
                 div()
                     .id("welcome-drop-zone")

@@ -1,313 +1,510 @@
-//! Barre latérale commune : navigation, projets, offre et quota.
+//! Menu latéral : identité Vigie, navigation par groupes (espace projet,
+//! cybersécurité, configuration), version. Chaque entrée ouvre un écran ou
+//! une vue qui existe ; les badges ne montrent que des nombres réels.
 
-use gpui::{ClickEvent, FontWeight, SharedString, Window, div, prelude::*, px};
+use gpui::{FontWeight, SharedString, Window, div, prelude::*, px};
 
-use super::app::{ALERTS_ENABLED, Screen, VigieApp};
-use super::components::{GradeText, Icon, IconName, Logo};
-use crate::theme::{Theme, fonts, metrics};
+use super::app::{ALERTS_ENABLED, Screen, VigieApp, WorkspaceView};
+use super::components::{Icon, IconName, Logo, Tooltip};
+use super::security::SecurityFocus;
+use super::settings::SettingsTab;
+use crate::store;
+use crate::theme::{Theme, alpha, fonts, metrics};
 
-const SIDEBAR_WIDTH: gpui::Pixels = px(232.);
-const LOGO_SIZE: gpui::Pixels = px(26.);
+/// Destinations du menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Nav {
+    Projects,
+    Dashboard,
+    Analysis,
+    Cartography,
+    Vulnerabilities,
+    Secrets,
+    Dependencies,
+    AccessControl,
+    Llm,
+    Asvs,
+    Dast,
+    Alerts,
+    Bases,
+    Rules,
+    Plugins,
+    Settings,
+}
+
+impl Nav {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Projects => "Projets",
+            Self::Dashboard => "Vue d'ensemble",
+            Self::Analysis => "Analyse",
+            Self::Cartography => "Cartographie",
+            Self::Vulnerabilities => "Vulnérabilités",
+            Self::Secrets => "Secrets",
+            Self::Dependencies => "Dépendances",
+            Self::AccessControl => "Contrôle d'accès",
+            Self::Llm => "LLM & MCP",
+            Self::Asvs => "OWASP / ASVS",
+            Self::Dast => "Tests dynamiques",
+            Self::Alerts => "Alertes CVE",
+            Self::Bases => "Bases locales",
+            Self::Rules => "Règles",
+            Self::Plugins => "Plugins",
+            Self::Settings => "Paramètres",
+        }
+    }
+
+    fn icon(self) -> IconName {
+        match self {
+            Self::Projects => IconName::Folder,
+            Self::Dashboard => IconName::Home,
+            Self::Analysis => IconName::Play,
+            Self::Cartography => IconName::Map,
+            Self::Vulnerabilities => IconName::Shield,
+            Self::Secrets => IconName::Key,
+            Self::Dependencies => IconName::Package,
+            Self::AccessControl => IconName::User,
+            Self::Llm => IconName::Cpu,
+            Self::Asvs => IconName::ShieldCheck,
+            Self::Dast => IconName::Globe,
+            Self::Alerts => IconName::Bell,
+            Self::Bases => IconName::Database,
+            Self::Rules => IconName::Sliders,
+            Self::Plugins => IconName::Puzzle,
+            Self::Settings => IconName::Settings,
+        }
+    }
+
+    /// Entrées qui portent sur le projet sélectionné et son dernier audit.
+    fn needs_report(self) -> bool {
+        matches!(
+            self,
+            Self::Analysis
+                | Self::Cartography
+                | Self::Vulnerabilities
+                | Self::Secrets
+                | Self::Dependencies
+                | Self::AccessControl
+                | Self::Llm
+                | Self::Asvs
+                | Self::Dast
+        )
+    }
+
+    fn focus(self) -> Option<SecurityFocus> {
+        match self {
+            Self::Cartography => Some(SecurityFocus::Cartography),
+            Self::Secrets => Some(SecurityFocus::Secrets),
+            Self::AccessControl => Some(SecurityFocus::AccessControl),
+            Self::Llm => Some(SecurityFocus::Llm),
+            Self::Asvs => Some(SecurityFocus::Asvs),
+            Self::Vulnerabilities => Some(SecurityFocus::Findings),
+            Self::Dast => Some(SecurityFocus::Dast),
+            _ => None,
+        }
+    }
+}
+
+const GROUPS: [(&str, &[Nav]); 3] = [
+    (
+        "Espace projet",
+        &[
+            Nav::Projects,
+            Nav::Dashboard,
+            Nav::Analysis,
+            Nav::Cartography,
+        ],
+    ),
+    (
+        "Cybersécurité",
+        &[
+            Nav::Vulnerabilities,
+            Nav::Secrets,
+            Nav::Dependencies,
+            Nav::AccessControl,
+            Nav::Llm,
+            Nav::Asvs,
+            Nav::Dast,
+            Nav::Alerts,
+        ],
+    ),
+    (
+        "Configuration",
+        &[Nav::Bases, Nav::Rules, Nav::Plugins, Nav::Settings],
+    ),
+];
+
+/// Pastille à droite d'une entrée.
+enum Badge {
+    Count(usize, gpui::Hsla),
+    Icon(IconName, gpui::Hsla),
+}
 
 impl VigieApp {
+    /// L'entrée `nav` correspond-elle à l'écran affiché ?
+    fn nav_active(&self, nav: Nav) -> bool {
+        let analysis = self.screen == Screen::Analysis;
+        let view = self.workspace_view;
+        match nav {
+            Nav::Projects => self.screen == Screen::Home,
+            Nav::Dashboard => matches!(self.screen, Screen::Dashboard | Screen::Project),
+            Nav::Analysis => {
+                analysis
+                    && !(view == WorkspaceView::Dependencies
+                        || view == WorkspaceView::Security
+                            && self.security_focus != SecurityFocus::All)
+            }
+            Nav::Dependencies => analysis && view == WorkspaceView::Dependencies,
+            Nav::Vulnerabilities
+            | Nav::Cartography
+            | Nav::Secrets
+            | Nav::AccessControl
+            | Nav::Llm
+            | Nav::Asvs
+            | Nav::Dast => {
+                analysis
+                    && view == WorkspaceView::Security
+                    && Some(self.security_focus) == nav.focus()
+            }
+            Nav::Alerts => self.screen == Screen::Alerts,
+            Nav::Rules => self.screen == Screen::Rules,
+            Nav::Bases => {
+                self.screen == Screen::Settings && self.settings.tab == SettingsTab::Bases
+            }
+            Nav::Plugins => {
+                self.screen == Screen::Settings && self.settings.tab == SettingsTab::Plugins
+            }
+            Nav::Settings => {
+                self.screen == Screen::Settings
+                    && !matches!(self.settings.tab, SettingsTab::Bases | SettingsTab::Plugins)
+            }
+        }
+    }
+
+    pub(super) fn navigate(&mut self, nav: Nav, window: &mut Window, cx: &mut Context<Self>) {
+        self.project_menu_open = false;
+        if nav.needs_report() && self.report().is_none() {
+            // Pas encore d'audit : la page du projet propose de le lancer.
+            self.screen = Screen::Project;
+            cx.notify();
+            return;
+        }
+        match nav {
+            Nav::Projects => self.go_home(cx),
+            Nav::Dashboard => self.open_dashboard(cx),
+            Nav::Analysis => {
+                self.screen = Screen::Analysis;
+                self.security_focus = SecurityFocus::All;
+                if self.workspace_view == WorkspaceView::Dependencies {
+                    self.set_workspace_view(WorkspaceView::General, window, cx);
+                } else if self.workspace_view == WorkspaceView::Security {
+                    self.set_workspace_view(WorkspaceView::Security, window, cx);
+                }
+            }
+            Nav::Dependencies => {
+                self.screen = Screen::Analysis;
+                self.set_workspace_view(WorkspaceView::Dependencies, window, cx);
+            }
+            Nav::Vulnerabilities
+            | Nav::Cartography
+            | Nav::Secrets
+            | Nav::AccessControl
+            | Nav::Llm
+            | Nav::Asvs
+            | Nav::Dast => {
+                if nav == Nav::Dast {
+                    self.ensure_dast_form(window, cx);
+                }
+                self.screen = Screen::Analysis;
+                self.security_focus = nav.focus().unwrap_or_default();
+                self.set_workspace_view(WorkspaceView::Security, window, cx);
+            }
+            Nav::Alerts => self.open_alerts(cx),
+            Nav::Rules => self.open_rules(cx),
+            Nav::Bases | Nav::Plugins | Nav::Settings => {
+                self.open_settings(cx);
+                self.settings.tab = match nav {
+                    Nav::Bases => SettingsTab::Bases,
+                    Nav::Plugins => SettingsTab::Plugins,
+                    _ if matches!(self.settings.tab, SettingsTab::Bases | SettingsTab::Plugins) => {
+                        SettingsTab::Appearance
+                    }
+                    _ => self.settings.tab,
+                };
+            }
+        }
+        cx.notify();
+    }
+
+    fn nav_badge(&self, nav: Nav, theme: Theme) -> Option<Badge> {
+        let snapshot = self.project().and_then(|p| self.dashboards.get(&p.path));
+        let count = |n: usize, color| (n > 0).then_some(Badge::Count(n, color));
+        match nav {
+            Nav::Projects => count(self.projects.len(), theme.ink_soft),
+            Nav::Vulnerabilities => snapshot.and_then(|s| {
+                count(
+                    s.counts.errors + s.counts.warnings + s.counts.infos,
+                    if s.counts.errors > 0 {
+                        theme.severity_critical
+                    } else {
+                        theme.severity_high
+                    },
+                )
+            }),
+            Nav::Secrets => snapshot.and_then(|s| {
+                s.phases
+                    .iter()
+                    .find(|p| p.number == 1)
+                    .and_then(|p| count(p.findings, theme.severity_critical))
+            }),
+            Nav::Dependencies => self.project().and_then(|project| {
+                count(
+                    self.alerts
+                        .iter()
+                        .filter(|a| a.project_path == project.path && a.confirmed)
+                        .count(),
+                    theme.severity_high,
+                )
+            }),
+            Nav::Alerts => count(self.unread_alert_count(), theme.severity_high),
+            Nav::Bases => Some(match &self.bases_status {
+                super::shell::BasesStatus::Verified { .. } => {
+                    Badge::Icon(IconName::CheckCircle, theme.success)
+                }
+                super::shell::BasesStatus::Checking => {
+                    Badge::Icon(IconName::Hourglass, theme.ink_soft)
+                }
+                super::shell::BasesStatus::Missing => {
+                    Badge::Icon(IconName::AlertTriangle, theme.warning)
+                }
+                super::shell::BasesStatus::Failed(_) => {
+                    Badge::Icon(IconName::XCircle, theme.danger)
+                }
+            }),
+            _ => None,
+        }
+    }
+
     pub(super) fn render_sidebar(
         &self,
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
-        let has_report = self.report().is_some();
-        let unread = self.unread_alert_count();
-        let issue_count = self
-            .report()
-            .map(|report| report.issues.len())
-            .filter(|&count| count > 0);
+        let collapsed = self.sidebar_collapsed;
+        let mut nav = div().flex().flex_col().gap(metrics::SPACE_3);
+        for (title, items) in GROUPS {
+            let mut group = div().flex().flex_col().gap(px(2.));
+            if collapsed {
+                group = group.child(div().h(px(1.)).mx(metrics::SPACE_2).bg(theme.border_soft));
+            } else {
+                group = group.child(section_label(title, theme));
+            }
+            for &item in items {
+                if item == Nav::Alerts && !ALERTS_ENABLED {
+                    continue;
+                }
+                group = group.child(nav_row(
+                    item,
+                    self.nav_active(item),
+                    self.nav_badge(item, theme),
+                    collapsed,
+                    theme,
+                    cx.listener(move |app, _, window, cx| app.navigate(item, window, cx)),
+                ));
+            }
+            nav = nav.child(group);
+        }
 
-        let nav = div()
+        let identity = div()
             .flex()
-            .flex_col()
-            .child(nav_item(
-                "nav-home",
-                "Vue d'ensemble",
-                self.screen == Screen::Home,
-                (!self.projects.is_empty()).then_some(self.projects.len()),
-                theme,
-                cx.listener(|app, _, _, cx| app.go_home(cx)),
-            ))
-            .when(has_report, |this| {
-                this.child(nav_item(
-                    "nav-issues",
-                    "Problèmes",
-                    self.screen == Screen::Analysis,
-                    issue_count,
-                    theme,
-                    cx.listener(|app, _, _, cx| app.open_analysis(cx)),
-                ))
-            })
-            .child(nav_item(
-                "nav-rules",
-                "Règles",
-                self.screen == Screen::Rules,
-                None,
-                theme,
-                cx.listener(|app, _, _, cx| app.open_rules(cx)),
-            ))
-            .when(ALERTS_ENABLED, |this| {
-                this.child(nav_item(
-                    "nav-alerts",
-                    "Alertes CVE",
-                    self.screen == Screen::Alerts,
-                    (unread > 0).then_some(unread),
-                    theme,
-                    cx.listener(|app, _, _, cx| app.open_alerts(cx)),
-                ))
+            .items_center()
+            .gap(metrics::SPACE_3)
+            .px(if collapsed { px(0.) } else { metrics::SPACE_2 })
+            .when(collapsed, |this| this.justify_center())
+            .child(Logo::new(if collapsed { px(34.) } else { px(46.) }))
+            .when(!collapsed, |this| {
+                this.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .font_family(fonts::DISPLAY)
+                                .font_weight(FontWeight::BOLD)
+                                .text_size(px(26.))
+                                .line_height(px(28.))
+                                .child("VIGIE"),
+                        )
+                        .child(
+                            div()
+                                .text_size(metrics::TEXT_SM)
+                                .text_color(theme.ink_muted)
+                                .child("Audit de sécurité du code"),
+                        ),
+                )
             });
 
+        let footer = div()
+            .flex()
+            .items_center()
+            .gap(metrics::SPACE_2)
+            .pt(metrics::SPACE_3)
+            .px(metrics::SPACE_2)
+            .border_t_1()
+            .border_color(theme.border_soft)
+            .when(collapsed, |this| this.flex_col())
+            .when(!collapsed, |this| {
+                this.child(
+                    div()
+                        .flex_1()
+                        .text_size(metrics::TEXT_SM)
+                        .text_color(theme.ink_soft)
+                        .child(format!("Vigie v{}", crate::VERSION)),
+                )
+            })
+            .child(
+                div()
+                    .id("sidebar-collapse")
+                    .p(metrics::SPACE_1)
+                    .rounded(metrics::RADIUS_SM)
+                    .cursor_pointer()
+                    .hover(move |s| s.bg(theme.bg_hover))
+                    .tooltip(move |_, cx| {
+                        Tooltip::view(
+                            if collapsed {
+                                "Déplier le menu"
+                            } else {
+                                "Réduire le menu aux icônes"
+                            },
+                            cx,
+                        )
+                    })
+                    .on_click(cx.listener(|app, _, _, cx| {
+                        app.sidebar_collapsed = !app.sidebar_collapsed;
+                        store::set_setting(super::shell::SIDEBAR_COLLAPSED, app.sidebar_collapsed);
+                        cx.notify();
+                    }))
+                    .child(Icon::new(IconName::Menu, theme.ink_soft).size(metrics::ICON)),
+            );
+
         div()
-            .w(SIDEBAR_WIDTH)
+            .id("sidebar")
+            .w(if collapsed {
+                metrics::SIDEBAR_W_COLLAPSED
+            } else {
+                metrics::SIDEBAR_W
+            })
             .flex_none()
             .h_full()
             .flex()
             .flex_col()
-            .gap(metrics::SPACE_6)
+            .gap(metrics::SPACE_5)
             .px(metrics::SPACE_3)
-            .py(metrics::SPACE_4)
-            .bg(theme.bg_page)
+            .pt(metrics::SPACE_5)
+            .pb(metrics::SPACE_3)
+            .bg(theme.bg_sidebar)
             .border_r_1()
-            .border_color(theme.border)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(metrics::SPACE_2)
-                    .px(metrics::SPACE_2)
-                    .child(Logo::new(LOGO_SIZE))
-                    .child(
-                        div()
-                            .font_family(fonts::DISPLAY)
-                            .font_weight(FontWeight::BOLD)
-                            .text_size(metrics::TEXT_MD)
-                            .child("Vigie"),
-                    ),
-            )
-            .child(nav)
-            .child(self.render_project_list(theme, cx))
-            .child(div().flex_1())
-            .child(self.render_plan(theme, cx))
-    }
-
-    fn render_project_list(
-        &self,
-        theme: Theme,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let rows = self.projects.iter().enumerate().map(|(ix, project)| {
-            let selected = ix == self.selected_project;
-            let group = SharedString::from(format!("project-{ix}"));
-            div()
-                .id(("project", ix))
-                .group(group.clone())
-                .flex()
-                .items_center()
-                .gap(metrics::SPACE_2)
-                .h(metrics::CONTROL_H)
-                .px(metrics::SPACE_2)
-                .rounded(metrics::RADIUS)
-                .cursor_pointer()
-                .when(selected, |this| this.bg(theme.bg_active))
-                .when(!selected, |this| {
-                    this.hover(|style| style.bg(theme.bg_hover))
-                })
-                .on_click(cx.listener(move |app, _, _, cx| {
-                    // Depuis l'écran Problèmes on reste sur les problèmes du projet choisi ;
-                    // ailleurs, on ouvre sa page.
-                    if app.screen == Screen::Analysis {
-                        app.select_project(ix, cx);
-                    } else {
-                        app.open_project(ix, cx);
-                    }
-                }))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .when(selected, |this| this.font_weight(FontWeight::MEDIUM))
-                        .child(project.name.clone()),
-                )
-                .child(if self.is_analyzing(&project.path) {
-                    // Analyse en cours : une petite icône qui tourne à la place de la note.
-                    super::analysis_run::spinner(theme).into_any_element()
-                } else {
-                    GradeText::new(project.grade(), theme).into_any_element()
-                })
-                .when(!self.is_analyzing(&project.path), |this| {
-                    this.child(
-                        // Relancer l'analyse de ce projet, visible au survol de la ligne.
-                        div()
-                            .id(("rerun-project", ix))
-                            .flex_none()
-                            .p(metrics::SPACE_1)
-                            .rounded(metrics::RADIUS)
-                            .opacity(0.)
-                            .group_hover(group.clone(), |style| style.opacity(1.))
-                            .hover(|style| style.bg(theme.border_soft))
-                            .on_click(cx.listener(move |app, _, _, cx| {
-                                cx.stop_propagation();
-                                app.analyze_project_at(ix, true, cx);
-                            }))
-                            .child(
-                                Icon::new(IconName::Refresh, theme.ink_soft).size(metrics::ICON_SM),
-                            ),
-                    )
-                })
-                .child(
-                    // Visible au survol de la ligne uniquement.
-                    div()
-                        .id(("remove-project", ix))
-                        .flex_none()
-                        .p(metrics::SPACE_1)
-                        .rounded(metrics::RADIUS)
-                        .opacity(0.)
-                        .group_hover(group, |style| style.opacity(1.))
-                        .hover(|style| style.bg(theme.border_soft))
-                        .on_click(cx.listener(move |app, _, window, cx| {
-                            cx.stop_propagation();
-                            app.confirm_remove_project(ix, window, cx);
-                        }))
-                        .child(Icon::new(IconName::Close, theme.ink_soft).size(metrics::ICON_SM)),
-                )
-        });
-
-        div()
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .px(metrics::SPACE_2)
-                    .pb(metrics::SPACE_1)
-                    .child(section_label("Projets", theme))
-                    .child(
-                        div()
-                            .id("add-project")
-                            .p(metrics::SPACE_1)
-                            .rounded(metrics::RADIUS)
-                            .cursor_pointer()
-                            .hover(|style| style.bg(theme.bg_hover))
-                            .on_click(
-                                cx.listener(|app, _, window, cx| app.open_new_project(window, cx)),
-                            )
-                            .child(
-                                Icon::new(IconName::Plus, theme.ink_muted).size(metrics::ICON_SM),
-                            ),
-                    ),
-            )
-            .children(rows)
-            .when(self.projects.is_empty(), |this| {
-                this.child(
-                    div()
-                        .px(metrics::SPACE_2)
-                        .text_size(metrics::TEXT_SM)
-                        .text_color(theme.ink_soft)
-                        .child("Aucun projet"),
-                )
-            })
-    }
-
-    /// Accès aux réglages et mention « local, sans IA ».
-    fn render_plan(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let account_row = div().flex().justify_end().child(settings_link(
-            self.screen == super::app::Screen::Settings,
-            theme,
-            cx,
-        ));
-        div()
-            .flex()
-            .flex_col()
-            .gap(metrics::SPACE_3)
-            .px(metrics::SPACE_2)
-            .pt(metrics::SPACE_4)
-            .border_t_1()
             .border_color(theme.border_soft)
-            .child(account_row)
+            .child(identity)
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(metrics::SPACE_1)
-                    .text_size(metrics::TEXT_XS)
-                    .text_color(theme.ink_soft)
-                    .child(Icon::new(IconName::Lock, theme.ink_soft).size(metrics::TEXT_SM))
-                    .child("Local, sans IA"),
+                    .id("sidebar-nav")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .child(nav),
             )
+            .child(footer)
     }
 }
 
-/// Lien « Réglages » du bas de la barre latérale, à côté du compte.
-pub(super) fn settings_link(
+fn nav_row(
+    nav: Nav,
     active: bool,
+    badge: Option<Badge>,
+    collapsed: bool,
     theme: Theme,
-    cx: &mut Context<VigieApp>,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
 ) -> impl IntoElement {
+    let label = nav.label();
     div()
-        .id("nav-settings")
-        .flex_none()
-        .text_size(metrics::TEXT_XS)
-        .cursor_pointer()
-        .when(active, |this| {
-            this.text_color(theme.ink)
-                .font_weight(FontWeight::MEDIUM)
-                .underline()
-        })
-        .when(!active, |this| {
-            this.text_color(theme.ink_muted)
-                .hover(|style| style.text_color(theme.ink).underline())
-        })
-        .on_click(cx.listener(|app, _, _, cx| app.open_settings(cx)))
-        .child("Réglages")
-}
-
-fn nav_item(
-    id: &'static str,
-    label: &'static str,
-    active: bool,
-    count: Option<usize>,
-    theme: Theme,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut gpui::App) + 'static,
-) -> impl IntoElement {
-    div()
-        .id(id)
+        .id(SharedString::new_static(label))
+        .relative()
         .flex()
         .items_center()
-        .justify_between()
-        .h(metrics::CONTROL_H)
-        .px(metrics::SPACE_2)
+        .gap(metrics::SPACE_3)
+        .h(metrics::NAV_H)
+        .px(metrics::SPACE_3)
         .rounded(metrics::RADIUS)
         .cursor_pointer()
+        .when(collapsed, |this| this.justify_center().px(px(0.)))
         .when(active, |this| {
-            this.bg(theme.bg_active).font_weight(FontWeight::MEDIUM)
+            this.bg(theme.bg_active)
+                .text_color(theme.ink)
+                .font_weight(FontWeight::SEMIBOLD)
+                // Indicateur vertical turquoise.
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(0.))
+                        .top(px(8.))
+                        .bottom(px(8.))
+                        .w(px(3.))
+                        .rounded_full()
+                        .bg(theme.accent),
+                )
         })
         .when(!active, |this| {
             this.text_color(theme.ink_muted)
-                .hover(|style| style.bg(theme.bg_hover))
+                .hover(move |s| s.bg(theme.bg_hover).text_color(theme.ink))
+        })
+        .when(collapsed, |this| {
+            this.tooltip(move |_, cx| Tooltip::view(label, cx))
         })
         .on_click(on_click)
-        .child(label)
-        .children(count.map(|count| {
-            div()
-                .text_size(metrics::TEXT_SM)
-                .font_weight(FontWeight::NORMAL)
-                .text_color(theme.ink_soft)
-                .child(count.to_string())
-        }))
+        .child(
+            Icon::new(
+                nav.icon(),
+                if active {
+                    theme.accent
+                } else {
+                    theme.ink_muted
+                },
+            )
+            .size(metrics::ICON_LG),
+        )
+        .when(!collapsed, |this| {
+            this.child(div().flex_1().min_w_0().truncate().child(label))
+                .children(badge.map(|badge| {
+                    match badge {
+                        Badge::Count(n, color) => div()
+                            .min_w(px(22.))
+                            .px(metrics::SPACE_2)
+                            .py(px(1.))
+                            .rounded_full()
+                            .bg(alpha(color, 0.18))
+                            .text_color(color)
+                            .text_size(metrics::TEXT_XS)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .flex()
+                            .justify_center()
+                            .child(n.to_string())
+                            .into_any_element(),
+                        Badge::Icon(icon, color) => Icon::new(icon, color)
+                            .size(metrics::ICON)
+                            .into_any_element(),
+                    }
+                }))
+        })
 }
 
-fn section_label(text: impl Into<SharedString>, theme: Theme) -> impl IntoElement {
+fn section_label(text: &'static str, theme: Theme) -> impl IntoElement {
     div()
+        .px(metrics::SPACE_3)
+        .pt(metrics::SPACE_2)
+        .pb(metrics::SPACE_1)
         .text_size(metrics::TEXT_XS)
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(theme.ink_soft)
-        .child(text.into())
+        .child(text.to_uppercase())
 }

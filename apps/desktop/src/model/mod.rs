@@ -5,6 +5,7 @@
 
 mod advisory;
 pub mod code_map;
+pub mod dashboard;
 mod grade;
 mod issue;
 pub mod patterns;

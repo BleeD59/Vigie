@@ -22,7 +22,8 @@ pub fn refs(rule: &str) -> &'static [&'static str] {
         | "dependency-from-url"
         | "missing-lockfile"
         | "uncommitted-lockfile"
-        | "vulnerable-dependency" => &["A03:2025"],
+        | "vulnerable-dependency"
+        | "outdated-dependency" => &["A03:2025"],
         _ => &[],
     }
 }

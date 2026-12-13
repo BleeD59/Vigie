@@ -33,6 +33,9 @@ impl VigieApp {
                 .await;
             this.update(cx, |app, cx| {
                 app.settings.busy = false;
+                app.network_activity = None;
+                // Bases changées : nouvelle vérification de la signature.
+                app.verify_bases(cx);
                 app.settings.message = Some(match result {
                     Ok(text) => (text.into(), false),
                     Err(e) => (e.into(), true),
@@ -45,6 +48,9 @@ impl VigieApp {
     }
 
     fn update_bases(&mut self, cx: &mut Context<Self>) {
+        if !self.settings.busy {
+            self.network_activity = Some("Mise à jour des bases".into());
+        }
         self.run_bases_task(
             "Mise à jour des bases…",
             |store| {

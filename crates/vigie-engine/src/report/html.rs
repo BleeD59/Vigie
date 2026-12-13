@@ -22,20 +22,27 @@ pub fn escape(text: &str) -> String {
     out
 }
 
+/// Charte « Vigie — Cyber Watch » : bleu nuit et turquoise, thème clair si le
+/// système le demande, fond blanc à l'impression. Aucune ressource externe.
 const CSS: &str = r#"
-:root{--bg:#fbfaf7;--fg:#1d1d1b;--muted:#6b6860;--line:#e4e1d8;--err:#b3261e;--warn:#a15c00;--info:#35618f;--ok:#2e6b3f;--card:#fff}
-@media (prefers-color-scheme:dark){:root{--bg:#161614;--fg:#ecebe6;--muted:#a19e95;--line:#33322e;--err:#ff8a80;--warn:#ffb74d;--info:#90caf9;--ok:#81c995;--card:#1f1f1c}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
-main{max-width:1100px;margin:0 auto;padding:32px 20px 64px}h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:36px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+:root{--bg:#0b1120;--card:#151f32;--fg:#f1f5f9;--muted:#94a3b8;--line:#263449;--accent:#2dd4bf;--err:#ef4444;--warn:#f97316;--info:#60a5fa;--ok:#22c55e}
+@media (prefers-color-scheme:light){:root{--bg:#f1f5f9;--card:#fff;--fg:#0f172a;--muted:#475569;--line:#d5dee8;--accent:#0f766e;--err:#dc2626;--warn:#c2410c;--info:#2563eb;--ok:#15803d}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:32px 20px 64px}h1{font-size:26px;margin:0;letter-spacing:.5px}h2{font-size:18px;margin:36px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:6px}.brand svg{width:44px;height:44px;flex:none;color:var(--accent)}.brand .sub{color:var(--muted);font-size:13px}
 .meta{color:var(--muted);font-size:13px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}.card .v{font-size:32px;font-weight:650}.card .g{font-size:14px;color:var(--muted)}
-.warnbox{border:2px solid var(--warn);border-radius:10px;padding:12px 16px;background:var(--card)}.warnbox li{margin:4px 0}
-table{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--card)}th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
-th{font-weight:600;color:var(--muted)}code{font:12.5px ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}.card .v{font-size:32px;font-weight:650}.card .g{font-size:14px;color:var(--muted)}
+.warnbox{border:1px solid var(--warn);border-left:4px solid var(--warn);border-radius:12px;padding:12px 16px;background:var(--card)}.warnbox li{margin:4px 0}
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:var(--card);border-radius:12px;overflow:hidden}th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--muted)}code{font:12.5px "JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
 .sev{font-weight:600;white-space:nowrap}.error{color:var(--err)}.warning{color:var(--warn)}.info{color:var(--info)}.okc{color:var(--ok)}
-.tag{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px}
+.tag{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-left:4px}
 footer{margin-top:40px;color:var(--muted);font-size:12.5px}
+@media print{:root{--bg:#fff;--card:#fff;--fg:#111;--muted:#444;--line:#ccc;--accent:#0f766e;--err:#b91c1c;--warn:#9a3412;--info:#1d4ed8;--ok:#166534}.card,.warnbox,tr{break-inside:avoid}}
 "#;
+
+/// Phare de Vigie, en ligne (aucun fichier ni réseau ; couleur de l'accent).
+const LOGO: &str = r#"<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M26.5 15.5 L4 9.5 L4 23.5 Z M37.5 15.5 L60 9.5 L60 23.5 Z" fill="currentColor" fill-opacity=".18" stroke="none"/><path d="M25.5 10.5 L32 5 L38.5 10.5 Z"/><rect x="27" y="10.5" width="10" height="9" rx="1.2"/><circle cx="32" cy="15" r="1.8" fill="currentColor" stroke="none"/><path d="M23.5 22.5 H40.5 M27.5 22.5 L25.5 54 H38.5 L36.5 22.5 M26.9 32 H37.1 M26.3 42 H37.7 M30 54 V49.5 A2 2 0 0 1 34 49.5 V54 M17 58 H47"/></svg>"#;
 
 fn sev_class(s: &Severity) -> &'static str {
     match s {
@@ -85,7 +92,8 @@ pub fn render(report: &Report) -> String {
     );
     let _ = write!(
         h,
-        "<h1>Rapport Vigie</h1><div class=\"meta\"><code>{}</code> · Vigie {} · {} · {} fichier(s) · hors ligne, sans IA</div>",
+        "<div class=\"brand\">{LOGO}<div><h1>VIGIE</h1><div class=\"sub\">Rapport d'audit de sécurité du code</div></div></div>\
+         <div class=\"meta\"><code>{}</code> · Vigie {} · {} · {} fichier(s) · hors ligne, sans IA</div>",
         escape(&report.target),
         report.tool_version,
         escape(&report.generated_at),

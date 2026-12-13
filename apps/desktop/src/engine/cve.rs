@@ -19,9 +19,28 @@ use crate::model::{Advisory, Severity};
 pub use vigie_engine::sca::Dependency;
 pub use vigie_engine::util::date::{date_label, unix_now};
 
-/// Dépendances du projet, directes et transitives, sans doublon.
+/// Dépendances du projet, directes et transitives, sans doublon. Celles d'un
+/// fichier exclu par `.vigieignore` (jeu de test volontairement vulnérable…)
+/// sont écartées, comme leurs constats dans le rapport du moteur.
 pub fn dependencies(root: &Path, files: &[FileInput]) -> Vec<Dependency> {
-    inventory::collect(Some(root), files).dependencies
+    let ignore = vigie_engine::report::IgnoreFile::load(root, unix_now());
+    without_ignored(inventory::collect(Some(root), files).dependencies, &ignore)
+}
+
+/// Retire les dépendances dont le fichier source est exclu pour la règle
+/// `vulnerable-dependency` (ou toutes les règles). Une exclusion par
+/// empreinte ne vise qu'un constat précis : elle n'écarte pas un paquet.
+fn without_ignored(
+    deps: Vec<Dependency>,
+    ignore: &vigie_engine::report::IgnoreFile,
+) -> Vec<Dependency> {
+    deps.into_iter()
+        .filter(|dep| {
+            ignore
+                .find("vulnerable-dependency", &dep.source, "")
+                .is_none()
+        })
+        .collect()
 }
 
 /// Vrai si `path` est un lockfile lu par le moteur.
@@ -61,6 +80,11 @@ pub fn scan(
             .then(b.cvss.unwrap_or(0.).total_cmp(&a.cvss.unwrap_or(0.)))
             .then(b.published_unix.cmp(&a.published_unix))
     });
+    // Un même avis peut être publié par plusieurs sources (GHSA, PYSEC…) sous
+    // le même identifiant affiché : une seule ligne, la plus grave (tri).
+    let mut seen = std::collections::HashSet::new();
+    advisories
+        .retain(|a| seen.insert((a.package.clone(), a.installed_version.clone(), a.id.clone())));
     Ok(advisories)
 }
 
@@ -306,6 +330,21 @@ mod tests {
             vuln.fixed_above("npm", "lodash", "4.17.15").as_deref(),
             Some("4.17.21")
         );
+    }
+
+    #[test]
+    fn dependencies_of_ignored_files_are_left_out() {
+        let ignore = vigie_engine::report::IgnoreFile::parse(
+            "[[ignore]]\nrule = \"*\"\npath = \"tests/fixtures/**\"\nreason = \"jeux de test\"\nexpires = \"2099-01-01\"\n\n[[ignore]]\nrule = \"vulnerable-dependency\"\npath = \"Cargo.lock\"\nfingerprint = \"abc\"\nreason = \"un constat\"\nexpires = \"2099-01-01\"\n",
+            unix_now(),
+        );
+        let mut fixture = lodash("4.17.15");
+        fixture.source = "tests/fixtures/app/package.json".into();
+        let mut real = lodash("4.17.15");
+        real.source = "Cargo.lock".into();
+        let kept = without_ignored(vec![fixture, real], &ignore);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].source, "Cargo.lock");
     }
 
     fn lodash(version: &str) -> Dependency {
