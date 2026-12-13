@@ -7,6 +7,8 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+## [0.1.0-beta.4] — 2026-12-13
+
 ### Modifié
 - App de bureau : GPUI 0.2.2 → 0.3.0 (+ `gpui_platform`). Disparaissent de
   l'audit : `grid` (CVE-2026-42199), `async-std`, `rustybuzz`, `zbus_names`,
