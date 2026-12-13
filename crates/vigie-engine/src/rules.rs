@@ -103,7 +103,8 @@ pub fn extra_rules() -> Vec<BuiltinRule> {
             "dockerfile-hardcoded-secret",
             Category::Devops,
             "error",
-            "Secret en clair dans l'image (ENV/ARG) — passe-le en secret de build ou en variable d'environnement au run",
+            "Secret en clair dans l'image (ENV/ARG) — passe-le en secret de build ou en variable \
+                d'environnement au run",
         ),
         (
             "dockerfile-missing-healthcheck",
@@ -115,7 +116,8 @@ pub fn extra_rules() -> Vec<BuiltinRule> {
             "workflow-unpinned-action",
             Category::Devops,
             "warning",
-            "Action non épinglée sur un commit (uses: owner/repo@ref) — utilise le SHA complet, pas une branche/tag réécriptible",
+            "Action non épinglée sur un commit (uses: owner/repo@ref) — utilise le SHA complet, \
+                pas une branche/tag réécriptible",
         ),
         (
             "workflow-write-all-permissions",
@@ -142,7 +144,8 @@ pub fn extra_rules() -> Vec<BuiltinRule> {
             category: cat.name(),
             severity,
             message: (*message).to_string(),
-            source: "// Règle Rust — pas de fichier .herald (analyse cross-fichiers ou routée par nom de fichier plutôt que par langage).\n",
+            source: "// Règle Rust — pas de fichier .herald (analyse cross-fichiers ou routée \
+                par nom de fichier plutôt que par langage).\n",
         })
         .collect()
 }

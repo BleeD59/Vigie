@@ -396,7 +396,8 @@ fn local_checks(root: &Path, out: &mut Outcome) {
                                     Severity::Warning,
                                     format!(
                                         "« {dep} » vient d'un dépôt git, d'une URL ou d'un fichier (`{spec}`) : \
-                                         ni version publiée ni avis de sécurité ; épinglez un commit ou publiez le paquet"
+                                         ni version publiée ni avis de sécurité ; épinglez un \
+                                             commit ou publiez le paquet"
                                     ),
                                     find_line(&text, &format!("\"{dep}\"")),
                                 ),

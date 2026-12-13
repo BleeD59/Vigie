@@ -138,7 +138,9 @@ mod tests {
                 ]}},
                 "results": [
                     {"ruleId": "r1", "ruleIndex": 0, "level": "warning", "message": {"text": "grave"},
-                     "locations": [{"physicalLocation": {"artifactLocation": {"uri": "file:///proj/src/a%20b.js"}, "region": {"startLine": 3}}}]},
+                     "locations": [{"physicalLocation": {
+                         "artifactLocation": {"uri": "file:///proj/src/a%20b.js"},
+                         "region": {"startLine": 3}}}]},
                     {"ruleId": "r2", "level": "note", "message": {},
                      "locations": [{"physicalLocation": {"artifactLocation": {"uri": "lib/c.py"}}}]},
                     {"ruleId": "r2", "suppressions": [{"kind": "inSource"}]}

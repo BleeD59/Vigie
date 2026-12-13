@@ -334,7 +334,8 @@ mod tests {
 
     #[test]
     fn examples_are_parsed_like_the_engine() {
-        let source = "rule r {\n  tests {\n    js {\n      \"a(\\\"x\\\")\\nb()\" => fail\n      \"c()\" => pass\n    }\n  }\n}\n";
+        let source = "rule r {\n  tests {\n    js {\n      \"a(\\\"x\\\")\\nb()\" => \
+            fail\n      \"c()\" => pass\n    }\n  }\n}\n";
         assert_eq!(
             examples(source),
             vec![

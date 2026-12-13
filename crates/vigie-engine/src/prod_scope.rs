@@ -95,9 +95,10 @@ fn ignored_in_test_block(rule: &str) -> bool {
 
 /// Un segment de chemin qui désigne, à lui seul, un fichier non-prod.
 static NON_PROD_SEGMENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?i)^(tests?|benches|bench|examples?|__tests__|__mocks__|__fixtures__|spec|specs|e2e|fixtures?|testdata|test[-_]?utils|test[-_]helpers|cypress|playwright)$",
-    )
+    Regex::new(concat!(
+        r"(?i)^(tests?|benches|bench|examples?|__tests__|__mocks__|__fixtures__|spec|specs",
+        r"|e2e|fixtures?|testdata|test[-_]?utils|test[-_]helpers|cypress|playwright)$",
+    ))
     .unwrap()
 });
 

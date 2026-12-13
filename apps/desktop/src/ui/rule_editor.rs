@@ -310,12 +310,19 @@ impl VigieApp {
                     .flex()
                     .flex_col()
                     .gap(metrics::SPACE_1)
-                    .child(div().font_weight(FontWeight::MEDIUM).child("Aucune règle personnelle."))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child("Aucune règle personnelle."),
+                    )
                     .child(
                         div()
                             .text_size(metrics::TEXT_SM)
                             .text_color(theme.ink_muted)
-                            .child("« Nouvelle règle » pour en écrire une : elle s'applique à vos analyses, sur cette machine."),
+                            .child(
+                                "« Nouvelle règle » pour en écrire une : elle s'applique à \
+                                vos analyses, sur cette machine.",
+                            ),
                     )
                     .into_any_element(),
             ];
@@ -824,89 +831,97 @@ fn check_panel(check: &RuleCheck, theme: Theme) -> impl IntoElement {
         ),
     };
 
-    div()
-        .w(CHECK_PANEL_WIDTH)
-        .flex_none()
-        .child(
-            surface(theme)
-                .flex()
-                .flex_col()
-                .gap(metrics::SPACE_3)
-                .p(metrics::SPACE_4)
-                .child(caption("Vérification", theme))
-                .child(status)
-                .child(
+    div().w(CHECK_PANEL_WIDTH).flex_none().child(
+        surface(theme)
+            .flex()
+            .flex_col()
+            .gap(metrics::SPACE_3)
+            .p(metrics::SPACE_4)
+            .child(caption("Vérification", theme))
+            .child(status)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(caption("Tests", theme))
+                    .child(
+                        div()
+                            .text_size(metrics::TEXT_SM)
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(if failed > 0 {
+                                theme.danger
+                            } else if total > 0 {
+                                theme.success
+                            } else {
+                                theme.ink_muted
+                            })
+                            .child(tests_title),
+                    ),
+            )
+            .when(total == 0, |this| {
+                this.child(
                     div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(caption("Tests", theme))
+                        .w(CHECK_TEXT_WIDTH)
+                        .text_size(metrics::TEXT_SM)
+                        .text_color(theme.ink_muted)
                         .child(
-                            div()
-                                .text_size(metrics::TEXT_SM)
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(if failed > 0 {
-                                    theme.danger
-                                } else if total > 0 {
-                                    theme.success
-                                } else {
-                                    theme.ink_muted
-                                })
-                                .child(tests_title),
+                            "Ajoutez un bloc tests : « => fail » pour du code à relever, \
+                                « => pass » pour du code à laisser passer.",
                         ),
                 )
-                .when(total == 0, |this| {
-                    this.child(
+            })
+            .children(check.tests.iter().map(|test| {
+                let (icon, color) = if test.passed {
+                    (IconName::Check, theme.success)
+                } else {
+                    (IconName::Close, theme.danger)
+                };
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(metrics::SPACE_2)
+                    .child(
                         div()
-                            .w(CHECK_TEXT_WIDTH)
-                            .text_size(metrics::TEXT_SM)
-                            .text_color(theme.ink_muted)
-                            .child("Ajoutez un bloc tests : « => fail » pour du code à relever, « => pass » pour du code à laisser passer."),
+                            .mt(px(2.))
+                            .child(Icon::new(icon, color).size(metrics::ICON_SM)),
                     )
-                })
-                .children(check.tests.iter().map(|test| {
-                    let (icon, color) = if test.passed {
-                        (IconName::Check, theme.success)
-                    } else {
-                        (IconName::Close, theme.danger)
-                    };
-                    div()
-                        .flex()
-                        .items_start()
-                        .gap(metrics::SPACE_2)
-                        .child(div().mt(px(2.)).child(Icon::new(icon, color).size(metrics::ICON_SM)))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .gap(px(2.))
-                                .child(
-                                    div()
-                                        .truncate()
-                                        .font_family(fonts::MONO)
-                                        .text_size(metrics::TEXT_XS)
-                                        .child(test.code.clone()),
-                                )
-                                .child(
-                                    div()
-                                        .text_size(metrics::TEXT_XS)
-                                        .text_color(if test.passed { theme.ink_soft } else { theme.danger })
-                                        .child(format!(
-                                            "{} · {}",
-                                            test.target,
-                                            match (test.expect_flag, test.passed) {
-                                                (true, true) => "relevé, comme attendu",
-                                                (false, true) => "laissé passer, comme attendu",
-                                                (true, false) => "devait être relevé",
-                                                (false, false) => "relevé à tort",
-                                            }
-                                        )),
-                                ),
-                        )
-                })),
-        )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .font_family(fonts::MONO)
+                                    .text_size(metrics::TEXT_XS)
+                                    .child(test.code.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(metrics::TEXT_XS)
+                                    .text_color(if test.passed {
+                                        theme.ink_soft
+                                    } else {
+                                        theme.danger
+                                    })
+                                    .child(format!(
+                                        "{} · {}",
+                                        test.target,
+                                        match (test.expect_flag, test.passed) {
+                                            (true, true) => "relevé, comme attendu",
+                                            (false, true) => "laissé passer, comme attendu",
+                                            (true, false) => "devait être relevé",
+                                            (false, false) => "relevé à tort",
+                                        }
+                                    )),
+                            ),
+                    )
+            })),
+    )
 }
 
 fn caption(text: &str, theme: Theme) -> impl IntoElement {

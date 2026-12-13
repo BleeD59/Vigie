@@ -299,7 +299,8 @@ fn pattern_grid(
                 .text_size(metrics::TEXT_SM)
                 .text_color(theme.ink_muted)
                 .child(format!(
-                    "{respected} pattern{} sur {tracked} respecté{} dans ce projet. Cliquez sur un pattern pour le détail.",
+                    "{respected} pattern{} sur {tracked} respecté{} dans ce projet. Cliquez sur \
+                        un pattern pour le détail.",
                     if respected > 1 { "s" } else { "" },
                     if respected > 1 { "s" } else { "" },
                 )),

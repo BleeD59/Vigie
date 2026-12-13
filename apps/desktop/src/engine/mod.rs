@@ -330,7 +330,7 @@ fn security_audit(
             // il sert de titre aux rapports HTML, Markdown et SARIF.
             target: target_label(root),
             generated_at: date::rfc3339(now),
-            files_analyzed: request.files.len(),
+            files_analyzed: vigie_engine::types::analyzed_files(&request.files),
             phases: None,
             ignore: Some(&ignore),
             baseline: None,
@@ -665,7 +665,8 @@ mod tests {
 
     fn rule(id: &str, message: &str) -> String {
         format!(
-            "rule {id} {{\n  meta {{\n    type: security\n    severity: warning\n    message: \"{message}\"\n  }}\n  match js: eval($X)\n}}\n"
+            "rule {id} {{\n  meta {{\n    type: security\n    severity: warning\n    message: \
+                \"{message}\"\n  }}\n  match js: eval($X)\n}}\n"
         )
     }
 

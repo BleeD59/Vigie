@@ -170,7 +170,9 @@ mod tests {
 
     #[test]
     fn reads_vigie_toml_with_snake_case_keys() {
-        let text = "ignore = [\"dist\"]\n[rules]\ndisable = [\"todo-comment\"]\n[thresholds]\nmax_file_lines = 800\n[bases]\nfreshness_days = 3\n";
+        let text = "ignore = [\"dist\"]\n[rules]\ndisable = \
+            [\"todo-comment\"]\n[thresholds]\nmax_file_lines = 800\n[bases]\nfreshness_days = \
+            3\n";
         let config = Config::parse(text, Format::Toml).unwrap();
         assert_eq!(config.ignore, ["dist"]);
         assert_eq!(config.rules.disable, ["todo-comment"]);

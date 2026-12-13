@@ -589,7 +589,9 @@ fn build_bases(lists: &BuildLists, out: &Path, date_arg: Option<u64>) -> Result<
         bases.push(kb::BaseEntry {
             name: PACKAGES_BASE.into(),
             date: built_at,
-            source: "registres npm, PyPI, crates.io ; dernières versions : dump crates.io (voir docs/VERIFICATIONS.md)".into(),
+            source: "registres npm, PyPI, crates.io ; dernières versions : dump crates.io (voir \
+                docs/VERIFICATIONS.md)"
+                .into(),
             ecosystems,
             files: vec![kb::FileEntry {
                 path: PACKAGES_FILE.into(),
@@ -745,7 +747,7 @@ async fn scan(
         response.total_issues = response.files.iter().map(|f| f.issues.len()).sum();
         response.score = vigie_engine::score::calculate(
             response.files.iter().flat_map(|f| f.issues.iter()),
-            request.files.len(),
+            vigie_engine::types::analyzed_files(&request.files),
         );
     }
 
@@ -823,7 +825,7 @@ async fn scan(
             root: request.root.as_deref(),
             target: target_label(target),
             generated_at: date::rfc3339(today),
-            files_analyzed: request.files.len(),
+            files_analyzed: vigie_engine::types::analyzed_files(&request.files),
             phases: options.phases.clone(),
             ignore: Some(&ignore),
             baseline: baseline.as_ref(),

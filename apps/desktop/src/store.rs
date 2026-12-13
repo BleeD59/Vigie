@@ -272,7 +272,8 @@ pub fn save_projects(projects: &[Project]) {
             "enregistrement projet",
             tx.execute(
                 "INSERT INTO projects (path, name, remote, position, added_at) VALUES (?1, ?2, ?3, ?4, ?5) \
-                 ON CONFLICT (path) DO UPDATE SET name = excluded.name, remote = excluded.remote, position = excluded.position",
+                 ON CONFLICT (path) DO UPDATE SET name = excluded.name, remote = \
+                     excluded.remote, position = excluded.position",
                 params![path_key(&project.path), project.name.as_ref(), project.remote, position as i64, now],
             ),
         );
@@ -521,7 +522,8 @@ pub fn replace_alerts(path: &Path, advisories: &[Advisory]) {
         log(
             "alerte",
             tx.execute(
-                "INSERT OR REPLACE INTO alerts (project_path, osv_id, package, installed_version, data, read, first_seen) \
+                "INSERT OR REPLACE INTO alerts (project_path, osv_id, package, \
+                    installed_version, data, read, first_seen) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     key,
@@ -572,7 +574,8 @@ pub fn set_alert_read(advisory: &Advisory) {
     log(
         "alerte lue",
         conn.execute(
-            "UPDATE alerts SET read = 1 WHERE project_path = ?1 AND osv_id = ?2 AND package = ?3 AND installed_version = ?4",
+            "UPDATE alerts SET read = 1 WHERE project_path = ?1 AND osv_id = ?2 AND package = ?3 \
+                AND installed_version = ?4",
             params![
                 path_key(&advisory.project_path),
                 advisory.osv_id.as_ref(),

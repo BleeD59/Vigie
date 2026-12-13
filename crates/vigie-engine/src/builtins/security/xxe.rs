@@ -14,15 +14,27 @@ pub const META: FnRule = FnRule {
     check,
 };
 
-const MSG: &str = "XXE possible : un parseur XML est créé sans désactiver les DTD / entités externes — désactive la résolution du doctype et des entités externes (ou utilise un parseur durci/defused)";
+const MSG: &str = "XXE possible : un parseur XML est créé sans désactiver les DTD / entités \
+    externes — désactive la résolution du doctype et des entités externes (ou utilise un parseur \
+    durci/defused)";
 
 // Java: instantiation of an XML parser factory…
 static JAVA_PARSER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)(?:DocumentBuilderFactory|SAXParserFactory|XMLInputFactory|TransformerFactory|SchemaFactory|XMLReaderFactory)\s*\.\s*newInstance|new\s+(?:SAXReader|SAXBuilder)\s*\(").unwrap()
+    Regex::new(concat!(
+        r"(?i)(?:DocumentBuilderFactory|SAXParserFactory|XMLInputFactory|TransformerFactor",
+        r"y|SchemaFactory|XMLReaderFactory)\s*\.\s*newInstance|new\s+(?:SAXReader|SAXBuild",
+        r"er)\s*\(",
+    ))
+    .unwrap()
 });
 // …unless the file hardens it somewhere.
 static JAVA_HARDENED: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)disallow-doctype-decl|FEATURE_SECURE_PROCESSING|external-general-entities|external-parameter-entities|ACCESS_EXTERNAL_(?:DTD|SCHEMA)|setExpandEntityReferences\s*\(\s*false|XMLConstants").unwrap()
+    Regex::new(concat!(
+        r"(?i)disallow-doctype-decl|FEATURE_SECURE_PROCESSING|external-general-entities|ex",
+        r"ternal-parameter-entities|ACCESS_EXTERNAL_(?:DTD|SCHEMA)|setExpandEntityReferenc",
+        r"es\s*\(\s*false|XMLConstants",
+    ))
+    .unwrap()
 });
 
 // Python: lxml/etree configured to resolve entities.

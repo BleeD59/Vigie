@@ -659,7 +659,8 @@ pub(crate) mod tests {
 
         let today = crate::util::date::parse_rfc3339_date("2026-12-01").unwrap();
         let ignore = IgnoreFile::parse(
-            "[[ignore]]\nrule = \"eval-usage\"\npath = \"src/**\"\nreason = \"Interpréteur de formules interne\"\nexpires = \"2027-01-01\"\n",
+            "[[ignore]]\nrule = \"eval-usage\"\npath = \"src/**\"\nreason = \"Interpréteur de \
+                formules interne\"\nexpires = \"2027-01-01\"\n",
             today,
         );
         let r = build(None, Some(&ignore), None);

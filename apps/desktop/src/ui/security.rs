@@ -85,9 +85,10 @@ impl VigieApp {
         );
         if findings.is_empty() {
             card = card.child(line(
-            "Aucun constat sur le périmètre contrôlé. Ce n'est pas une preuve d'absence de faille :              seuls les contrôles effectués sont couverts.",
-            theme.ink_muted,
-        ));
+                "Aucun constat sur le périmètre contrôlé. Ce n'est pas une preuve d'absence de \
+                faille :              seuls les contrôles effectués sont couverts.",
+                theme.ink_muted,
+            ));
         }
         card.children(
             findings

@@ -284,7 +284,8 @@ mod tests {
             ".c2lnbmF0dXJlc2lnbmF0dXJl",
         ]);
         let text = format!(
-            "GITHUB_TOKEN={gh}\nSUPABASE_SERVICE_ROLE_KEY={service}\nNEXT_PUBLIC_SUPABASE_ANON_KEY={anon}\napi_secret = \"a8F3kZ9qLmP2xV7wQ1\"\nAPI_KEY=your-api-key-here\n"
+            "GITHUB_TOKEN={gh}\nSUPABASE_SERVICE_ROLE_KEY={service}\nNEXT_PUBLIC_SUPABASE_ANON_KEY={anon}\napi_secret \
+                = \"a8F3kZ9qLmP2xV7wQ1\"\nAPI_KEY=your-api-key-here\n"
         );
         let found = scan_text(&text);
         let ids: Vec<&str> = found.iter().map(|f| f.detector).collect();

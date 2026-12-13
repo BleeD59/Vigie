@@ -296,7 +296,12 @@ static FORMAT_CALL: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
 // ---- ready-made `where` functions ----
 
 static PLACEHOLDER: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
-    Regex::new(r#"(?i)^(?:\s*|x{3,}|\*{3,}|\.{3,}|changeme|placeholder|example|sample|test|todo|none|null|undefined|your[_-].*|<.*>|\{\{.*\}\}|\$\{.*\}|process\.env.*|os\.environ.*)$"#).unwrap()
+    Regex::new(concat!(
+        r#"(?i)^(?:\s*|x{3,}|\*{3,}|\.{3,}|changeme|placeholder|example|sample|test|todo|no"#,
+        r#"ne|null|undefined|your[_-].*|<.*>|\{\{.*\}\}|\$\{.*\}|process\.env.*|os\.environ"#,
+        r#".*)$"#,
+    ))
+    .unwrap()
 });
 
 static FIRST_STRING: std::sync::LazyLock<Regex> =

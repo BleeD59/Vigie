@@ -326,8 +326,10 @@ pub fn analyze(text: &str) -> Result<Vec<Issue>, String> {
                 "mcp-server-unpinned",
                 Severity::Warning,
                 format!(
-                    "Serveur MCP « {name} » lancé via `{command} {pkg}` sans version exacte : la prochaine version publiée \
-                     (ou un paquet compromis) s'exécutera avec vos droits — épinglez `{pkg}@x.y.z` / `=={{x.y.z}}` [OWASP ASI04]"
+                    "Serveur MCP « {name} » lancé via `{command} {pkg}` sans version exacte : la \
+                        prochaine version publiée \
+                     (ou un paquet compromis) s'exécutera avec vos droits — épinglez \
+                         `{pkg}@x.y.z` / `=={{x.y.z}}` [OWASP ASI04]"
                 ),
                 line,
             ));
@@ -342,7 +344,8 @@ pub fn analyze(text: &str) -> Result<Vec<Issue>, String> {
                     "mcp-server-unpinned",
                     Severity::Warning,
                     format!(
-                        "Serveur MCP « {name} » : image `{image}` sans empreinte (`@sha256:…`) — son contenu peut changer \
+                        "Serveur MCP « {name} » : image `{image}` sans empreinte (`@sha256:…`) — \
+                            son contenu peut changer \
                          sans que la configuration change [OWASP ASI04]"
                     ),
                     line,
@@ -361,7 +364,8 @@ pub fn analyze(text: &str) -> Result<Vec<Issue>, String> {
                     "mcp-docker-privileged",
                     Severity::Error,
                     format!(
-                        "Serveur MCP « {name} » : conteneur privilégié ou socket Docker / racine de l'hôte monté — un outil \
+                        "Serveur MCP « {name} » : conteneur privilégié ou socket Docker / racine \
+                            de l'hôte monté — un outil \
                          détourné prend le contrôle de la machine [OWASP ASI05, ASI03]"
                     ),
                     line,
@@ -384,7 +388,8 @@ pub fn analyze(text: &str) -> Result<Vec<Issue>, String> {
                     "mcp-filesystem-broad",
                     Severity::Warning,
                     format!(
-                        "Serveur MCP de fichiers « {name} » ouvert sur `{root}` : l'agent peut lire et modifier tout le \
+                        "Serveur MCP de fichiers « {name} » ouvert sur `{root}` : l'agent peut \
+                            lire et modifier tout le \
                          disque ou le dossier personnel (clés SSH, jetons) — limitez-le au dossier du projet \
                          [OWASP LLM03:2026, ASI02]"
                     ),
@@ -434,7 +439,8 @@ pub fn analyze(text: &str) -> Result<Vec<Issue>, String> {
                         "mcp-env-literal-secret",
                         Severity::Error,
                         format!(
-                            "Serveur MCP « {name} » : `{field}.{key}` contient une valeur en clair dans un fichier versionné — \
+                            "Serveur MCP « {name} » : `{field}.{key}` contient une valeur en \
+                                clair dans un fichier versionné — \
                              utilisez une référence (`${{env:{key}}}`, `${{input:…}}`) ; {}",
                             crate::secrets::REVOKE
                         ),
@@ -557,11 +563,14 @@ mod tests {
         let text = r#"{
           "servers": {
             "fs": {"command":"npx","args":["-y","@modelcontextprotocol/server-filesystem@2025.8.21","/"]},
-            "fs-ok": {"command":"npx","args":["-y","@modelcontextprotocol/server-filesystem@2025.8.21","${workspaceFolder}"]},
+            "fs-ok": {"command":"npx",
+                      "args":["-y","@modelcontextprotocol/server-filesystem@2025.8.21","${workspaceFolder}"]},
             "remote": {"type":"http","url":"http://mcp.example.com/mcp","headers":{"Authorization":"Bearer 7Hq2mZ9xLp4Rt8Vw"}},
             "local": {"type":"http","url":"http://localhost:3000/mcp"},
-            "dock": {"command":"docker","args":["run","--privileged","-v","/var/run/docker.sock:/var/run/docker.sock","img@sha256:1"]},
-            "env": {"command":"node","args":["s.js"],"env":{"API_KEY":"FAUX_JETON","OTHER":"${env:API_KEY}","DEBUG":"true"}}
+            "dock": {"command":"docker",
+                     "args":["run","--privileged","-v","/var/run/docker.sock:/var/run/docker.sock","img@sha256:1"]},
+            "env": {"command":"node","args":["s.js"],
+                    "env":{"API_KEY":"FAUX_JETON","OTHER":"${env:API_KEY}","DEBUG":"true"}}
           }
         }"#
         // Jeton factice assemblé à l'exécution (pas de littéral à forte entropie

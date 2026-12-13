@@ -173,7 +173,8 @@ impl VigieApp {
         let total = checks.len();
         let passed = checks.iter().filter(|c| c.state == State::Pass).count();
         let caption = format!(
-            "{passed} vérification{s} sur {total} respectée{s}. Cliquez sur une boîte marquée d'une flèche pour voir les fichiers ou les commits en cause.",
+            "{passed} vérification{s} sur {total} respectée{s}. Cliquez sur une boîte marquée \
+                d'une flèche pour voir les fichiers ou les commits en cause.",
             s = if passed > 1 { "s" } else { "" },
         );
 
@@ -727,37 +728,59 @@ fn file_check(
 fn help(id: &str) -> &'static str {
     match id {
         "keys" => {
-            "Une clé privée ouvre l'accès à un serveur ou à un service : toute personne qui voit le code peut s'en servir. Retire le fichier du dépôt, ajoute-le au .gitignore et remplace la clé, car l'ancienne reste dans l'historique."
+            "Une clé privée ouvre l'accès à un serveur ou à un service : toute personne qui voit \
+                le code peut s'en servir. Retire le fichier du dépôt, ajoute-le au .gitignore et \
+                remplace la clé, car l'ancienne reste dans l'historique."
         }
         "env" => {
-            "Le fichier .env contient en général des mots de passe et des clés d'API. Retire-le du dépôt avec « git rm --cached .env », ajoute .env au .gitignore, puis change les mots de passe qu'il contenait."
+            "Le fichier .env contient en général des mots de passe et des clés d'API. Retire-le \
+                du dépôt avec « git rm --cached .env », ajoute .env au .gitignore, puis change \
+                les mots de passe qu'il contenait."
         }
         "secrets" => {
-            "Ce fichier contient des identifiants (mots de passe, jetons, certificats) lisibles par toute personne qui a accès au code. Retire-le du dépôt, ajoute-le au .gitignore et change les identifiants."
+            "Ce fichier contient des identifiants (mots de passe, jetons, certificats) lisibles \
+                par toute personne qui a accès au code. Retire-le du dépôt, ajoute-le au \
+                .gitignore et change les identifiants."
         }
         "conflicts" => {
-            "Des lignes <<<<<<<, ======= ou >>>>>>> sont restées après la fusion de deux versions : le code ne marche plus. Ouvre le fichier, garde la bonne version et supprime ces lignes."
+            "Des lignes <<<<<<<, ======= ou >>>>>>> sont restées après la fusion de deux \
+                versions : le code ne marche plus. Ouvre le fichier, garde la bonne version et \
+                supprime ces lignes."
         }
         "build" => {
-            "Ce dossier est recréé automatiquement à chaque compilation (dist/, build/, target/…). Le garder dans le dépôt l'alourdit et provoque des conflits : supprime-le du dépôt et ajoute-le au .gitignore."
+            "Ce dossier est recréé automatiquement à chaque compilation (dist/, build/, \
+                target/…). Le garder dans le dépôt l'alourdit et provoque des conflits : \
+                supprime-le du dépôt et ajoute-le au .gitignore."
         }
         "junk" => {
-            "Ces fichiers viennent de ton système ou de tes outils (.DS_Store, journaux .log, sauvegardes) ou sont très lourds (archives, binaires). Ils n'ont pas leur place dans le code : retire-les et ajoute-les au .gitignore."
+            "Ces fichiers viennent de ton système ou de tes outils (.DS_Store, journaux .log, \
+                sauvegardes) ou sont très lourds (archives, binaires). Ils n'ont pas leur place \
+                dans le code : retire-les et ajoute-les au .gitignore."
         }
         "lockfiles" => {
-            "Le projet a les fichiers de verrouillage de deux outils (par exemple npm et yarn), qui peuvent installer des versions différentes des paquets. Choisis un seul outil et supprime le fichier de l'autre."
+            "Le projet a les fichiers de verrouillage de deux outils (par exemple npm et yarn), \
+                qui peuvent installer des versions différentes des paquets. Choisis un seul \
+                outil et supprime le fichier de l'autre."
         }
         "branch" => {
-            "Tu travailles sur la branche principale (main), ou le nom de ta branche ne dit pas à quoi elle sert. Sur main, chaque erreur part dans la version de référence : crée une branche par tâche, nommée d'après son but, par exemple feature/connexion ou fix/panier."
+            "Tu travailles sur la branche principale (main), ou le nom de ta branche ne dit pas \
+                à quoi elle sert. Sur main, chaque erreur part dans la version de référence : \
+                crée une branche par tâche, nommée d'après son but, par exemple \
+                feature/connexion ou fix/panier."
         }
         "commits" => {
-            "Un message comme « wip » ou « fix » ne dit pas ce qui a changé : plus tard, personne ne s'y retrouvera. Écris ce que fait le commit, par exemple « fix: corrige le total du panier »."
+            "Un message comme « wip » ou « fix » ne dit pas ce qui a changé : plus tard, \
+                personne ne s'y retrouvera. Écris ce que fait le commit, par exemple « fix: \
+                corrige le total du panier »."
         }
         "changes" => {
-            "Des fichiers ont été modifiés ou créés sans être enregistrés dans un commit : ils peuvent se perdre. Fais un commit dès qu'une étape est terminée."
+            "Des fichiers ont été modifiés ou créés sans être enregistrés dans un commit : ils \
+                peuvent se perdre. Fais un commit dès qu'une étape est terminée."
         }
         "sync" => {
-            "Le dépôt sur ta machine et celui en ligne ne sont pas identiques. « git push » envoie tes commits, « git pull » récupère ceux des autres. Une branche jamais envoyée se publie avec « git push -u origin <branche> »."
+            "Le dépôt sur ta machine et celui en ligne ne sont pas identiques. « git push » \
+                envoie tes commits, « git pull » récupère ceux des autres. Une branche jamais \
+                envoyée se publie avec « git push -u origin <branche> »."
         }
         _ => "",
     }

@@ -23,7 +23,9 @@ static CODE_RE: LazyLock<Regex> = LazyLock::new(|| {
           ;\s*$                                                         # ends with ;
         | ^[{}]                                                          # a brace line
         | \{\s*$                                                         # opens a block
-        | ^(?:if|for|while|switch|else|elif|return|function|const|let|var|def|class|import|export|from|public|private|protected|static|void|func|fn|try|catch|except|raise|throw|new|await|async)\b.*[(){}=;:'"]
+        | ^(?:if|for|while|switch|else|elif|return|function|const|let|var|def|class
+             |import|export|from|public|private|protected|static|void|func|fn|try
+             |catch|except|raise|throw|new|await|async)\b.*[(){}=;:'"]
         | ^[A-Za-z_][\w.]*\s*=\s*[^=]                                    # assignment
         | ^[A-Za-z_][\w.]*\([^)]*\)\s*;?\s*$                             # bare call
         "#,

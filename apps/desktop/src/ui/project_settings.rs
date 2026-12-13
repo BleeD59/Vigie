@@ -515,7 +515,8 @@ impl VigieApp {
                         .text_size(metrics::TEXT_SM)
                         .text_color(theme.danger)
                         .child(format!(
-                            "Ligne {} : {err}. Tant que le fichier est invalide, Vigie utilise les réglages recommandés.",
+                            "Ligne {} : {err}. Tant que le fichier est invalide, Vigie utilise \
+                                les réglages recommandés.",
                             err.line()
                         )),
                 )

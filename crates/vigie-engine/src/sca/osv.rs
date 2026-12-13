@@ -489,7 +489,8 @@ pub(crate) mod tests {
     #[test]
     fn withdrawn_and_git_ranges_are_ignored() {
         let v = vuln(
-            r#"{"id": "X", "withdrawn": "2024-01-01T00:00:00Z", "affected": [{"package": {"ecosystem": "npm", "name": "a"},
+            r#"{"id": "X", "withdrawn": "2024-01-01T00:00:00Z",
+                 "affected": [{"package": {"ecosystem": "npm", "name": "a"},
                  "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}]}]}]}"#,
         );
         assert!(!v.affects("npm", "a", "1.0.0"));

@@ -65,7 +65,8 @@ pub fn analyze_rules(text: &str) -> Vec<RulesFinding> {
                 critical: true,
                 line: number,
                 message: format!(
-                    "Règles du « mode test » (`allow {ops}: if request.time < timestamp.date(…)`) : base ouverte à tous \
+                    "Règles du « mode test » (`allow {ops}: if request.time < \
+                        timestamp.date(…)`) : base ouverte à tous \
                      jusqu'à la date indiquée ; écrivez de vraies règles par utilisateur"
                 ),
             });
@@ -117,7 +118,13 @@ mod tests {
 
     #[test]
     fn open_rules_test_mode_and_any_authenticated() {
-        let rules = "rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    match /{document=**} {\n      allow read, write: if true;\n      allow write: if request.auth != null;\n    }\n    match /public/{id} {\n      allow read;\n      allow write: if request.time < timestamp.date(2026, 1, 1);\n    }\n    match /users/{uid} {\n      allow read, write: if request.auth != null && request.auth.uid == uid;\n      allow write: if request.auth != null;\n    }\n  }\n}\n";
+        let rules = "rules_version = '2';\nservice cloud.firestore {\n  match \
+            /databases/{database}/documents {\n    match /{document=**} {\n      allow read, \
+            write: if true;\n      allow write: if request.auth != null;\n    }\n    match \
+            /public/{id} {\n      allow read;\n      allow write: if request.time < \
+            timestamp.date(2026, 1, 1);\n    }\n    match /users/{uid} {\n      allow read, \
+            write: if request.auth != null && request.auth.uid == uid;\n      allow write: if \
+            request.auth != null;\n    }\n  }\n}\n";
         let found = analyze_rules(rules);
         let ids: Vec<(&str, usize)> = found.iter().map(|f| (f.rule, f.line)).collect();
         assert_eq!(

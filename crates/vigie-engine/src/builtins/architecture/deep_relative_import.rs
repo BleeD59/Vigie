@@ -35,7 +35,8 @@ pub fn check(code: &str, tree: Option<&Tree>, language: Language) -> Vec<Issue> 
                     category: Category::Pattern,
                     severity: Severity::Warning,
                     message: format!(
-                        "Import relatif profond {text} — franchit plusieurs niveaux ; préférer un alias / point d'entrée de module"
+                        "Import relatif profond {text} — franchit plusieurs niveaux ; préférer \
+                            un alias / point d'entrée de module"
                     ),
                     line,
                     column,

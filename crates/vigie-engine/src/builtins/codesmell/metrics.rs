@@ -285,7 +285,10 @@ pub fn complexity(
             (n > max).then(|| {
                 issue(
                     COMPLEXITY_NAME,
-                    format!("Complexité cyclomatique élevée : {n} (max {max}) — simplifie la logique ou extrais des fonctions"),
+                    format!(
+                        "Complexité cyclomatique élevée : {n} (max {max}) — simplifie la \
+                        logique ou extrais des fonctions"
+                    ),
                     func,
                 )
             })
@@ -466,7 +469,10 @@ pub fn cognitive(
             (n > max).then(|| {
                 issue(
                     COGNITIVE_NAME,
-                    format!("Complexité cognitive élevée : {n} (max {max}) — aplatis l'imbrication avec des clauses de garde"),
+                    format!(
+                        "Complexité cognitive élevée : {n} (max {max}) — aplatis \
+                        l'imbrication avec des clauses de garde"
+                    ),
                     func,
                 )
             })
@@ -649,7 +655,10 @@ pub fn nesting(code: &str, tree: Option<&Tree>, lang: Language, override_max: us
             (d > max).then(|| {
                 issue(
                     NESTING_NAME,
-                    format!("Imbrication trop profonde : {d} niveaux (max {max}) — utilise des retours anticipés ou extrais des fonctions"),
+                    format!(
+                        "Imbrication trop profonde : {d} niveaux (max {max}) — utilise des \
+                        retours anticipés ou extrais des fonctions"
+                    ),
                     func,
                 )
             })
@@ -787,7 +796,10 @@ pub fn god_class(
             (n > max).then(|| {
                 issue(
                     GOD_CLASS_NAME,
-                    format!("Classe fourre-tout : {n} méthodes (max {max}) — répartis les responsabilités dans des classes plus petites"),
+                    format!(
+                        "Classe fourre-tout : {n} méthodes (max {max}) — répartis les \
+                        responsabilités dans des classes plus petites"
+                    ),
                     cls,
                 )
             })
@@ -1069,7 +1081,8 @@ $b = fn() => 4;
 
     #[test]
     fn cognitive_flags_over_the_threshold() {
-        let deep = "<?php function f() { foreach ($a as $x) { foreach ($x as $y) { foreach ($y as $z) { if ($z) { if ($z > 1) {} } } } } }";
+        let deep = "<?php function f() { foreach ($a as $x) { foreach ($x as $y) { foreach ($y \
+            as $z) { if ($z) { if ($z > 1) {} } } } } }";
         // 1 + 2 + 3 + 4 + 5 = 15
         assert_eq!(run(deep, cognitive, 15), 0);
         assert_eq!(run(deep, cognitive, 14), 1);

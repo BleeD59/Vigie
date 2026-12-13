@@ -104,7 +104,9 @@ pub fn to_duplicate_version_issues(all: &[(usize, Dependency)]) -> Vec<(usize, I
                     category: Category::Dependencies,
                     severity: IssueSeverity::Warning,
                     message: format!(
-                        "{name} : versions divergentes entre manifests ({versions}) — un même paquet peut résoudre différemment selon l'endroit du monorepo, aligne les contraintes"
+                        "{name} : versions divergentes entre manifests ({versions}) — un même \
+                            paquet peut résoudre différemment selon l'endroit du monorepo, \
+                            aligne les contraintes"
                     ),
                     line: 0,
                     column: 0,

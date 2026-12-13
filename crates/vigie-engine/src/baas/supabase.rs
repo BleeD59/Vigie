@@ -152,7 +152,9 @@ static CREATE_TABLE: LazyLock<Regex> = LazyLock::new(|| {
 });
 static ALTER_RLS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"(?is)^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?{IDENT}\s+(enable|disable|force|no\s+force)\s+row\s+level\s+security"
+        "{}{IDENT}{}",
+        r"(?is)^alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?",
+        r"\s+(enable|disable|force|no\s+force)\s+row\s+level\s+security"
     ))
     .unwrap()
 });
@@ -320,7 +322,8 @@ pub fn analyze(migrations: &[(String, String)]) -> Vec<SqlFinding> {
                         line: stmt.line,
                         message: format!(
                             "Fonction `{name}` en SECURITY DEFINER sans `SET search_path` : elle s'exécute avec les \
-                             droits de son propriétaire et contourne la RLS ; fixez `search_path = ''` et vérifiez les appels"
+                             droits de son propriétaire et contourne la RLS ; fixez `search_path \
+                                 = ''` et vérifiez les appels"
                         ),
                     });
                 }
@@ -364,7 +367,9 @@ mod tests {
 
     #[test]
     fn statements_respect_strings_comments_and_dollar_quotes() {
-        let sql = "-- commentaire ; ignoré\ncreate table a (x text default ';');\n/* bloc\n; */\ncreate function f() returns void as $$ begin perform 1; end $$ language plpgsql;\nselect 1";
+        let sql = "-- commentaire ; ignoré\ncreate table a (x text default ';');\n/* bloc\n; \
+            */\ncreate function f() returns void as $$ begin perform 1; end $$ language \
+            plpgsql;\nselect 1";
         let stmts = statements(sql);
         assert_eq!(stmts.len(), 3, "{stmts:#?}");
         assert_eq!(stmts[0].line, 2);
@@ -378,14 +383,17 @@ mod tests {
 
     #[test]
     fn rls_state_is_tracked_across_migrations() {
-        let migrations = vec![
+        let migrations =
+            vec![
             (
                 "001.sql".to_owned(),
-                "create table public.profiles (id uuid primary key);\ncreate table if not exists \"Notes\" (id int);\ncreate table private.secrets (id int);".to_owned(),
+                "create table public.profiles (id uuid primary key);\ncreate table if not exists \
+                    \"Notes\" (id int);\ncreate table private.secrets (id int);".to_owned(),
             ),
             (
                 "002.sql".to_owned(),
-                "alter table public.profiles enable row level security;\ncreate policy \"own\" on profiles for select using (auth.uid() = id);".to_owned(),
+                "alter table public.profiles enable row level security;\ncreate policy \
+                    \"own\" on profiles for select using (auth.uid() = id);".to_owned(),
             ),
         ];
         let findings = analyze(&migrations);
@@ -405,7 +413,8 @@ mod tests {
                    create policy \"read all\" on posts for select using (true);\n\
                    create policy \"anyone writes\" on public.posts for insert to anon with check (true);\n\
                    create policy \"by flag\" on posts for update using (is_public);\n\
-                   create function public.admin_delete() returns void language sql security definer as $$ delete from posts $$;\n\
+                   create function public.admin_delete() returns void language sql security \
+                       definer as $$ delete from posts $$;\n\
                    create view public.all_posts as select * from posts;";
         let findings = analyze(&[("m.sql".to_owned(), sql.to_owned())]);
         let r = rules(&findings);
@@ -434,7 +443,8 @@ mod tests {
 
     #[test]
     fn disabling_rls_later_is_caught() {
-        let sql = "create table t (id int); alter table t enable row level security; alter table only public.t disable row level security;";
+        let sql = "create table t (id int); alter table t enable row level security; alter table \
+            only public.t disable row level security;";
         assert_eq!(
             rules(&analyze(&[("m.sql".to_owned(), sql.to_owned())])),
             ["supabase-table-without-rls"]

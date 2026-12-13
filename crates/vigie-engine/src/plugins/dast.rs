@@ -200,7 +200,9 @@ pub fn run(ids: &[String], target: &Target, cfg: &PluginsConfig) -> super::Outco
                 {
                     let _ = std::fs::remove_dir_all(&work);
                     out.checks.push(skipped(
-                        "modèles locaux absents : indiquez `templates = [\"/chemin/nuclei-templates\"]` dans [nuclei]".into(),
+                        "modèles locaux absents : indiquez `templates = \
+                            [\"/chemin/nuclei-templates\"]` dans [nuclei]"
+                            .into(),
                     ));
                     continue;
                 }
@@ -313,7 +315,8 @@ mod tests {
         let report = json!({"site": [{"@name": "http://localhost:3000", "alerts": [
             {"pluginid": "40012", "alertRef": "40012", "alert": "Cross Site Scripting (Reflected)", "riskcode": "3",
              "cweid": "79", "instances": [{"uri": "http://localhost:3000/search?q=x"}]},
-            {"pluginid": "10021", "alert": "X-Content-Type-Options Header Missing", "riskcode": "1", "cweid": "693", "instances": []}
+            {"pluginid": "10021", "alert": "X-Content-Type-Options Header \
+                Missing", "riskcode": "1", "cweid": "693", "instances": []}
         ]}]});
         let issues = import_zap(&report, &t);
         assert_eq!(issues.len(), 2);

@@ -124,16 +124,21 @@ const PACKAGES: &[(&str, &str, bool)] = &[
 ];
 
 static AUTH_WORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"\b(?:[a-z_]\w*Auth\w*|[Aa]uth\w*|[a-z_]\w*_auth\w*|(?i:requireUser|requireLogin|isLoggedIn|ensureLoggedIn|verifyToken|verifyJwt|jwtRequired|jwt_required|login_required|current_user|get_current_user|currentUser|getServerSession|getUser|clerkMiddleware|PreAuthorize|Secured|RolesAllowed|Security\(|middleware\(\s*['\x22]auth|protect\w*))",
-    )
+    Regex::new(concat!(
+        r"\b(?:[a-z_]\w*Auth\w*|[Aa]uth\w*|[a-z_]\w*_auth\w*|(?i:requireUser|requireLogin|",
+        r"isLoggedIn|ensureLoggedIn|verifyToken|verifyJwt|jwtRequired|jwt_required|login_r",
+        r"equired|current_user|get_current_user|currentUser|getServerSession|getUser|clerk",
+        r"Middleware|PreAuthorize|Secured|RolesAllowed|Security\(|middleware\(\s*['\x22]au",
+        r"th|protect\w*))",
+    ))
     .expect("regex")
 });
 
 static EXPRESS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"\b(app|router|server|api|routes?)\s*\.\s*(get|post|put|patch|delete|all)\s*\(\s*['"`](/[^'"`]*)['"`]([^\n]*)"#,
-    )
+    Regex::new(concat!(
+        r#"\b(app|router|server|api|routes?)\s*\.\s*(get|post|put|patch|delete|all)\s*\(\s*"#,
+        r#"['"`](/[^'"`]*)['"`]([^\n]*)"#,
+    ))
     .expect("regex")
 });
 static EXPRESS_GLOBAL: LazyLock<Regex> =
@@ -484,7 +489,9 @@ mod tests {
 
     #[test]
     fn express_routes_and_guards() {
-        let code = "const app = express();\napp.get('/health', (req, res) => res.send('ok'));\napp.post('/factures', requireAuth, creer);\nrouter.delete(\"/factures/:id\", supprimer);\n";
+        let code = "const app = express();\napp.get('/health', (req, res) => \
+            res.send('ok'));\napp.post('/factures', requireAuth, \
+            creer);\nrouter.delete(\"/factures/:id\", supprimer);\n";
         let r = routes_of("src/server.js", code);
         assert_eq!(r.len(), 3);
         assert_eq!(
@@ -499,7 +506,9 @@ mod tests {
 
     #[test]
     fn python_and_next_routes() {
-        let code = "@app.post(\"/items\")\nasync def create(item: Item, user=Depends(get_current_user)):\n    pass\n\n@bp.route('/admin', methods=['GET', 'POST'])\ndef admin():\n    pass\n";
+        let code = "@app.post(\"/items\")\nasync def create(item: Item, \
+            user=Depends(get_current_user)):\n    pass\n\n@bp.route('/admin', \
+            methods=['GET', 'POST'])\ndef admin():\n    pass\n";
         let r = routes_of("api/main.py", code);
         assert_eq!(r.len(), 3);
         assert_eq!(r[0].guard, Guard::Visible);

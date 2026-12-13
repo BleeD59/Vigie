@@ -64,7 +64,9 @@ fn flag(node: Node, out: &mut Vec<Issue>) {
         rule: "io-in-loop".into(),
         category: Category::Quality,
         severity: Severity::Warning,
-        message: "I/O dans une boucle (await / requête réseau ou DB) — sérialise les appels (N+1) ; batche-les ou parallélise (Promise.all)".into(),
+        message: "I/O dans une boucle (await / requête réseau ou DB) — sérialise les appels \
+            (N+1) ; batche-les ou parallélise (Promise.all)"
+            .into(),
         line: p.row + 1,
         column: p.column + 1,
     });

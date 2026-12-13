@@ -632,7 +632,8 @@ mod tests {
                 ("lodash".into(), "4.17.21".into(), None),
             ]
         );
-        let berry = "__metadata:\n  version: 8\n\n\"lodash@npm:^4.17.15\":\n  version: 4.17.21\n\n\"app@workspace:.\":\n  version: 0.0.0-use.local\n";
+        let berry = "__metadata:\n  version: 8\n\n\"lodash@npm:^4.17.15\":\n  version: \
+            4.17.21\n\n\"app@workspace:.\":\n  version: 0.0.0-use.local\n";
         assert_eq!(
             versions(&yarn_lock(berry)),
             vec![("lodash".into(), "4.17.21".into(), None)]
@@ -641,7 +642,12 @@ mod tests {
 
     #[test]
     fn pnpm_v5_v6_and_v9_keys() {
-        let lock = "lockfileVersion: '9.0'\n\nimporters:\n  .:\n    dependencies:\n      lodash:\n        version: 4.17.21\n\npackages:\n\n  lodash@4.17.21:\n    resolution: {integrity: sha512-x}\n\n  '@babel/core@7.23.2':\n    resolution: {integrity: sha512-y}\n\n  /react-dom@18.2.0(react@18.2.0):\n    resolution: {integrity: sha512-z}\n\n  /@scope/old/1.0.0_peer@2.0.0:\n    resolution: {integrity: sha512-w}\n\nsnapshots:\n\n  ignored@9.9.9:\n    dependencies: {}\n";
+        let lock = "lockfileVersion: '9.0'\n\nimporters:\n  .:\n    dependencies:\n      lodash:\n        version: \
+            4.17.21\n\npackages:\n\n  lodash@4.17.21:\n    resolution: {integrity: \
+            sha512-x}\n\n  '@babel/core@7.23.2':\n    resolution: {integrity: \
+            sha512-y}\n\n  /react-dom@18.2.0(react@18.2.0):\n    resolution: {integrity: \
+            sha512-z}\n\n  /@scope/old/1.0.0_peer@2.0.0:\n    resolution: {integrity: \
+            sha512-w}\n\nsnapshots:\n\n  ignored@9.9.9:\n    dependencies: {}\n";
         assert_eq!(
             versions(&pnpm_lock(lock)),
             vec![
@@ -680,7 +686,9 @@ source = "git+https://github.com/x/forked#abc"
 
     #[test]
     fn python_locks() {
-        let poetry = "[[package]]\nname = \"requests\"\nversion = \"2.31.0\"\n\n[[package]]\nname = \"mine\"\nversion = \"0.1.0\"\n[package.source]\ntype = \"directory\"\nurl = \"../mine\"\n";
+        let poetry = "[[package]]\nname = \"requests\"\nversion = \
+            \"2.31.0\"\n\n[[package]]\nname = \"mine\"\nversion = \
+            \"0.1.0\"\n[package.source]\ntype = \"directory\"\nurl = \"../mine\"\n";
         assert_eq!(
             versions(&python_toml_lock(poetry)),
             vec![("requests".into(), "2.31.0".into(), None)]
@@ -702,12 +710,17 @@ source = "git+https://github.com/x/forked#abc"
 
     #[test]
     fn composer_and_go() {
-        let composer = r#"{"packages":[{"name":"symfony/http-kernel","version":"v6.4.1"},{"name":"acme/dev","version":"dev-main"}],"packages-dev":[]}"#;
+        let composer = concat!(
+            r#"{"packages":[{"name":"symfony/http-kernel","version":"v6.4.1"},{"name":"acme/dev"#,
+            r#"","version":"dev-main"}],"packages-dev":[]}"#,
+        );
         assert_eq!(
             versions(&composer_lock(composer)),
             vec![("symfony/http-kernel".into(), "6.4.1".into(), None)]
         );
-        let go = "module x\n\ngo 1.22\n\nrequire (\n\tgithub.com/gin-gonic/gin v1.9.1\n\tgolang.org/x/net v0.17.0 // indirect\n)\n\nrequire github.com/google/uuid v1.6.0\n";
+        let go = "module x\n\ngo 1.22\n\nrequire (\n\tgithub.com/gin-gonic/gin \
+            v1.9.1\n\tgolang.org/x/net v0.17.0 // indirect\n)\n\nrequire github.com/google/uuid \
+            v1.6.0\n";
         assert_eq!(
             versions(&go_mod(go)),
             vec![
@@ -724,7 +737,9 @@ source = "git+https://github.com/x/forked#abc"
 
     #[test]
     fn declared_names_from_pyproject_and_composer() {
-        let pyproject = "[project]\ndependencies = [\"Requests>=2\", \"jinja2[i18n]==3.1\"]\n\n[tool.poetry.dependencies]\npython = \"^3.11\"\nflask = \"^3\"\n";
+        let pyproject = "[project]\ndependencies = [\"Requests>=2\", \
+            \"jinja2[i18n]==3.1\"]\n\n[tool.poetry.dependencies]\npython = \"^3.11\"\nflask = \
+            \"^3\"\n";
         let names: Vec<String> = declared_names("pyproject.toml", pyproject)
             .into_iter()
             .map(|(_, name)| name)

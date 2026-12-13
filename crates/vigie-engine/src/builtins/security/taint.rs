@@ -44,21 +44,25 @@ static CONCAT: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"\+|\$\{|\.format\s*\(|%\s|f["']"#).unwrap());
 
 static JS_SOURCE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?:req|request|ctx|context)\s*\.\s*(?:body|query|params|headers|cookies)\b|\bprocess\.argv\b|\blocation\.(?:search|hash|href)\b|\bdocument\.(?:URL|cookie|referrer)\b|\bwindow\.name\b",
-    )
+    Regex::new(concat!(
+        r"(?:req|request|ctx|context)\s*\.\s*(?:body|query|params|headers|cookies)\b|\bpro",
+        r"cess\.argv\b|\blocation\.(?:search|hash|href)\b|\bdocument\.(?:URL|cookie|referr",
+        r"er)\b|\bwindow\.name\b",
+    ))
     .unwrap()
 });
 static PY_SOURCE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"\brequest\.(?:args|form|json|data|values|GET|POST|headers|cookies|files)\b|\bsys\.argv\b|\binput\s*\(|\bflask\.request\b",
-    )
+    Regex::new(concat!(
+        r"\brequest\.(?:args|form|json|data|values|GET|POST|headers|cookies|files)\b|\bsys",
+        r"\.argv\b|\binput\s*\(|\bflask\.request\b",
+    ))
     .unwrap()
 });
 static JS_SANI: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"\b(?:parseInt|parseFloat|Number|encodeURIComponent|encodeURI|escapeHtml|sanitize\w*|validator\.\w+|DOMPurify|zod\.|Joi\.|yup\.)\s*\(",
-    )
+    Regex::new(concat!(
+        r"\b(?:parseInt|parseFloat|Number|encodeURIComponent|encodeURI|escapeHtml|sanitize",
+        r"\w*|validator\.\w+|DOMPurify|zod\.|Joi\.|yup\.)\s*\(",
+    ))
     .unwrap()
 });
 static PY_SANI: LazyLock<Regex> = LazyLock::new(|| {
@@ -75,14 +79,22 @@ static CMD_JS: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 static CMD_PY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\bos\.(?:system|popen)\s*\(|\bsubprocess\.(?:call|run|Popen|check_output|check_call|getoutput)\s*\(").unwrap()
+    Regex::new(concat!(
+        r"\bos\.(?:system|popen)\s*\(|\bsubprocess\.(?:call|run|Popen|check_output|check_c",
+        r"all|getoutput)\s*\(",
+    ))
+    .unwrap()
 });
 static CODE_JS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\beval\s*\(|\bnew\s+Function\s*\(").unwrap());
 static CODE_PY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\beval\s*\(|\bexec\s*\(|\b__import__\s*\(").unwrap());
 static XSS_JS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\.\s*innerHTML\s*=|\.\s*outerHTML\s*=|\bdocument\.write(?:ln)?\s*\(|\binsertAdjacentHTML\s*\(").unwrap()
+    Regex::new(concat!(
+        r"\.\s*innerHTML\s*=|\.\s*outerHTML\s*=|\bdocument\.write(?:ln)?\s*\(|\binsertAdja",
+        r"centHTML\s*\(",
+    ))
+    .unwrap()
 });
 static SQL_JS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\.\s*(?:query|execute|exec|raw)\s*\(").unwrap());
@@ -238,7 +250,9 @@ pub fn check_command_injection(code: &str, tree: Option<&Tree>, lang: Language) 
         lang,
         &Cfg {
             rule: "taint-command-injection",
-            msg: "Injection de commande : une entrée non fiable atteint exec/spawn/os.system — un attaquant peut exécuter des commandes arbitraires ; évite le shell, passe les arguments en tableau et valide l'entrée",
+            msg: "Injection de commande : une entrée non fiable atteint exec/spawn/os.system — \
+                un attaquant peut exécuter des commandes arbitraires ; évite le shell, passe les \
+                arguments en tableau et valide l'entrée",
             require_concat: false,
             js: Some(LangSpec {
                 sink: &CMD_JS,
@@ -261,7 +275,9 @@ pub fn check_code_injection(code: &str, tree: Option<&Tree>, lang: Language) -> 
         lang,
         &Cfg {
             rule: "taint-code-injection",
-            msg: "Injection de code : une entrée non fiable atteint eval/Function/exec — exécution de code arbitraire ; n'évalue jamais d'entrée, utilise un parseur (JSON.parse) ou une table de dispatch",
+            msg: "Injection de code : une entrée non fiable atteint eval/Function/exec — \
+                exécution de code arbitraire ; n'évalue jamais d'entrée, utilise un parseur \
+                (JSON.parse) ou une table de dispatch",
             require_concat: false,
             js: Some(LangSpec {
                 sink: &CODE_JS,
@@ -284,7 +300,8 @@ pub fn check_xss(code: &str, tree: Option<&Tree>, lang: Language) -> Vec<Issue> 
         lang,
         &Cfg {
             rule: "taint-xss",
-            msg: "XSS : une entrée non fiable atteint innerHTML/document.write — injection de script dans la page ; utilise textContent ou échappe/assainis (DOMPurify)",
+            msg: "XSS : une entrée non fiable atteint innerHTML/document.write — injection de \
+                script dans la page ; utilise textContent ou échappe/assainis (DOMPurify)",
             require_concat: false,
             js: Some(LangSpec {
                 sink: &XSS_JS,
@@ -303,7 +320,9 @@ pub fn check_sql_injection(code: &str, tree: Option<&Tree>, lang: Language) -> V
         lang,
         &Cfg {
             rule: "taint-sql-injection",
-            msg: "Injection SQL : une entrée non fiable est concaténée dans une requête puis exécutée — utilise des requêtes paramétrées (placeholders), jamais de concaténation",
+            msg: "Injection SQL : une entrée non fiable est concaténée dans une requête puis \
+                exécutée — utilise des requêtes paramétrées (placeholders), jamais de \
+                concaténation",
             require_concat: true,
             js: Some(LangSpec {
                 sink: &SQL_JS,

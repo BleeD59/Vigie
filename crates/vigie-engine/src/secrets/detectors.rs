@@ -195,9 +195,11 @@ pub static JWT: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Affectation `nom = "valeur"` / `nom: valeur` dont le nom évoque un secret.
 pub static ASSIGNMENT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?i)(?P<name>[A-Za-z0-9_.\-]*(?:secret|token|passwd|password|api[_\-]?key|apikey|access[_\-]?key|private[_\-]?key|client[_\-]?secret|auth|credential)[A-Za-z0-9_.\-]*)["']?\s*(?:=|:|=>|:=)\s*["']?(?P<value>[A-Za-z0-9+/=_\-.~]{16,})["']?"#,
-    )
+    Regex::new(concat!(
+        r#"(?i)(?P<name>[A-Za-z0-9_.\-]*(?:secret|token|passwd|password|api[_\-]?key|apikey"#,
+        r#"|access[_\-]?key|private[_\-]?key|client[_\-]?secret|auth|credential)[A-Za-z0-9_"#,
+        r#".\-]*)["']?\s*(?:=|:|=>|:=)\s*["']?(?P<value>[A-Za-z0-9+/=_\-.~]{16,})["']?"#,
+    ))
     .unwrap()
 });
 

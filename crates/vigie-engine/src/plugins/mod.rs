@@ -6,9 +6,13 @@
 //! |---|---|---|---|
 //! | gitleaks | secrets (fichiers) | MIT | natif |
 //! | trufflehog | secrets (fichiers) | AGPL-3.0 | `--no-verification --no-update` |
-//! | trivy | dépendances, IaC | Apache-2.0 | `--skip-db-update --skip-java-db-update --skip-check-update --skip-vex-repo-update --offline-scan --skip-version-check --disable-telemetry` (base Trivy déjà présente) |
+//! | trivy | dépendances, IaC | Apache-2.0 | options hors ligne ci-dessous (base Trivy déjà présente) |
 //! | checkov | IaC | Apache-2.0 | `--skip-download` |
 //! | opengrep | SAST | LGPL-2.1 | ne contacte aucun serveur ; règles locales obligatoires |
+//!
+//! Options hors ligne de trivy : `--skip-db-update --skip-java-db-update
+//! --skip-check-update --skip-vex-repo-update --offline-scan --skip-version-check
+//! --disable-telemetry`.
 //!
 //! Sécurité (le dépôt audité n'est jamais exécuté) :
 //! - la liste des plugins autorisés et le chemin de leurs binaires viennent
@@ -605,7 +609,11 @@ mod tests {
         // Faux gitleaks : écrit un SARIF à l'emplacement --report-path.
         let script = "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 8.30.1; exit 0; fi\n\
             while [ $# -gt 0 ]; do if [ \"$1\" = --report-path ]; then out=$2; fi; shift; done\n\
-            printf '{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"gitleaks\"}},\"results\":[{\"ruleId\":\"generic-api-key\",\"level\":\"error\",\"message\":{\"text\":\"secret\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"a.js\"},\"region\":{\"startLine\":1}}}]}]}]}' > \"$out\"\n";
+            printf '{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"gitleaks\"}},\
+                \"results\":[{\"ruleId\":\"generic-api-key\",\"level\":\"error\",\
+                \"message\":{\"text\":\"secret\"},\"locations\":[{\
+                \"physicalLocation\":{\"artifactLocation\":{\"uri\":\"a.js\"},\"region\":{\"startLine\":1}}}]}]}]}' > \
+                \"$out\"\n";
         let bin = bin_dir.join("gitleaks");
         std::fs::write(&bin, script).unwrap();
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();

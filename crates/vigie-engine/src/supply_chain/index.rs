@@ -141,9 +141,11 @@ impl IndexBuilder {
         conn.execute_batch(
             "PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF;
              CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-             CREATE TABLE names(ecosystem TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY (ecosystem, name)) WITHOUT ROWID;
+             CREATE TABLE names(ecosystem TEXT NOT NULL, name TEXT NOT NULL, PRIMARY KEY \
+                 (ecosystem, name)) WITHOUT ROWID;
              CREATE TABLE popular(ecosystem TEXT NOT NULL, name TEXT NOT NULL, rank INTEGER NOT NULL);
-             CREATE TABLE latest(ecosystem TEXT NOT NULL, name TEXT NOT NULL, version TEXT NOT NULL, PRIMARY KEY (ecosystem, name)) WITHOUT ROWID;
+             CREATE TABLE latest(ecosystem TEXT NOT NULL, name TEXT NOT NULL, version TEXT NOT \
+                 NULL, PRIMARY KEY (ecosystem, name)) WITHOUT ROWID;
              BEGIN;",
         )
         .map_err(|e| e.to_string())?;
