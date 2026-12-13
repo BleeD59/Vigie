@@ -149,7 +149,11 @@ jobs:
         shell: pwsh
         run: |
           $iscc = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
-          & $iscc "/DAppVersion=${{ needs.check.outputs.version }}" "/DNumVersion=${{ needs.check.outputs.numeric }}" scripts\windows\vigie.iss
+          $defines = @(
+            "/DAppVersion=${{ needs.check.outputs.version }}",
+            "/DNumVersion=${{ needs.check.outputs.numeric }}"
+          )
+          & $iscc @defines scripts\windows\vigie.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem dist
       - name: Test de l'installeur (installation silencieuse, analyse, désinstallation)
@@ -157,22 +161,26 @@ jobs:
         run: |
           $setup = "apps\desktop\dist\Vigie-Setup-${{ needs.check.outputs.version }}.exe"
           $dir = Join-Path $env:RUNNER_TEMP "vigie-install"
-          Start-Process -Wait -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=$dir","/TASKS=addtopath"
+          $install = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/DIR=$dir", "/TASKS=addtopath"
+          Start-Process -Wait -FilePath $setup -ArgumentList $install
           foreach ($f in "vigie-desktop.exe","bin\vigie.exe","LICENSE","NOTICE","keys\vigie.pub") {
             if (-not (Test-Path (Join-Path $dir $f))) { throw "absent après installation : $f" }
           }
           $v = & (Join-Path $dir "bin\vigie.exe") --version
           Write-Host "commande : $v"
-          & (Join-Path $dir "bin\vigie.exe") scan tests\fixtures\vulnerable-app --format md --fail-on none | Select-Object -First 15
+          $vigie = Join-Path $dir "bin\vigie.exe"
+          & $vigie scan tests\fixtures\vulnerable-app --format md --fail-on none | Select-Object -First 15
           if ($LASTEXITCODE -ne 0) { throw "vigie scan a échoué ($LASTEXITCODE)" }
           $app = Start-Process -Wait -PassThru -NoNewWindow -FilePath (Join-Path $dir "vigie-desktop.exe") `
             -ArgumentList "--analyze","tests\fixtures\vulnerable-app","--json" `
-            -RedirectStandardOutput "$env:RUNNER_TEMP\desktop.json" -RedirectStandardError "$env:RUNNER_TEMP\desktop.err"
+            -RedirectStandardOutput "$env:RUNNER_TEMP\desktop.json" `
+            -RedirectStandardError "$env:RUNNER_TEMP\desktop.err"
           Get-Content "$env:RUNNER_TEMP\desktop.err" -Tail 5
           if ($app.ExitCode -ne 0) { throw "vigie-desktop --analyze : code $($app.ExitCode)" }
           $report = Get-Content "$env:RUNNER_TEMP\desktop.json" -Raw | ConvertFrom-Json
           Write-Host "app de bureau : analyse JSON lue ($((Get-Item "$env:RUNNER_TEMP\desktop.json").Length) octets)"
-          Start-Process -Wait -FilePath (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART"
+          $uninstall = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+          Start-Process -Wait -FilePath (Join-Path $dir "unins000.exe") -ArgumentList $uninstall
           if (Test-Path (Join-Path $dir "vigie-desktop.exe")) { throw "désinstallation incomplète" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -320,7 +328,8 @@ jobs:
           {
             echo "### Images de base"
             for img in rust:1.97-slim-trixie gcr.io/distroless/cc-debian13:nonroot; do
-              echo "- \`$img\` : \`$(docker buildx imagetools inspect "$img" --format '{{json .Manifest.Digest}}' | tr -d '"')\`"
+              digest=$(docker buildx imagetools inspect "$img" --format '{{json .Manifest.Digest}}' | tr -d '"')
+              echo "- \`$img\` : \`$digest\`"
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
