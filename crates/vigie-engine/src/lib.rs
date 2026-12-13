@@ -260,7 +260,10 @@ fn run(
     }
 
     let total_issues: usize = files.iter().map(|f| f.issues.len()).sum();
-    let score = score::calculate(files.iter().flat_map(|f| f.issues.iter()), req.files.len());
+    let score = score::calculate(
+        files.iter().flat_map(|f| f.issues.iter()),
+        types::analyzed_files(&req.files),
+    );
 
     AnalyzeResponse {
         files,
@@ -419,7 +422,8 @@ fn scan_secrets(
                 );
             }
             let detail = format!(
-                "{} commits, {} versions de fichiers lues, {found_in_history} secret(s) présent(s) uniquement dans l'historique",
+                "{} commits, {} versions de fichiers lues, {found_in_history} secret(s) \
+                    présent(s) uniquement dans l'historique",
                 scan.commits, scan.blobs
             );
             checks.push(match scan.partial {
