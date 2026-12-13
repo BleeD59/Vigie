@@ -7,6 +7,11 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Corrigé
+- `no_unused_vars` (Rust) : une variable capturée par une chaîne de format
+  (`format!("{nom}")`, `{nom:?}`, `{nom:>8}`, chaînes brutes comprises) compte
+  comme utilisée. Faux positifs constatés sur Relais (18 avertissements).
+
 ## [0.1.0-beta.4] — 2026-12-13
 
 ### Modifié
