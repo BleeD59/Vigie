@@ -34,6 +34,17 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   le système, impression sur fond blanc), toujours autonome et hors ligne.
 
 ### Ajouté
+- Contrôle « Dépendances obsolètes » : dépendances directes à version
+  exacte comparées à la dernière version stable publiée (non retirée),
+  constat `outdated-dependency` (info, OWASP A03:2025). Les bases portent
+  désormais ces versions pour crates.io (dump officiel, `versions.csv`,
+  option `vigie bases build --latest`) ; npm et PyPI restent signalés
+  « non vérifiés » faute de source téléchargeable hors ligne.
+- Tests dynamiques dans l'app de bureau (entrée « Tests dynamiques ») :
+  Nuclei et/ou ZAP installés par l'utilisateur, mêmes garde-fous que
+  `vigie scan --dast-target` (cible locale ou listée dans
+  `dast_allowed_targets`, confirmation par saisie du nom d'hôte) ; les
+  résultats entrent dans l'audit (phase 5 « exécutée » même sans constat).
 - « Actualiser » : met une copie clonée par Vigie au niveau du dépôt distant
   (accès réseau sur clic, refusé hors du dossier des clones de Vigie) puis
   relance l'audit. Avant, un projet ajouté par URL restait figé à son
