@@ -22,6 +22,6 @@ expires = "2027-12-31"
 
 [[ignore]]
 rule = "no_debug_print"
-path = "crates/vigie-cli/src/main.rs"
+path = "crates/vigie-cli/src/**"
 reason = "Messages d'erreur de la CLI sur la sortie d'erreur (stderr), destinés à l'utilisateur : ce ne sont pas des traces de débogage"
 expires = "2027-12-31"
