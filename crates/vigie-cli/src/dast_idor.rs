@@ -140,11 +140,10 @@ pub fn run(plan_text: &str, target: &Target) -> Outcome {
     let mut errors = Vec::new();
     let mut tested = 0;
     for r in &plan.resources {
-        let owner = plan
-            .users
-            .iter()
-            .find(|u| u.name == r.owner)
-            .expect("vérifié");
+        // Propriétaire vérifié à la lecture du plan : jamais absent ici.
+        let Some(owner) = plan.users.iter().find(|u| u.name == r.owner) else {
+            continue;
+        };
         let reference = match fetch(&agent, &r.url, &owner.headers) {
             Ok((200, body)) if !body.is_empty() => body,
             Ok((status, _)) => {
@@ -171,7 +170,9 @@ pub fn run(plan_text: &str, target: &Target) -> Outcome {
                         (
                             "dast-unauthenticated-access",
                             format!(
-                                "Ressource de « {} » lisible sans authentification ({}) — imposez l'authentification et vérifiez le propriétaire côté serveur",
+                                "Ressource de « {} » lisible sans authentification ({}) — \
+                                    imposez l'authentification et vérifiez le propriétaire côté \
+                                    serveur",
                                 owner.name, r.url
                             ),
                         )
@@ -179,7 +180,9 @@ pub fn run(plan_text: &str, target: &Target) -> Outcome {
                         (
                             "dast-idor",
                             format!(
-                                "IDOR : « {name} » lit la ressource de « {} » ({}) — vérifiez que l'objet appartient à l'utilisateur authentifié [OWASP A01:2025, ASVS V8.2.2]",
+                                "IDOR : « {name} » lit la ressource de « {} » ({}) — vérifiez \
+                                    que l'objet appartient à l'utilisateur authentifié [OWASP \
+                                    A01:2025, ASVS V8.2.2]",
                                 owner.name, r.url
                             ),
                         )

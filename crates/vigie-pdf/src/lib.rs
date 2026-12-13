@@ -247,7 +247,9 @@ fn layout(regular: &Face, bold: &Face, blocks: &[Block]) -> Vec<Vec<Op>> {
                 y = MARGIN;
             }
             y += line_h;
-            let page = pages.last_mut().expect("au moins une page");
+            let Some(page) = pages.last_mut() else {
+                continue;
+            };
             if bullet && i == 0 {
                 page.push(Op::Text {
                     x: MARGIN + st.indent - 9.,
@@ -269,10 +271,9 @@ fn layout(regular: &Face, bold: &Face, blocks: &[Block]) -> Vec<Vec<Op>> {
         }
         if matches!(block, Block::Heading(_)) {
             y += 4.;
-            pages
-                .last_mut()
-                .expect("au moins une page")
-                .push(Op::Rule { y });
+            if let Some(page) = pages.last_mut() {
+                page.push(Op::Rule { y });
+            }
         }
         y += st.after;
     }

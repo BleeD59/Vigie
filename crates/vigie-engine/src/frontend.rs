@@ -37,22 +37,27 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
         Pattern {
             rule: "dangerously-set-inner-html",
             regex: Regex::new(r"dangerouslySetInnerHTML\s*=").unwrap(),
-            message: "dangerouslySetInnerHTML : HTML injecté sans échappement (XSS si le contenu vient d'un utilisateur ou d'un LLM) — assainissez-le (DOMPurify) ou rendez du texte",
+            message: "dangerouslySetInnerHTML : HTML injecté sans échappement (XSS si le contenu \
+                vient d'un utilisateur ou d'un LLM) — assainissez-le (DOMPurify) ou rendez du \
+                texte",
         },
         Pattern {
             rule: "vue-v-html",
             regex: Regex::new(r#"\bv-html\s*=\s*["']"#).unwrap(),
-            message: "v-html : HTML injecté sans échappement (XSS) — préférez l'interpolation {{ }} ou assainissez le contenu (DOMPurify)",
+            message: "v-html : HTML injecté sans échappement (XSS) — préférez l'interpolation {{ \
+                }} ou assainissez le contenu (DOMPurify)",
         },
         Pattern {
             rule: "svelte-raw-html",
             regex: Regex::new(r"\{@html\s").unwrap(),
-            message: "{@html …} : HTML injecté sans échappement (XSS) — assainissez le contenu (DOMPurify) ou rendez du texte",
+            message: "{@html …} : HTML injecté sans échappement (XSS) — assainissez le contenu \
+                (DOMPurify) ou rendez du texte",
         },
         Pattern {
             rule: "angular-inner-html",
             regex: Regex::new(r#"\[innerHTML\]\s*=\s*["']"#).unwrap(),
-            message: "[innerHTML] : le contenu n'est assaini que partiellement par Angular ; évitez-le pour des données non fiables",
+            message: "[innerHTML] : le contenu n'est assaini que partiellement par Angular ; \
+                évitez-le pour des données non fiables",
         },
     ]
 });

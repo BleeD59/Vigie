@@ -129,7 +129,8 @@ mod tests {
     fn ignores_block_with_parse_error() {
         // Texte mal parsé à côté d'un `return` (cas d'une page .tsx de CGU) :
         // pas de code mort signalé dans un bloc qui contient une erreur.
-        let code = "function f() {\n  return (\n    <p>texte</p>\n  );\n  implique l'acceptation des présentes CGU.\n}\n";
+        let code = "function f() {\n  return (\n    <p>texte</p>\n  );\n  implique l'acceptation \
+            des présentes CGU.\n}\n";
         assert!(lines(code, Language::TypeScript).is_empty());
     }
 }

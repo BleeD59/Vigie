@@ -42,6 +42,9 @@ use crate::model::{
     rule_title,
 };
 
+mod scoring;
+use scoring::*;
+
 /// Fichier où le moteur range les relevés sur l'historique Git.
 const GIT_PSEUDO_FILE: &str = "(git)";
 
@@ -184,7 +187,7 @@ pub struct DastRun {
 fn run_dast(dast: &DastRun, response: &mut vigie_engine::types::AnalyzeResponse) {
     let (cfg, error) = vigie_engine::plugins::PluginsConfig::load_user();
     if let Some(error) = error {
-        eprintln!("[dast] plugins.toml : {error}");
+        log::error!("[dast] plugins.toml : {error}");
     }
     let outcome = vigie_engine::plugins::dast::run(&dast.tools, &dast.target, &cfg);
     response.checks.extend(outcome.checks);
@@ -330,7 +333,7 @@ fn security_audit(
             // il sert de titre aux rapports HTML, Markdown et SARIF.
             target: target_label(root),
             generated_at: date::rfc3339(now),
-            files_analyzed: request.files.len(),
+            files_analyzed: vigie_engine::types::analyzed_files(&request.files),
             phases: None,
             ignore: Some(&ignore),
             baseline: None,
@@ -401,234 +404,6 @@ fn runtime() -> &'static tokio::runtime::Runtime {
     })
 }
 
-fn category_of(category: &EngineCategory) -> Category {
-    match category {
-        EngineCategory::Security => Category::Security,
-        EngineCategory::Quality => Category::Quality,
-        EngineCategory::Git => Category::Git,
-        EngineCategory::Devops => Category::Devops,
-        EngineCategory::Pattern => Category::Pattern,
-        EngineCategory::Dependencies => Category::Dependencies,
-        EngineCategory::Testing => Category::Tests,
-    }
-}
-
-fn severity_of(severity: &vigie_engine::types::Severity) -> Severity {
-    match severity {
-        vigie_engine::types::Severity::Error => Severity::Critical,
-        vigie_engine::types::Severity::Warning => Severity::Warning,
-        vigie_engine::types::Severity::Info => Severity::Info,
-    }
-}
-
-/// `(erreurs, avertissements, infos)` par règle : l'entrée du barème du moteur.
-fn breakdown<'a>(issues: impl IntoIterator<Item = &'a EngineIssue>) -> Vec<(u32, u32, u32)> {
-    let mut per_rule: HashMap<&str, (u32, u32, u32)> = HashMap::new();
-    for issue in issues {
-        let slot = per_rule.entry(issue.rule.as_str()).or_default();
-        match issue.severity {
-            vigie_engine::types::Severity::Error => slot.0 += 1,
-            vigie_engine::types::Severity::Warning => slot.1 += 1,
-            vigie_engine::types::Severity::Info => slot.2 += 1,
-        }
-    }
-    per_rule.into_values().collect()
-}
-
-/// Même regroupement que `grouped_response` du backend.
-fn build_report(
-    files: &[FileInput],
-    response: &AnalyzeResponse,
-    previous_score: Option<u8>,
-    duration: Duration,
-    candidate_count: usize,
-    packages: &[monorepo::Package],
-) -> AnalysisReport {
-    let total_files = files.len();
-    let code: HashMap<&str, &str> = files
-        .iter()
-        .map(|file| (file.path.as_str(), file.code.as_str()))
-        .collect();
-    let flat: Vec<(&str, &EngineIssue)> = response
-        .files
-        .iter()
-        .flat_map(|file| {
-            file.issues
-                .iter()
-                .map(move |issue| (file.path.as_str(), issue))
-        })
-        // Sécurité : documentation, exemples, tests et bundles minifiés ne
-        // sont pas la surface d'attaque du projet (voir `local_rules`).
-        .filter(|(path, issue)| {
-            issue.category != EngineCategory::Security
-                || !local_rules::dismissed(
-                    &issue.rule,
-                    path,
-                    code.get(path).copied().unwrap_or_default(),
-                )
-        })
-        .collect();
-
-    // DevOps / Tests ne comptent dans la note globale que s'il y a de quoi examiner.
-    let has_devops_files = files
-        .iter()
-        .any(|f| devops::is_dockerfile(&f.path) || devops::is_ci_workflow(&f.path));
-    let has_test_files = files.iter().any(|f| is_test_file(&f.path));
-    let is_applicable = |category: Category| match category {
-        Category::Devops => has_devops_files,
-        Category::Tests => has_test_files,
-        _ => true,
-    };
-
-    let mut categories = Vec::with_capacity(Category::ALL.len());
-    let mut overall_issues: Vec<&EngineIssue> = Vec::new();
-    for category in Category::ALL {
-        let issues: Vec<&EngineIssue> = flat
-            .iter()
-            .map(|(_, issue)| *issue)
-            .filter(|issue| category_of(&issue.category) == category)
-            .collect();
-        let applicable = is_applicable(category);
-        let issue_count = issues.len() as u32;
-        // Relevés « À revoir » : affichés, mais hors note.
-        let issues: Vec<&EngineIssue> = issues
-            .into_iter()
-            .filter(|issue| !local_rules::needs_review(&issue.rule))
-            .collect();
-        categories.push(CategoryScore {
-            category,
-            score: overall_score(breakdown(issues.iter().copied()), total_files) as u8,
-            issue_count,
-            applicable,
-        });
-        if applicable {
-            overall_issues.extend(issues);
-        }
-    }
-    let score = overall_score(breakdown(overall_issues), total_files) as u8;
-
-    let issues: Vec<Issue> = flat
-        .iter()
-        .map(|(path, issue)| Issue {
-            rule: issue.rule.clone().into(),
-            title: rule_title(&issue.rule).into(),
-            severity: severity_of(&issue.severity),
-            category: category_of(&issue.category),
-            file: if *path == GIT_PSEUDO_FILE {
-                "Historique Git".into()
-            } else {
-                SharedString::from(path.to_string())
-            },
-            line: (issue.line > 0).then_some(issue.line as u32),
-            explanation: Some(issue.message.clone().into()),
-            fix: None,
-            references: None,
-            review: local_rules::needs_review(&issue.rule),
-        })
-        .collect();
-
-    // Code des fichiers concernés, pour l'extrait autour de la ligne (en mémoire seulement).
-    let concerned: HashSet<&str> = flat.iter().map(|(path, _)| *path).collect();
-    let sources = files
-        .iter()
-        .filter(|file| concerned.contains(file.path.as_str()))
-        .map(|file| source_file(&file.path, &file.code))
-        .collect();
-
-    let language_count = files
-        .iter()
-        .filter_map(|file| Language::from_path(&file.path))
-        .collect::<HashSet<_>>()
-        .len();
-
-    let package_scores = package_scores(packages, files, &flat, &is_applicable);
-
-    let mut report = AnalysisReport::new(
-        Summary {
-            score,
-            previous_score,
-            file_count: total_files as u32,
-            candidate_count: candidate_count.max(total_files) as u32,
-            language_count: language_count as u32,
-            duration_ms: duration.as_millis().min(u128::from(u32::MAX)) as u32,
-            issue_count: response.total_issues as u32,
-            analyzed_at: "à l'instant".into(),
-            analyzed_at_unix: cve::unix_now(),
-        },
-        categories,
-        issues,
-        sources,
-    );
-    report.packages = package_scores;
-    report
-}
-
-/// Paquets du monorepo (vide sinon), avant que le code ne soit libéré : les
-/// noms viennent des manifestes, les déclarations de workspace de la racine.
-fn detect_packages(root: &Path, files: &[FileInput]) -> Vec<monorepo::Package> {
-    let extra: Vec<FileInput> = monorepo::WORKSPACE_FILES
-        .iter()
-        .filter(|name| !files.iter().any(|f| f.path == **name))
-        .filter_map(|name| {
-            let code = std::fs::read_to_string(root.join(name)).ok()?;
-            Some(FileInput {
-                path: (*name).to_owned(),
-                code,
-            })
-        })
-        .collect();
-    monorepo::detect(files, &extra)
-}
-
-/// Note de chaque paquet (et des fichiers hors paquets), au même barème que la
-/// note globale : catégories applicables, relevés « À revoir » exclus.
-fn package_scores(
-    packages: &[monorepo::Package],
-    files: &[FileInput],
-    flat: &[(&str, &EngineIssue)],
-    is_applicable: &impl Fn(Category) -> bool,
-) -> Vec<PackageScore> {
-    if packages.is_empty() {
-        return Vec::new();
-    }
-    let key = |path: &str| monorepo::package_of(packages, path).map(|p| p.path.as_str());
-    let mut rows: Vec<(Option<&str>, String)> = packages
-        .iter()
-        .map(|p| (Some(p.path.as_str()), p.name.clone()))
-        .collect();
-    rows.push((None, "Hors paquets".to_owned()));
-    rows.into_iter()
-        .filter_map(|(path, name)| {
-            let file_count = files.iter().filter(|f| key(&f.path) == path).count();
-            if file_count == 0 {
-                return None;
-            }
-            let issues: Vec<&EngineIssue> = flat
-                .iter()
-                .filter(|(file, _)| *file != GIT_PSEUDO_FILE && key(file) == path)
-                .map(|(_, issue)| *issue)
-                .collect();
-            let critical_count = issues
-                .iter()
-                .filter(|i| matches!(i.severity, vigie_engine::types::Severity::Error))
-                .count();
-            let scored = issues
-                .iter()
-                .copied()
-                .filter(|i| is_applicable(category_of(&i.category)))
-                .filter(|i| !local_rules::needs_review(&i.rule));
-            Some(PackageScore {
-                name: name.into(),
-                path: path.unwrap_or_default().to_owned().into(),
-                file_count: file_count as u32,
-                score: overall_score(breakdown(scored), file_count) as u8,
-                issue_count: issues.len() as u32,
-                critical_count: critical_count as u32,
-            })
-        })
-        .collect()
-}
-
 /// Extrait affichable d'un fichier.
 fn source_file(path: &str, code: &str) -> SourceFile {
     SourceFile {
@@ -660,89 +435,4 @@ pub fn read_sources(root: &Path, issues: &[Issue]) -> Vec<SourceFile> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn rule(id: &str, message: &str) -> String {
-        format!(
-            "rule {id} {{\n  meta {{\n    type: security\n    severity: warning\n    message: \"{message}\"\n  }}\n  match js: eval($X)\n}}\n"
-        )
-    }
-
-    #[test]
-    fn reports_are_titled_with_the_project_folder() {
-        let clone = Path::new("/data/depots/Vigie");
-        assert_eq!(super::target_label(clone), "Vigie");
-        assert_eq!(super::target_label(Path::new("/")), "/");
-    }
-
-    #[test]
-    fn your_version_of_an_official_rule_replaces_it() {
-        let mut sources = vec![rule("no-eval", "officielle"), rule("other", "officielle")];
-        merge_custom(
-            &mut sources,
-            vec![rule("no-eval", "la mienne"), rule("mine", "la mienne")],
-        );
-        let ids: Vec<String> = sources
-            .iter()
-            .map(|s| vigie_engine::dsl::parse_meta(s).unwrap().id)
-            .collect();
-        assert_eq!(
-            ids,
-            vec!["other", "no-eval", "mine"],
-            "une seule no-eval, la vôtre"
-        );
-        let no_eval = sources.iter().find(|s| s.contains("no-eval")).unwrap();
-        assert!(no_eval.contains("la mienne"));
-    }
-
-    #[test]
-    fn analyzes_a_small_project_end_to_end() {
-        let root = std::env::temp_dir().join(format!("vigie-engine-test-{}", std::process::id()));
-        std::fs::create_dir_all(root.join("src")).unwrap();
-        // Fausse clé Stripe, écrite en morceaux pour que les analyses de secrets
-        // (GitHub, gitleaks) ne la prennent pas pour une vraie.
-        std::fs::write(
-            root.join("src/config.js"),
-            concat!(
-                "const apiKey = \"sk_",
-                "live_",
-                "51HxQwErTyUiOpAsDfGhJkLzXcVbNm\";\neval(userInput);\n"
-            ),
-        )
-        .unwrap();
-        std::fs::write(root.join("README.md"), "# test\n").unwrap();
-
-        let phase = SharedPhase::default();
-        let analysis = analyze_project(
-            Request {
-                path: &root,
-                remote: None,
-                previous_score: None,
-                dast: None,
-            },
-            &phase,
-        )
-        .expect("analyse");
-        let report = analysis.report;
-        std::fs::remove_dir_all(&root).ok();
-
-        assert_eq!(report.summary.file_count, 1, "README.md n'est pas analysé");
-        assert!(
-            !report.issues.is_empty(),
-            "un secret et un eval sont relevés"
-        );
-        assert!(report.summary.score < 100);
-        assert_eq!(report.projected_score(), report.summary.score);
-        let progress = phase.lock().unwrap();
-        // Dernière étape : la note, après les dépendances.
-        assert_eq!(progress.phase, Phase::Scoring);
-        let in_files = report
-            .issues
-            .iter()
-            .filter(|issue| issue.file.as_ref() != GIT_PSEUDO_FILE)
-            .count();
-        assert_eq!(progress.by_severity.iter().sum::<usize>(), in_files);
-        assert_eq!(progress.files, vec!["src/config.js".to_owned()]);
-    }
-}
+mod tests;

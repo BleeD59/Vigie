@@ -73,14 +73,14 @@ fn is_file_path(path: &str) -> bool {
     !(path.starts_with('(') || path.contains("://"))
 }
 
-pub fn render(report: &Report) -> Value {
-    // Règles : une par identifiant, avec la gravité la plus haute observée.
+/// Une règle par identifiant, avec la gravité la plus haute observée.
+fn distinct_rules(report: &Report) -> BTreeMap<&str, &Finding> {
     let mut rules: BTreeMap<&str, &Finding> = BTreeMap::new();
     let all = report
         .findings
         .iter()
         .chain(report.suppressed.iter().map(|s| &s.finding));
-    for f in all.clone() {
+    for f in all {
         rules
             .entry(&f.rule)
             .and_modify(|cur| {
@@ -90,68 +90,102 @@ pub fn render(report: &Report) -> Value {
             })
             .or_insert(f);
     }
-    let index: BTreeMap<&str, usize> = rules.keys().enumerate().map(|(i, k)| (*k, i)).collect();
-    let rules_json: Vec<Value> = rules
-        .values()
-        .map(|f| {
-            let mut tags = vec![f.category.name().to_owned()];
-            if f.phase != Phase::Quality {
-                tags.insert(0, "security".into());
-            }
-            if let Some(n) = f.phase.number() {
-                tags.push(format!("vigie-phase-{n}"));
-            }
-            tags.extend(f.references.iter().map(|r| super::standards::tag(r)));
-            // GitHub refuse les étiquettes en double (« contains duplicate item »).
-            let mut seen = std::collections::HashSet::new();
-            tags.retain(|t| seen.insert(t.clone()));
-            let mut properties = json!({ "tags": tags, "precision": "medium" });
-            if let Some(sev) = security_severity(f) {
-                properties["security-severity"] = json!(sev);
-            }
-            json!({
-                "id": f.rule,
-                "name": truncate(&f.rule, 255),
-                "shortDescription": { "text": truncate(&format!("{} ({})", f.rule, f.phase.label()), 1024) },
-                "fullDescription": { "text": truncate(&f.message, 1024) },
-                "defaultConfiguration": { "level": level(&f.severity) },
-                "help": {
-                    "text": format!("{} — règle Vigie `{}`.{}", f.phase.label(), f.rule, refs_text(f)),
-                    "markdown": format!("**{}** — règle Vigie `{}`.{}", f.phase.label(), f.rule, refs_text(f)),
-                },
-                "properties": properties,
-            })
-        })
-        .collect();
+    rules
+}
 
-    let result = |f: &Finding| {
-        let mut r = json!({
-            "ruleId": f.rule,
-            "ruleIndex": index[f.rule.as_str()],
-            "level": level(&f.severity),
-            "message": { "text": f.message },
-            "partialFingerprints": { "vigieFingerprint/v1": f.fingerprint },
-            "properties": { "phase": f.phase, "category": f.category.name() },
+/// Descripteur SARIF d'une règle.
+fn rule_json(f: &Finding) -> Value {
+    let mut tags = vec![f.category.name().to_owned()];
+    if f.phase != Phase::Quality {
+        tags.insert(0, "security".into());
+    }
+    if let Some(n) = f.phase.number() {
+        tags.push(format!("vigie-phase-{n}"));
+    }
+    tags.extend(f.references.iter().map(|r| super::standards::tag(r)));
+    // GitHub refuse les étiquettes en double (« contains duplicate item »).
+    let mut seen = std::collections::HashSet::new();
+    tags.retain(|t| seen.insert(t.clone()));
+    let mut properties = json!({ "tags": tags, "precision": "medium" });
+    if let Some(sev) = security_severity(f) {
+        properties["security-severity"] = json!(sev);
+    }
+    let label = f.phase.label();
+    json!({
+        "id": f.rule,
+        "name": truncate(&f.rule, 255),
+        "shortDescription": { "text": truncate(&format!("{} ({label})", f.rule), 1024) },
+        "fullDescription": { "text": truncate(&f.message, 1024) },
+        "defaultConfiguration": { "level": level(&f.severity) },
+        "help": {
+            "text": format!("{label} — règle Vigie `{}`.{}", f.rule, refs_text(f)),
+            "markdown": format!("**{label}** — règle Vigie `{}`.{}", f.rule, refs_text(f)),
+        },
+        "properties": properties,
+    })
+}
+
+/// Résultat SARIF d'un constat.
+fn result_json(f: &Finding, index: &BTreeMap<&str, usize>) -> Value {
+    let mut r = json!({
+        "ruleId": f.rule,
+        "ruleIndex": index[f.rule.as_str()],
+        "level": level(&f.severity),
+        "message": { "text": f.message },
+        "partialFingerprints": { "vigieFingerprint/v1": f.fingerprint },
+        "properties": { "phase": f.phase, "category": f.category.name() },
+    });
+    if is_file_path(&f.path) {
+        r["locations"] = json!([{
+            "physicalLocation": {
+                "artifactLocation": { "uri": uri(&f.path), "uriBaseId": "%SRCROOT%" },
+                "region": { "startLine": f.line.max(1), "startColumn": f.column.max(1) },
+            }
+        }]);
+    }
+    if let Some(n) = f.novelty {
+        r["baselineState"] = json!(match n {
+            super::Novelty::New => "new",
+            super::Novelty::Known => "unchanged",
         });
-        if is_file_path(&f.path) {
-            r["locations"] = json!([{
-                "physicalLocation": {
-                    "artifactLocation": { "uri": uri(&f.path), "uriBaseId": "%SRCROOT%" },
-                    "region": { "startLine": f.line.max(1), "startColumn": f.column.max(1) },
-                }
-            }]);
-        }
-        if let Some(n) = f.novelty {
-            r["baselineState"] = json!(match n {
-                super::Novelty::New => "new",
-                super::Novelty::Known => "unchanged",
-            });
-        }
-        r
-    };
-    let mut results: Vec<Value> = report.findings.iter().map(result).collect();
+    }
+    r
+}
+
+/// Propriétés du run : notes, points d'entrée, ASVS.
+fn run_properties(report: &Report) -> Value {
+    json!({
+        "securityScore": report.security.value,
+        "securityGrade": report.security.grade.label(),
+        "securityScorePartial": report.security.partial,
+        "qualityScore": report.quality.value,
+        "endpoints": report.cartography.as_ref().map(|c| json!({
+            "total": c.routes.len(),
+            "withoutVisibleGuard": c.unguarded(),
+        })),
+        "asvs": report.asvs.as_ref().map(|a| json!({
+            "version": a.version,
+            "level": a.level,
+            "failed": a.failed,
+            "noIssueFound": a.no_issue_found,
+            "notChecked": a.not_checked,
+            "manual": a.manual,
+        })),
+    })
+}
+
+pub fn render(report: &Report) -> Value {
+    let rules = distinct_rules(report);
+    let index: BTreeMap<&str, usize> = rules.keys().enumerate().map(|(i, k)| (*k, i)).collect();
+    let rules_json: Vec<Value> = rules.values().map(|f| rule_json(f)).collect();
+
+    let mut results: Vec<Value> = report
+        .findings
+        .iter()
+        .map(|f| result_json(f, &index))
+        .collect();
     for s in &report.suppressed {
-        let mut r = result(&s.finding);
+        let mut r = result_json(&s.finding, &index);
         r["suppressions"] = json!([{
             "kind": "external",
             "status": "accepted",
@@ -188,24 +222,7 @@ pub fn render(report: &Report) -> Value {
                 "toolExecutionNotifications": notifications,
             }],
             "results": results,
-            "properties": {
-                "securityScore": report.security.value,
-                "securityGrade": report.security.grade.label(),
-                "securityScorePartial": report.security.partial,
-                "qualityScore": report.quality.value,
-                "endpoints": report.cartography.as_ref().map(|c| json!({
-                    "total": c.routes.len(),
-                    "withoutVisibleGuard": c.unguarded(),
-                })),
-                "asvs": report.asvs.as_ref().map(|a| json!({
-                    "version": a.version,
-                    "level": a.level,
-                    "failed": a.failed,
-                    "noIssueFound": a.no_issue_found,
-                    "notChecked": a.not_checked,
-                    "manual": a.manual,
-                })),
-            },
+            "properties": run_properties(report),
         }],
     })
 }

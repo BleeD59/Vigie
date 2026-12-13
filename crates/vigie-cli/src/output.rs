@@ -1,0 +1,108 @@
+//! Sortie terminal : résumé et rapport lisible.
+
+use super::*;
+
+pub(super) const WIDTH: usize = 80;
+
+pub(super) fn print_summary(report: &Report) {
+    let card = |name: &str, c: &report::ScoreCard| {
+        format!(
+            "{name} {}/100 ({}){}",
+            c.value,
+            c.grade.label(),
+            if c.partial { ", partielle" } else { "" }
+        )
+    };
+    let s = &report.security;
+    let marker = if s.errors > 0 {
+        "x"
+    } else if report.findings.is_empty() {
+        "ok"
+    } else {
+        "!"
+    };
+    println!(
+        "  {marker} {} constat(s)  ({} erreurs, {} avertissements, {} infos)  {}  ·  {}",
+        report.findings.len(),
+        s.errors + report.quality.errors,
+        s.warnings + report.quality.warnings,
+        s.infos + report.quality.infos,
+        card("Sécurité", s),
+        card("Qualité", &report.quality)
+    );
+    for cap in &s.caps {
+        println!("    plafond : {cap}");
+    }
+    if let Some(b) = &report.baseline {
+        println!(
+            "    baseline : {} nouveau(x), {} déjà connu(s), {} corrigé(s)",
+            b.new, b.known, b.fixed
+        );
+    }
+    if let Some(a) = &report.asvs {
+        println!(
+            "    ASVS {} L{} : {} écart(s), {} sans écart détecté, {} non contrôlée(s), {} manuelle(s)",
+            a.version, a.level, a.failed, a.no_issue_found, a.not_checked, a.manual
+        );
+    }
+    if !report.suppressed.is_empty() {
+        println!(
+            "    {} constat(s) exclu(s) par .vigieignore (justifiés, datés)",
+            report.suppressed.len()
+        );
+    }
+}
+
+pub(super) fn print_human(report: &Report) {
+    println!();
+    for phase in report.by_phase.iter().map(|p| p.phase) {
+        let items: Vec<_> = report
+            .findings
+            .iter()
+            .filter(|f| f.phase == phase)
+            .collect();
+        if items.is_empty() {
+            continue;
+        }
+        let prefix = format!("== {} ({}) ", phase.label().to_uppercase(), items.len());
+        let dashes = "=".repeat(WIDTH.saturating_sub(prefix.chars().count()));
+        println!("{prefix}{dashes}\n");
+        for f in items {
+            let icon = match f.severity {
+                Severity::Error => "x",
+                Severity::Warning => "!",
+                Severity::Info => "i",
+            };
+            let new = if f.novelty == Some(report::Novelty::New) {
+                " [nouveau]"
+            } else {
+                ""
+            };
+            let location = format!("{}:{}:{}", f.path, f.line, f.column);
+            println!(
+                "  {icon} {location:<40}  {:<40}  {}{new}",
+                f.message, f.rule
+            );
+        }
+        println!();
+    }
+
+    let incomplete: Vec<_> = report.incomplete_checks().collect();
+    if !incomplete.is_empty() {
+        let prefix = "== CONTRÔLES NON EFFECTUÉS OU PARTIELS ";
+        println!(
+            "{prefix}{}\n",
+            "=".repeat(WIDTH.saturating_sub(prefix.chars().count()))
+        );
+        for check in incomplete {
+            let mark = match check.status {
+                CheckStatus::Skipped => "x non effectué",
+                _ => "! partiel",
+            };
+            println!("  {mark} — {} : {}", check.label, check.detail);
+        }
+        println!();
+    }
+    print_summary(report);
+    println!();
+}

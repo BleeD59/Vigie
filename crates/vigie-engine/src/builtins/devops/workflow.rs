@@ -42,7 +42,10 @@ fn unpinned_action(code: &str, config: &Config, out: &mut Vec<Issue>) {
             out.push(issue(
                 "workflow-unpinned-action",
                 Severity::Warning,
-                format!("Action non épinglée sur un commit ({action}) — utilise le SHA complet, pas une branche/tag qui peut être réécrit"),
+                format!(
+                    "Action non épinglée sur un commit ({action}) — utilise le SHA complet, \
+                    pas une branche/tag qui peut être réécrit"
+                ),
                 i + 1,
             ));
         }
@@ -61,7 +64,9 @@ fn write_all_permissions(code: &str, config: &Config, out: &mut Vec<Issue>) {
             out.push(issue(
                 "workflow-write-all-permissions",
                 Severity::Error,
-                "Permissions \"write-all\" — donne un accès en écriture bien plus large que nécessaire au token du job".to_string(),
+                "Permissions \"write-all\" — donne un accès en écriture bien plus large que \
+                    nécessaire au token du job"
+                    .to_string(),
                 i + 1,
             ));
         }
@@ -80,7 +85,9 @@ fn secret_in_run(code: &str, config: &Config, out: &mut Vec<Issue>) {
             out.push(issue(
                 "workflow-secret-in-run",
                 Severity::Error,
-                "Secret potentiellement imprimé dans les logs du job (echo + secrets.*) — les logs restent lisibles par quiconque a accès au repo".to_string(),
+                "Secret potentiellement imprimé dans les logs du job (echo + secrets.*) — les \
+                    logs restent lisibles par quiconque a accès au repo"
+                    .to_string(),
                 i + 1,
             ));
         }
@@ -101,7 +108,10 @@ fn pull_request_target(code: &str, config: &Config, out: &mut Vec<Issue>) {
             out.push(issue(
                 "workflow-pull-request-target",
                 Severity::Info,
-                "Déclencheur pull_request_target — a accès aux secrets même depuis une PR d'un fork ; vérifie que le job ne checkout/exécute jamais le code de la PR sans restriction".to_string(),
+                "Déclencheur pull_request_target — a accès aux secrets même depuis une PR d'un \
+                    fork ; vérifie que le job ne checkout/exécute jamais le code de la PR sans \
+                    restriction"
+                    .to_string(),
                 i + 1,
             ));
         }
@@ -174,7 +184,8 @@ mod tests {
     fn clean_workflow_is_silent() {
         let sha = "b".repeat(40);
         let code = format!(
-            "on:\n  push:\npermissions:\n  contents: read\njobs:\n  build:\n    steps:\n      - uses: actions/checkout@{sha}"
+            "on:\n  push:\npermissions:\n  contents: read\njobs:\n  build:\n    steps:\n      - \
+                uses: actions/checkout@{sha}"
         );
         assert!(check(&code, &Config::default()).is_empty());
     }

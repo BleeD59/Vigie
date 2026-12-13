@@ -314,7 +314,8 @@ expires = "2027-01-31"
         assert!(file.entries.is_empty());
         assert_eq!(file.problems.len(), 1);
         let unknown = IgnoreFile::parse(
-            "[[ignore]]\nrule = \"x\"\nreason = \"une raison valable\"\nexpires = \"2027-01-01\"\nuntil = \"2028-01-01\"\n",
+            "[[ignore]]\nrule = \"x\"\nreason = \"une raison valable\"\nexpires = \
+                \"2027-01-01\"\nuntil = \"2028-01-01\"\n",
             today(),
         );
         assert!(unknown.entries.is_empty());

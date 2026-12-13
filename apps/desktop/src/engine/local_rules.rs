@@ -40,7 +40,7 @@ fn collect(dir: &'static Dir<'static>, out: &mut HashMap<String, &'static str>) 
             Ok(meta) => {
                 out.insert(meta.id, source);
             }
-            Err(err) => eprintln!("[règles] {} : {err}", file.path().display()),
+            Err(err) => log::error!("[règles] {} : {err}", file.path().display()),
         }
     }
     for sub in dir.dirs() {
@@ -97,7 +97,7 @@ pub fn measures() -> &'static HashMap<String, Measure> {
         serde_json::from_str::<PrecisionFile>(include_str!("../../rules/precision.json"))
             .map(|file| file.rules)
             .unwrap_or_else(|err| {
-                eprintln!("[règles] precision.json illisible : {err}");
+                log::error!("[règles] precision.json illisible : {err}");
                 HashMap::new()
             })
     });
@@ -334,7 +334,8 @@ mod tests {
 
     #[test]
     fn examples_are_parsed_like_the_engine() {
-        let source = "rule r {\n  tests {\n    js {\n      \"a(\\\"x\\\")\\nb()\" => fail\n      \"c()\" => pass\n    }\n  }\n}\n";
+        let source = "rule r {\n  tests {\n    js {\n      \"a(\\\"x\\\")\\nb()\" => \
+            fail\n      \"c()\" => pass\n    }\n  }\n}\n";
         assert_eq!(
             examples(source),
             vec![

@@ -89,7 +89,7 @@ static RULES: LazyLock<Vec<Loaded>> = LazyLock::new(|| {
                 Some(Loaded { rule, applies })
             }
             Err(e) => {
-                eprintln!("vigie: DSL rule parse error: {e}");
+                log::error!("règle DSL illisible : {e}");
                 None
             }
         })
@@ -150,7 +150,7 @@ pub fn compile(sources: &[String]) -> CompiledRules {
                     Some(Loaded { rule, applies })
                 }
                 Err(e) => {
-                    eprintln!("vigie: DSL rule parse error: {e}");
+                    log::error!("règle DSL illisible : {e}");
                     None
                 }
             })

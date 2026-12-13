@@ -45,7 +45,8 @@ pub fn check(code: &str, tree: Option<&Tree>, language: Language) -> Vec<Issue> 
             category: Category::Pattern,
             severity: Severity::Warning,
             message: format!(
-                "Couplage élevé : {count} imports dans ce module (max conseillé {MAX_IMPORTS}) — envisager de le scinder"
+                "Couplage élevé : {count} imports dans ce module (max conseillé {MAX_IMPORTS}) — \
+                    envisager de le scinder"
             ),
             line: 1,
             column: 1,

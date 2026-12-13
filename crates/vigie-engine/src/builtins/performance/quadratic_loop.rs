@@ -82,7 +82,8 @@ fn visit(node: Node, depth: usize, code: &str, out: &mut Vec<Issue>) {
         } else if text.starts_with("in_array(") || text.starts_with("array_search(") {
             flag(
                 node,
-                "Recherche linéaire dans une boucle (in_array/array_search, O(n²)) — indexe le tableau une fois (array_flip) et teste avec isset()",
+                "Recherche linéaire dans une boucle (in_array/array_search, O(n²)) — indexe le \
+                    tableau une fois (array_flip) et teste avec isset()",
                 out,
             );
         }

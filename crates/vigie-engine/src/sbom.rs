@@ -117,11 +117,16 @@ pub fn cyclonedx(
         }));
     }
 
+    let serial_seed = format!(
+        "{project}|{timestamp}|{}|{:?}",
+        std::process::id(),
+        std::time::SystemTime::now()
+    );
     let mut doc = json!({
         "$schema": SCHEMA,
         "bomFormat": "CycloneDX",
         "specVersion": SPEC_VERSION,
-        "serialNumber": serial(&format!("{project}|{timestamp}|{}|{:?}", std::process::id(), std::time::SystemTime::now())),
+        "serialNumber": serial(&serial_seed),
         "version": 1,
         "metadata": {
             "timestamp": timestamp,

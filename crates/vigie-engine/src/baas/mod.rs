@@ -118,52 +118,64 @@ pub fn audit(root: Option<&Path>) -> Outcome {
         return out;
     };
     let all = files(root);
+    audit_supabase(root, &all, &mut out);
+    audit_firebase(root, &all, &mut out);
+    out
+}
 
-    // Supabase : migrations dans l'ordre d'application (noms triés).
+/// Supabase : migrations dans l'ordre d'application (noms triés).
+fn audit_supabase(root: &Path, all: &[String], out: &mut Outcome) {
+    const LABEL: &str = "Supabase : RLS des migrations SQL";
     let sql: Vec<&String> = all
         .iter()
         .filter(|f| f.ends_with(".sql") && (f.starts_with("supabase/") || f.contains("/supabase/")))
         .collect();
-    let supabase = uses_supabase(root, &all);
     if sql.is_empty() {
-        out.checks.push(CheckReport::new(
-            CHECK_SUPABASE,
-            "Supabase : RLS des migrations SQL",
-            if supabase { CheckStatus::Degraded } else { CheckStatus::Done },
-            if supabase {
-                "projet Supabase sans migrations versionnées (supabase/migrations) : RLS non vérifiable \
-                 hors ligne ; utilisez le test actif (--supabase-url, --supabase-anon-key)"
-            } else {
-                "non applicable : aucun projet Supabase détecté"
-            },
-        ));
-    } else {
-        let migrations: Vec<(String, String)> = sql
-            .iter()
-            .filter_map(|f| Some(((*f).clone(), std::fs::read_to_string(root.join(f)).ok()?)))
-            .collect();
-        let findings = supabase::analyze(&migrations);
-        out.tables_without_rls = findings
-            .iter()
-            .filter(|f| f.rule == "supabase-table-without-rls")
-            .count();
-        let count = findings.len();
-        for f in findings {
-            out.issues
-                .push((f.file, issue(f.rule, f.critical, f.message, f.line)));
-        }
-        out.checks.push(CheckReport::new(
-            CHECK_SUPABASE,
-            "Supabase : RLS des migrations SQL",
-            CheckStatus::Done,
-            format!(
-                "{} migration(s) analysée(s), {count} constat(s)",
-                migrations.len()
-            ),
-        ));
+        let (status, detail) = if uses_supabase(root, all) {
+            (
+                CheckStatus::Degraded,
+                "projet Supabase sans migrations versionnées (supabase/migrations) : RLS non \
+                 vérifiable hors ligne ; utilisez le test actif (--supabase-url, \
+                 --supabase-anon-key)",
+            )
+        } else {
+            (
+                CheckStatus::Done,
+                "non applicable : aucun projet Supabase détecté",
+            )
+        };
+        out.checks
+            .push(CheckReport::new(CHECK_SUPABASE, LABEL, status, detail));
+        return;
     }
+    let migrations: Vec<(String, String)> = sql
+        .iter()
+        .filter_map(|f| Some(((*f).clone(), std::fs::read_to_string(root.join(f)).ok()?)))
+        .collect();
+    let findings = supabase::analyze(&migrations);
+    out.tables_without_rls = findings
+        .iter()
+        .filter(|f| f.rule == "supabase-table-without-rls")
+        .count();
+    let count = findings.len();
+    for f in findings {
+        out.issues
+            .push((f.file, issue(f.rule, f.critical, f.message, f.line)));
+    }
+    out.checks.push(CheckReport::new(
+        CHECK_SUPABASE,
+        LABEL,
+        CheckStatus::Done,
+        format!(
+            "{} migration(s) analysée(s), {count} constat(s)",
+            migrations.len()
+        ),
+    ));
+}
 
-    // Firebase.
+/// Firebase : règles Firestore, Storage et Realtime Database.
+fn audit_firebase(root: &Path, all: &[String], out: &mut Outcome) {
+    const LABEL: &str = "Firebase : règles de sécurité";
     let rules: Vec<&String> = all
         .iter()
         .filter(|f| {
@@ -174,46 +186,48 @@ pub fn audit(root: Option<&Path>) -> Outcome {
             )
         })
         .collect();
-    let uses_firebase = all.iter().any(|f| f.ends_with("firebase.json"));
     if rules.is_empty() {
-        out.checks.push(CheckReport::new(
-            CHECK_FIREBASE,
-            "Firebase : règles de sécurité",
-            if uses_firebase { CheckStatus::Degraded } else { CheckStatus::Done },
-            if uses_firebase {
-                "firebase.json présent mais aucun fichier de règles versionné : règles non vérifiables"
-            } else {
-                "non applicable : aucun projet Firebase détecté"
-            },
-        ));
-    } else {
-        let mut count = 0;
-        for file in &rules {
-            let Ok(text) = std::fs::read_to_string(root.join(file)) else {
-                continue;
-            };
-            let findings = if file.ends_with(".json") {
-                firebase::analyze_database_rules(&text)
-            } else {
-                firebase::analyze_rules(&text)
-            };
-            for f in findings {
-                count += 1;
-                if f.rule == "firebase-rules-open" || f.rule == "firebase-rules-test-mode" {
-                    out.open_firebase_rules += 1;
-                }
-                out.issues.push((
-                    (*file).clone(),
-                    issue(f.rule, f.critical, f.message, f.line),
-                ));
-            }
-        }
-        out.checks.push(CheckReport::new(
-            CHECK_FIREBASE,
-            "Firebase : règles de sécurité",
-            CheckStatus::Done,
-            format!("{} fichier(s) de règles, {count} constat(s)", rules.len()),
-        ));
+        let (status, detail) = if all.iter().any(|f| f.ends_with("firebase.json")) {
+            (
+                CheckStatus::Degraded,
+                "firebase.json présent mais aucun fichier de règles versionné : règles non \
+                 vérifiables",
+            )
+        } else {
+            (
+                CheckStatus::Done,
+                "non applicable : aucun projet Firebase détecté",
+            )
+        };
+        out.checks
+            .push(CheckReport::new(CHECK_FIREBASE, LABEL, status, detail));
+        return;
     }
-    out
+    let mut count = 0;
+    for file in &rules {
+        let Ok(text) = std::fs::read_to_string(root.join(file)) else {
+            continue;
+        };
+        let findings = if file.ends_with(".json") {
+            firebase::analyze_database_rules(&text)
+        } else {
+            firebase::analyze_rules(&text)
+        };
+        count += findings.len();
+        for f in findings {
+            if f.rule == "firebase-rules-open" || f.rule == "firebase-rules-test-mode" {
+                out.open_firebase_rules += 1;
+            }
+            out.issues.push((
+                (*file).clone(),
+                issue(f.rule, f.critical, f.message, f.line),
+            ));
+        }
+    }
+    out.checks.push(CheckReport::new(
+        CHECK_FIREBASE,
+        LABEL,
+        CheckStatus::Done,
+        format!("{} fichier(s) de règles, {count} constat(s)", rules.len()),
+    ));
 }

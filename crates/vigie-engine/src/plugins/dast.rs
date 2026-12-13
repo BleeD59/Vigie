@@ -19,7 +19,9 @@ use std::time::Duration;
 
 use serde_json::Value;
 
-use super::{PluginsConfig, resolve, run_bounded, sarif_import, temp_dir, version};
+use super::{
+    PluginsConfig, Tool, ToolConfig, resolve, run_bounded, sarif_import, temp_dir, version,
+};
 use crate::category::Category;
 use crate::types::{CheckReport, CheckStatus, Issue, Severity};
 
@@ -165,123 +167,118 @@ pub fn run(ids: &[String], target: &Target, cfg: &PluginsConfig) -> super::Outco
             continue;
         };
         let label = format!("DAST {} ({})", tool.id, target.origin);
-        let skipped = |d: String| {
-            CheckReport::new(
-                &check_id,
-                &label,
-                CheckStatus::Skipped,
-                format!("contrôle non effectué : {d}"),
-            )
-        };
-        let tcfg = cfg.tool(id);
-        let binary = match resolve(tool, tcfg, None) {
-            Ok(b) => b,
-            Err(e) => {
-                out.checks.push(skipped(e));
-                continue;
+        let (status, detail) = match run_tool(tool, cfg.tool(id), target, timeout) {
+            Ok((detail, issues)) => {
+                out.issues.extend(issues);
+                (CheckStatus::Done, detail)
             }
+            Err(e) => (CheckStatus::Skipped, format!("contrôle non effectué : {e}")),
         };
-        let work = match temp_dir(id) {
-            Ok(d) => d,
-            Err(e) => {
-                out.checks.push(skipped(e));
-                continue;
-            }
-        };
-        let report = work.join(if id == "zap" {
-            "rapport.json"
-        } else {
-            "rapport.sarif"
-        });
-        let args: Vec<String> = match id.as_str() {
-            "nuclei" => {
-                let templates = tcfg.map(|c| c.templates.clone()).unwrap_or_default();
-                if templates.is_empty() || templates.iter().any(|t| !t.is_absolute() || !t.exists())
-                {
-                    let _ = std::fs::remove_dir_all(&work);
-                    out.checks.push(skipped(
-                        "modèles locaux absents : indiquez `templates = [\"/chemin/nuclei-templates\"]` dans [nuclei]".into(),
-                    ));
-                    continue;
-                }
-                let mut a = vec!["-u".to_owned(), target.url.clone()];
-                for t in templates {
-                    a.extend(["-t".into(), t.display().to_string()]);
-                }
-                for flag in [
-                    "-pt", "http", "-ni", "-duc", "-silent", "-nc", "-rl", "20", "-etags", "dos",
-                    "-se",
-                ] {
-                    a.push(flag.into());
-                }
-                a.push(report.display().to_string());
-                a
-            }
-            _ => vec![
-                "-cmd".into(),
-                "-silent".into(),
-                "-dir".into(),
-                work.join("zap-home").display().to_string(),
-                "-quickurl".into(),
-                target.url.clone(),
-                "-quickout".into(),
-                report.display().to_string(),
-            ],
-        };
+        out.checks
+            .push(CheckReport::new(&check_id, &label, status, detail));
+    }
+    out
+}
+
+/// Arguments de nuclei : modèles locaux obligatoires, aucune mise à jour.
+fn nuclei_arguments(
+    tcfg: Option<&ToolConfig>,
+    target: &Target,
+    report: &Path,
+) -> Result<Vec<String>, String> {
+    let templates = tcfg.map(|c| c.templates.clone()).unwrap_or_default();
+    if templates.is_empty() || templates.iter().any(|t| !t.is_absolute() || !t.exists()) {
+        return Err("modèles locaux absents : indiquez `templates = \
+                    [\"/chemin/nuclei-templates\"]` dans [nuclei]"
+            .into());
+    }
+    let mut a = vec!["-u".to_owned(), target.url.clone()];
+    for t in templates {
+        a.extend(["-t".into(), t.display().to_string()]);
+    }
+    let flags = [
+        "-pt", "http", "-ni", "-duc", "-silent", "-nc", "-rl", "20", "-etags", "dos", "-se",
+    ];
+    a.extend(flags.iter().map(|f| (*f).to_owned()));
+    a.push(report.display().to_string());
+    Ok(a)
+}
+
+/// Arguments de ZAP : analyse rapide, profil dans le dossier de travail.
+fn zap_arguments(work: &Path, target: &Target, report: &Path) -> Vec<String> {
+    vec![
+        "-cmd".into(),
+        "-silent".into(),
+        "-dir".into(),
+        work.join("zap-home").display().to_string(),
+        "-quickurl".into(),
+        target.url.clone(),
+        "-quickout".into(),
+        report.display().to_string(),
+    ]
+}
+
+/// Constats nuclei (SARIF), rattachés à l'origine de la cible.
+fn nuclei_issues(doc: &Value, target: &Target) -> Vec<(String, Issue)> {
+    sarif_import::import(doc, "nuclei", Category::Security, Path::new("/"))
+        .into_iter()
+        .map(|(path, issue)| {
+            let p = if path.starts_with("http") {
+                path
+            } else {
+                format!("{}/{}", target.origin, path.trim_start_matches('/'))
+            };
+            (p, issue)
+        })
+        .collect()
+}
+
+/// Exécute un outil DAST dans un dossier temporaire et importe son rapport.
+fn run_tool(
+    tool: &Tool,
+    tcfg: Option<&ToolConfig>,
+    target: &Target,
+    timeout: Duration,
+) -> Result<(String, Vec<(String, Issue)>), String> {
+    let binary = resolve(tool, tcfg, None)?;
+    let work = temp_dir(tool.id)?;
+    let zap = tool.id == "zap";
+    let report = work.join(if zap { "rapport.json" } else { "rapport.sarif" });
+    let args = if zap {
+        Ok(zap_arguments(&work, target, &report))
+    } else {
+        nuclei_arguments(tcfg, target, &report)
+    };
+    let result = args.and_then(|args| {
         let version = version(&binary).unwrap_or_else(|| "version inconnue".into());
         let mut cmd = Command::new(&binary);
         cmd.args(&args);
-        let result = run_bounded(cmd, &work, timeout);
+        let (code, _, stderr) = run_bounded(cmd, &work, timeout)?;
         let parsed = std::fs::read_to_string(&report)
             .ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok());
-        match (result, parsed) {
-            (Ok(_), Some(doc)) => {
-                let issues = if id == "zap" {
+        match parsed {
+            Some(doc) => {
+                let issues = if zap {
                     import_zap(&doc, target)
                 } else {
-                    sarif_import::import(&doc, "nuclei", Category::Security, Path::new("/"))
-                        .into_iter()
-                        .map(|(path, issue)| {
-                            let p = if path.starts_with("http") {
-                                path
-                            } else {
-                                format!("{}/{}", target.origin, path.trim_start_matches('/'))
-                            };
-                            (p, issue)
-                        })
-                        .collect()
+                    nuclei_issues(&doc, target)
                 };
-                out.checks.push(CheckReport::new(
-                    &check_id,
-                    &label,
-                    CheckStatus::Done,
-                    format!("{version} : {} constat(s)", issues.len()),
-                ));
-                out.issues.extend(issues);
+                Ok((format!("{version} : {} constat(s)", issues.len()), issues))
             }
-            (Ok((code, _, stderr)), None) => {
-                // Nuclei n'écrit pas de SARIF quand il ne trouve rien.
-                if id == "nuclei" && code == Some(0) {
-                    out.checks.push(CheckReport::new(
-                        &check_id,
-                        &label,
-                        CheckStatus::Done,
-                        format!("{version} : 0 constat"),
-                    ));
-                } else {
-                    let tail: String = stderr.lines().rev().take(3).collect::<Vec<_>>().join(" | ");
-                    out.checks.push(skipped(format!(
-                        "{version} n'a pas produit de rapport (code {}) {tail}",
-                        code.map_or("?".into(), |c| c.to_string())
-                    )));
-                }
+            // Nuclei n'écrit pas de SARIF quand il ne trouve rien.
+            None if !zap && code == Some(0) => Ok((format!("{version} : 0 constat"), Vec::new())),
+            None => {
+                let tail: String = stderr.lines().rev().take(3).collect::<Vec<_>>().join(" | ");
+                Err(format!(
+                    "{version} n'a pas produit de rapport (code {}) {tail}",
+                    code.map_or("?".into(), |c| c.to_string())
+                ))
             }
-            (Err(e), _) => out.checks.push(skipped(e)),
         }
-        let _ = std::fs::remove_dir_all(&work);
-    }
-    out
+    });
+    let _ = std::fs::remove_dir_all(&work);
+    result
 }
 
 #[cfg(test)]
@@ -313,7 +310,8 @@ mod tests {
         let report = json!({"site": [{"@name": "http://localhost:3000", "alerts": [
             {"pluginid": "40012", "alertRef": "40012", "alert": "Cross Site Scripting (Reflected)", "riskcode": "3",
              "cweid": "79", "instances": [{"uri": "http://localhost:3000/search?q=x"}]},
-            {"pluginid": "10021", "alert": "X-Content-Type-Options Header Missing", "riskcode": "1", "cweid": "693", "instances": []}
+            {"pluginid": "10021", "alert": "X-Content-Type-Options Header \
+                Missing", "riskcode": "1", "cweid": "693", "instances": []}
         ]}]});
         let issues = import_zap(&report, &t);
         assert_eq!(issues.len(), 2);

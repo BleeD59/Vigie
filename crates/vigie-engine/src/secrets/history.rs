@@ -46,20 +46,11 @@ pub struct HistoryScan {
     pub partial: Option<String>,
 }
 
-/// Parcourt l'historique du dépôt git contenant `root`. `Err` si ce n'est
-/// pas un dépôt lisible.
-pub fn scan(root: &Path, limits: Limits) -> Result<HistoryScan, String> {
-    let repo = gix::open(root).map_err(|e| format!("pas un dépôt git lisible ({e})"))?;
-    let started = Instant::now();
-    let mut out = HistoryScan::default();
-    if repo.is_shallow().unwrap_or(false) {
-        out.partial = Some("clone superficiel : historique incomplet".to_owned());
-    }
-
+/// Commits de départ du parcours : toutes les références et HEAD.
+fn tips(repo: &gix::Repository) -> Result<Vec<gix::ObjectId>, String> {
     let mut tips = Vec::new();
     let references = repo.references().map_err(|e| e.to_string())?;
-    for reference in references.all().map_err(|e| e.to_string())?.flatten() {
-        let mut reference = reference;
+    for mut reference in references.all().map_err(|e| e.to_string())?.flatten() {
         if let Ok(id) = reference.peel_to_id()
             && let Ok(object) = repo.find_object(id)
             && let Ok(commit) = object.peel_to_commit()
@@ -72,6 +63,88 @@ pub fn scan(root: &Path, limits: Limits) -> Result<HistoryScan, String> {
     }
     tips.sort();
     tips.dedup();
+    Ok(tips)
+}
+
+/// Parcours des arbres et blobs, chaque objet n'étant lu qu'une fois.
+struct Walker<'r> {
+    repo: &'r gix::Repository,
+    limits: Limits,
+    seen_trees: HashSet<gix::ObjectId>,
+    seen_blobs: HashSet<gix::ObjectId>,
+}
+
+impl Walker<'_> {
+    /// Arbre d'un commit : blobs nouveaux, examinés.
+    fn commit_tree(&mut self, tree_id: gix::ObjectId, commit: &str, out: &mut HistoryScan) {
+        let mut stack = vec![(tree_id, String::new())];
+        while let Some((tree_id, prefix)) = stack.pop() {
+            if !self.seen_trees.insert(tree_id) {
+                continue;
+            }
+            let Ok(object) = self.repo.find_object(tree_id) else {
+                continue;
+            };
+            let Ok(tree) = object.try_into_tree() else {
+                continue;
+            };
+            let Ok(decoded) = tree.decode() else { continue };
+            for entry in &decoded.entries {
+                let name = entry.filename.to_string();
+                let path = if prefix.is_empty() {
+                    name
+                } else {
+                    format!("{prefix}/{name}")
+                };
+                let oid = entry.oid.to_owned();
+                if entry.mode.is_tree() {
+                    stack.push((oid, path));
+                } else if entry.mode.is_blob() && self.seen_blobs.insert(oid) {
+                    self.blob(oid, path, commit, out);
+                }
+            }
+        }
+    }
+
+    /// Blob texte de taille raisonnable : secrets qu'il contient.
+    fn blob(&self, oid: gix::ObjectId, path: String, commit: &str, out: &mut HistoryScan) {
+        if !wanted_in_history(&path) {
+            return;
+        }
+        let Ok(header) = self.repo.find_header(oid) else {
+            return;
+        };
+        if header.size() > self.limits.max_blob_bytes {
+            return;
+        }
+        let Ok(blob) = self.repo.find_object(oid) else {
+            return;
+        };
+        out.blobs += 1;
+        if blob.data.iter().take(8_192).any(|&b| b == 0) {
+            return;
+        }
+        let text = String::from_utf8_lossy(&blob.data);
+        for found in scan_text(&text) {
+            out.findings.push(HistoryFound {
+                found,
+                path: path.clone(),
+                commit: commit.to_owned(),
+            });
+        }
+    }
+}
+
+/// Parcourt l'historique du dépôt git contenant `root`. `Err` si ce n'est
+/// pas un dépôt lisible.
+pub fn scan(root: &Path, limits: Limits) -> Result<HistoryScan, String> {
+    let repo = gix::open(root).map_err(|e| format!("pas un dépôt git lisible ({e})"))?;
+    let started = Instant::now();
+    let mut out = HistoryScan::default();
+    if repo.is_shallow().unwrap_or(false) {
+        out.partial = Some("clone superficiel : historique incomplet".to_owned());
+    }
+    let tips = tips(&repo)?;
     if tips.is_empty() {
         return Ok(out);
     }
@@ -80,8 +153,12 @@ pub fn scan(root: &Path, limits: Limits) -> Result<HistoryScan, String> {
         .rev_walk(tips)
         .all()
         .map_err(|e| format!("parcours de l'historique impossible : {e}"))?;
-    let mut seen_trees: HashSet<gix::ObjectId> = HashSet::new();
-    let mut seen_blobs: HashSet<gix::ObjectId> = HashSet::new();
+    let mut walker = Walker {
+        repo: &repo,
+        limits,
+        seen_trees: HashSet::new(),
+        seen_blobs: HashSet::new(),
+    };
     for info in walk {
         if started.elapsed() > limits.budget {
             out.partial = Some(format!(
@@ -100,56 +177,7 @@ pub fn scan(root: &Path, limits: Limits) -> Result<HistoryScan, String> {
             continue;
         };
         let short = info.id.to_hex_with_len(7).to_string();
-        let mut stack = vec![(tree_id.detach(), String::new())];
-        while let Some((tree_id, prefix)) = stack.pop() {
-            if !seen_trees.insert(tree_id) {
-                continue;
-            }
-            let Ok(object) = repo.find_object(tree_id) else {
-                continue;
-            };
-            let Ok(tree) = object.try_into_tree() else {
-                continue;
-            };
-            let Ok(decoded) = tree.decode() else { continue };
-            for entry in &decoded.entries {
-                let name = entry.filename.to_string();
-                let path = if prefix.is_empty() {
-                    name
-                } else {
-                    format!("{prefix}/{name}")
-                };
-                let oid = entry.oid.to_owned();
-                if entry.mode.is_tree() {
-                    stack.push((oid, path));
-                } else if entry.mode.is_blob() && seen_blobs.insert(oid) {
-                    if !wanted_in_history(&path) {
-                        continue;
-                    }
-                    let Ok(header) = repo.find_header(oid) else {
-                        continue;
-                    };
-                    if header.size() > limits.max_blob_bytes {
-                        continue;
-                    }
-                    let Ok(blob) = repo.find_object(oid) else {
-                        continue;
-                    };
-                    out.blobs += 1;
-                    if blob.data.iter().take(8_192).any(|&b| b == 0) {
-                        continue;
-                    }
-                    let text = String::from_utf8_lossy(&blob.data);
-                    for found in scan_text(&text) {
-                        out.findings.push(HistoryFound {
-                            found,
-                            path: path.clone(),
-                            commit: short.clone(),
-                        });
-                    }
-                }
-            }
-        }
+        walker.commit_tree(tree_id.detach(), &short, &mut out);
     }
     Ok(out)
 }

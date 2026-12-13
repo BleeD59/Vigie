@@ -21,16 +21,16 @@ pub fn parse_rule(src: &str) -> Result<RuleDef, String> {
     let mut category: Option<crate::category::Category> = None;
     let mut severity: Option<crate::types::Severity> = None;
     if p.peek() == Some('[') {
-        p.expect('[')?;
+        p.consume('[')?;
         category = Some(parse_category(&p.ident()?)?);
         p.ws();
-        p.expect('/')?;
+        p.consume('/')?;
         severity = Some(parse_severity(&p.ident()?)?);
         p.ws();
-        p.expect(']')?;
+        p.consume(']')?;
     }
     p.ws();
-    p.expect('{')?;
+    p.consume('{')?;
 
     let mut message = String::new();
     let mut dedupe = Dedupe::None;

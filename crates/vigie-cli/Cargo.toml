@@ -10,6 +10,8 @@ name = "vigie"
 path = "src/main.rs"
 
 [dependencies]
+# Façade de journalisation (journal de l'app, avertissements de la CLI).
+log = "0.4.35"
 clap = { version = "4.6", features = ["derive"] }
 vigie-engine = { path = "../vigie-engine", features = ["online"] }
 vigie-update = { path = "../vigie-update" }

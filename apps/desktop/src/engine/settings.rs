@@ -7,6 +7,7 @@
 //! - sinon, les réglages gardés dans l'app (base locale), sur cette machine
 //!   seulement. Rien n'est écrit dans le projet.
 
+use crate::logging::OrLog;
 use std::path::Path;
 
 use vigie_engine::config::{CONFIG_FILE, Config, LEGACY_CONFIG_FILE};
@@ -61,10 +62,11 @@ pub fn json_to_toml(text: &str) -> Result<String, String> {
 /// Réglages du projet pour le moteur ; valeurs recommandées si le JSON est
 /// absent ou invalide.
 pub fn config(dir: &Path) -> Config {
-    source(dir)
-        .text()
-        .and_then(|text| serde_json::from_str(text).ok())
-        .unwrap_or_default()
+    let source = source(dir);
+    let Some(text) = source.text() else {
+        return Config::default();
+    };
+    serde_json::from_str(text).or_log("[réglages] JSON invalide, réglages recommandés appliqués")
 }
 
 /// Applique le `vigie.toml` à la racine du projet, comme `apply_repo_config`
@@ -80,7 +82,7 @@ pub fn apply(root: &Path, config: &mut Config, files: &mut Vec<FileInput>) {
     let repo_cfg: Config = match serde_json::from_str(raw) {
         Ok(c) => c,
         Err(e) => {
-            eprintln!("vigie: {CONFIG_FILE} invalide ({e})");
+            log::error!("vigie: {CONFIG_FILE} invalide ({e})");
             return;
         }
     };

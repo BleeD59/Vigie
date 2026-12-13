@@ -14,6 +14,9 @@ use crate::kb::{BaseState, Bases};
 use crate::sca::{Dependency, lockfile};
 use crate::types::{CheckReport, CheckStatus, Issue, Severity};
 
+mod local;
+use local::*;
+
 /// Nom de la base et de son fichier.
 pub const PACKAGES_BASE: &str = "packages";
 pub const PACKAGES_FILE: &str = "packages.sqlite";
@@ -103,6 +106,60 @@ fn private_registry(root: Option<&Path>, ecosystem: &str) -> bool {
     }
 }
 
+/// Paquet direct inexistant (slopsquatting) ou au nom trompeur
+/// (typosquatting) ; `Err` si l'index ne se lit pas.
+fn check_package(
+    root: Option<&Path>,
+    index: &index::PackageIndex,
+    dep: &Dependency,
+) -> Result<Option<Issue>, String> {
+    let text = root.and_then(|r| read(r, &dep.source)).unwrap_or_default();
+    let line = find_line(&text, &dep.name);
+    if !index.exists(&dep.ecosystem, &dep.name)? {
+        let private = dep.name.starts_with('@') || private_registry(root, &dep.ecosystem);
+        let (severity, note) = if private {
+            (
+                Severity::Warning,
+                " (registre privé ou portée privée détecté : vérifier qu'il s'agit bien d'un \
+                 paquet interne)",
+            )
+        } else {
+            (Severity::Error, "")
+        };
+        return Ok(Some(issue(
+            "hallucinated-package",
+            severity,
+            format!(
+                "Paquet inexistant sur {} : « {} » — possible hallucination (slopsquatting) ; \
+                 ne pas l'installer avant d'avoir vérifié le nom exact{note}",
+                dep.ecosystem, dep.name
+            ),
+            line,
+        )));
+    }
+    let key = crate::sca::osv::normalized_name(&dep.ecosystem, &dep.name);
+    let popular = index.popular(&dep.ecosystem);
+    if popular.contains(&key) {
+        return Ok(None);
+    }
+    Ok(popular
+        .iter()
+        .find_map(|p| names::resembles(&key, p).map(|why| (p, why)))
+        .map(|(target, why)| {
+            issue(
+                "typosquatted-package",
+                Severity::Warning,
+                format!(
+                    "« {} » ressemble au paquet populaire « {target} » ({}) — typosquatting \
+                     possible : vérifier l'éditeur et le nom avant d'installer",
+                    dep.name,
+                    why.describe()
+                ),
+                line,
+            )
+        }))
+}
+
 fn slopsquatting(
     root: Option<&Path>,
     deps: &[Dependency],
@@ -156,10 +213,9 @@ fn slopsquatting(
             continue;
         }
         checked += 1;
-        let text = root.and_then(|r| read(r, &dep.source)).unwrap_or_default();
-        let line = find_line(&text, &dep.name);
-        let exists = match index.exists(&dep.ecosystem, &dep.name) {
-            Ok(exists) => exists,
+        match check_package(root, &index, dep) {
+            Ok(Some(found)) => out.issues.push((dep.source.clone(), found)),
+            Ok(None) => {}
             Err(e) => {
                 out.checks.push(CheckReport::new(
                     CHECK_SLOPSQUATTING,
@@ -169,55 +225,6 @@ fn slopsquatting(
                 ));
                 return;
             }
-        };
-        if !exists {
-            let private = dep.name.starts_with('@') || private_registry(root, &dep.ecosystem);
-            let (severity, note) = if private {
-                (
-                    Severity::Warning,
-                    " (registre privé ou portée privée détecté : vérifier qu'il s'agit bien d'un paquet interne)",
-                )
-            } else {
-                (Severity::Error, "")
-            };
-            out.issues.push((
-                dep.source.clone(),
-                issue(
-                    "hallucinated-package",
-                    severity,
-                    format!(
-                        "Paquet inexistant sur {} : « {} » — possible hallucination (slopsquatting) ; \
-                         ne pas l'installer avant d'avoir vérifié le nom exact{note}",
-                        dep.ecosystem, dep.name
-                    ),
-                    line,
-                ),
-            ));
-            continue;
-        }
-        let key = crate::sca::osv::normalized_name(&dep.ecosystem, &dep.name);
-        let popular = index.popular(&dep.ecosystem);
-        if popular.contains(&key) {
-            continue;
-        }
-        if let Some((target, why)) = popular
-            .iter()
-            .find_map(|p| names::resembles(&key, p).map(|why| (p, why)))
-        {
-            out.issues.push((
-                dep.source.clone(),
-                issue(
-                    "typosquatted-package",
-                    Severity::Warning,
-                    format!(
-                        "« {} » ressemble au paquet populaire « {target} » ({}) — typosquatting \
-                         possible : vérifier l'éditeur et le nom avant d'installer",
-                        dep.name,
-                        why.describe()
-                    ),
-                    line,
-                ),
-            ));
         }
     }
     let mut detail = format!(
@@ -343,445 +350,5 @@ fn npm_spec_is_url(spec: &str) -> bool {
         || (s.contains('/') && !s.starts_with('@') && !s.starts_with("npm:") && !s.contains(' '))
 }
 
-fn local_checks(root: &Path, out: &mut Outcome) {
-    let files = dependency_files(root);
-    let mut findings = 0;
-    let mut push = |out: &mut Outcome, file: &str, issue: Issue| {
-        findings += 1;
-        out.issues.push((file.to_owned(), issue));
-    };
-
-    for file in &files {
-        let name = file.rsplit('/').next().unwrap_or(file);
-        let Some(text) = read(root, file) else {
-            continue;
-        };
-        match name {
-            "package.json" => {
-                let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
-                    continue;
-                };
-                for hook in ["preinstall", "install", "postinstall"] {
-                    if let Some(cmd) = json["scripts"][hook].as_str() {
-                        push(
-                            out,
-                            file,
-                            issue(
-                                "install-script",
-                                Severity::Warning,
-                                format!(
-                                    "Script « {hook} » exécuté à chaque installation (`{}`) — vecteur classique \
-                                     d'attaque de la chaîne d'approvisionnement ; préférez une commande explicite",
-                                    cmd.chars().take(80).collect::<String>()
-                                ),
-                                find_line(&text, &format!("\"{hook}\"")),
-                            ),
-                        );
-                    }
-                }
-                let mut has_deps = false;
-                for section in ["dependencies", "devDependencies", "optionalDependencies"] {
-                    let Some(map) = json[section].as_object() else {
-                        continue;
-                    };
-                    has_deps |= !map.is_empty();
-                    for (dep, spec) in map {
-                        let Some(spec) = spec.as_str() else { continue };
-                        if npm_spec_is_url(spec) {
-                            push(
-                                out,
-                                file,
-                                issue(
-                                    "dependency-from-url",
-                                    Severity::Warning,
-                                    format!(
-                                        "« {dep} » vient d'un dépôt git, d'une URL ou d'un fichier (`{spec}`) : \
-                                         ni version publiée ni avis de sécurité ; épinglez un commit ou publiez le paquet"
-                                    ),
-                                    find_line(&text, &format!("\"{dep}\"")),
-                                ),
-                            );
-                        }
-                    }
-                }
-                if has_deps && !has_lockfile(&files, file, NPM_LOCKS) {
-                    push(
-                        out,
-                        file,
-                        issue(
-                            "missing-lockfile",
-                            Severity::Warning,
-                            "Aucun lockfile npm/yarn/pnpm : chaque installation peut résoudre des versions \
-                             différentes (et nouvelles) des dépendances ; commitez le lockfile"
-                                .to_owned(),
-                            0,
-                        ),
-                    );
-                }
-            }
-            "requirements.txt" => {
-                for (i, line) in text.lines().enumerate() {
-                    let l = line.split('#').next().unwrap_or("").trim();
-                    if l.starts_with("git+")
-                        || l.contains(" @ git+")
-                        || l.contains(" @ http")
-                        || l.starts_with("http://")
-                        || l.starts_with("https://")
-                    {
-                        push(
-                            out,
-                            file,
-                            issue(
-                                "dependency-from-url",
-                                Severity::Warning,
-                                format!("Dépendance tirée d'une URL ou d'un dépôt git : `{l}`"),
-                                i + 1,
-                            ),
-                        );
-                    }
-                }
-            }
-            "pyproject.toml" => {
-                let Ok(doc) = toml::from_str::<toml::Value>(&text) else {
-                    continue;
-                };
-                let has_deps = doc
-                    .get("project")
-                    .and_then(|p| p.get("dependencies"))
-                    .and_then(toml::Value::as_array)
-                    .is_some_and(|a| !a.is_empty())
-                    || doc
-                        .get("tool")
-                        .and_then(|t| t.get("poetry"))
-                        .and_then(|p| p.get("dependencies"))
-                        .and_then(toml::Value::as_table)
-                        .is_some_and(|t| t.keys().any(|k| k != "python"));
-                if has_deps && !has_lockfile(&files, file, PY_LOCKS) {
-                    push(
-                        out,
-                        file,
-                        issue(
-                            "missing-lockfile",
-                            Severity::Info,
-                            "Aucun lockfile Python (poetry.lock, uv.lock, Pipfile.lock, pdm.lock) : \
-                             les versions installées ne sont pas reproductibles"
-                                .to_owned(),
-                            0,
-                        ),
-                    );
-                }
-            }
-            "Cargo.toml" => {
-                for (i, line) in text.lines().enumerate() {
-                    if line.contains("git =") || line.contains("git=") {
-                        push(
-                            out,
-                            file,
-                            issue(
-                                "dependency-from-url",
-                                Severity::Info,
-                                "Dépendance Rust tirée d'un dépôt git : épinglez `rev` et surveillez-la \
-                                 (aucun avis de sécurité crates.io)"
-                                    .to_owned(),
-                                i + 1,
-                            ),
-                        );
-                    }
-                }
-            }
-            "go.mod" => {
-                let requires = text.contains("require");
-                if requires && !files.contains(&format!("{}go.sum", prefix(file))) {
-                    push(
-                        out,
-                        file,
-                        issue(
-                            "missing-lockfile",
-                            Severity::Warning,
-                            "go.sum absent : les sommes de contrôle des modules ne sont pas vérifiées".to_owned(),
-                            0,
-                        ),
-                    );
-                }
-            }
-            _ => {}
-        }
-        // Dépendances avec scripts d'installation (package-lock v2/v3).
-        if matches!(name, "package-lock.json" | "npm-shrinkwrap.json")
-            && let Ok(json) = serde_json::from_str::<serde_json::Value>(&text)
-            && let Some(packages) = json["packages"].as_object()
-        {
-            let with_scripts: Vec<&str> = packages
-                .iter()
-                .filter(|(_, p)| p["hasInstallScript"].as_bool() == Some(true))
-                .filter_map(|(k, _)| k.rsplit_once("node_modules/").map(|(_, n)| n))
-                .collect();
-            if !with_scripts.is_empty() {
-                let shown: Vec<&str> = with_scripts.iter().take(10).copied().collect();
-                push(
-                    out,
-                    file,
-                    issue(
-                        "install-script",
-                        Severity::Info,
-                        format!(
-                            "{} dépendance(s) exécutent un script à l'installation ({}{}) : \
-                             envisagez `npm ci --ignore-scripts` et une liste d'autorisations",
-                            with_scripts.len(),
-                            shown.join(", "),
-                            if with_scripts.len() > shown.len() {
-                                ", …"
-                            } else {
-                                ""
-                            }
-                        ),
-                        0,
-                    ),
-                );
-            }
-        }
-    }
-
-    // Lockfiles non commités (dépôt git uniquement).
-    let mut detail = format!("{} fichiers de dépendances examinés", files.len());
-    match tracked_files(root) {
-        Some(tracked) => {
-            for file in files.iter().filter(|f| lockfile::is_lockfile(f)) {
-                if !tracked.contains(file.as_str()) {
-                    push(
-                        out,
-                        file,
-                        issue(
-                            "uncommitted-lockfile",
-                            Severity::Warning,
-                            "Lockfile présent mais non commité : la CI et les autres développeurs \
-                             installent des versions différentes ; commitez-le"
-                                .to_owned(),
-                            0,
-                        ),
-                    );
-                }
-            }
-        }
-        None => detail.push_str(" ; pas de dépôt git : lockfiles non commités non vérifiés"),
-    }
-    let _ = findings;
-    out.checks.push(CheckReport::new(
-        CHECK_LOCAL,
-        "Scripts d'installation, dépendances git/URL, lockfiles",
-        CheckStatus::Done,
-        detail,
-    ));
-}
-
-fn prefix(file: &str) -> String {
-    match file.rsplit_once('/') {
-        Some((dir, _)) => format!("{dir}/"),
-        None => String::new(),
-    }
-}
-
-/// Fichiers suivis par git (arbre de HEAD), relatifs à `root` ; `None` si
-/// `root` n'est pas la racine d'un dépôt lisible.
-fn tracked_files(root: &Path) -> Option<std::collections::HashSet<String>> {
-    let repo = gix::open(root).ok()?;
-    let tree = repo.head_commit().ok()?.tree().ok()?;
-    let mut out = std::collections::HashSet::new();
-    let mut stack = vec![(tree.id, String::new())];
-    while let Some((id, prefix)) = stack.pop() {
-        let object = repo.find_object(id).ok()?;
-        let tree = object.try_into_tree().ok()?;
-        let decoded = tree.decode().ok()?;
-        for entry in &decoded.entries {
-            let name = entry.filename.to_string();
-            let path = if prefix.is_empty() {
-                name
-            } else {
-                format!("{prefix}/{name}")
-            };
-            if entry.mode.is_tree() {
-                if !path.ends_with("node_modules") {
-                    stack.push((entry.oid.to_owned(), path));
-                }
-            } else {
-                out.insert(path);
-            }
-        }
-    }
-    Some(out)
-}
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::kb::{BaseEntry, FileEntry, MANIFEST, Manifest};
-
-    fn bases_with_index(dir: &Path, date: u64) -> Bases {
-        index::tests::build(
-            dir,
-            &[
-                (
-                    "npm",
-                    &["lodash", "express", "lodahs-not-here"],
-                    &["lodash", "express"],
-                ),
-                ("PyPI", &["requests", "reqeusts"], &["requests"]),
-            ],
-        );
-        let manifest = Manifest {
-            format: 1,
-            version: "t".into(),
-            created: date,
-            bases: vec![BaseEntry {
-                name: PACKAGES_BASE.into(),
-                date,
-                ecosystems: vec!["npm".into(), "PyPI".into()],
-                files: vec![FileEntry {
-                    path: PACKAGES_FILE.into(),
-                    ..Default::default()
-                }],
-                ..Default::default()
-            }],
-        };
-        std::fs::write(
-            dir.join(MANIFEST),
-            serde_json::to_string(&manifest).unwrap(),
-        )
-        .unwrap();
-        Bases::open(dir)
-    }
-
-    fn dep(eco: &str, name: &str, source: &str) -> Dependency {
-        Dependency {
-            ecosystem: eco.into(),
-            name: name.into(),
-            version: "1.0.0".into(),
-            direct: true,
-            resolved: true,
-            source: source.into(),
-        }
-    }
-
-    #[test]
-    fn hallucinated_and_typosquatted_packages() {
-        let dir = std::env::temp_dir().join(format!("vigie-slop-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let now = 1_000_000;
-        let bases = bases_with_index(&dir.join("kb"), now);
-        let deps = [
-            dep("npm", "lodash", "package.json"),
-            dep("npm", "react-super-auth-helper-ai", "package.json"),
-            dep("npm", "@acme/internal", "package.json"),
-            dep("PyPI", "reqeusts", "requirements.txt"),
-            dep("Go", "github.com/x/y", "go.mod"),
-        ];
-        let out = audit(None, &deps, &bases, 7, now);
-        let rules: Vec<(&str, &str)> = out
-            .issues
-            .iter()
-            .map(|(_, i)| (i.rule.as_str(), i.message.as_str()))
-            .collect();
-        assert!(
-            rules
-                .iter()
-                .any(|(r, m)| *r == "hallucinated-package"
-                    && m.contains("react-super-auth-helper-ai"))
-        );
-        let scoped = out
-            .issues
-            .iter()
-            .find(|(_, i)| i.message.contains("@acme/internal"))
-            .unwrap();
-        assert!(
-            matches!(scoped.1.severity, Severity::Warning),
-            "portée privée : avertissement"
-        );
-        assert!(
-            rules
-                .iter()
-                .any(|(r, m)| *r == "typosquatted-package" && m.contains("requests"))
-        );
-        assert!(!rules.iter().any(|(_, m)| m.contains("« lodash »")));
-        let check = out
-            .checks
-            .iter()
-            .find(|c| c.id == CHECK_SLOPSQUATTING)
-            .unwrap();
-        assert_eq!(check.status, CheckStatus::Degraded, "Go non couvert");
-        assert!(check.detail.contains("Go"));
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn missing_index_is_explicit() {
-        let dir = std::env::temp_dir().join(format!("vigie-slop-none-{}", std::process::id()));
-        let out = audit(
-            None,
-            &[dep("npm", "x", "package.json")],
-            &Bases::open(&dir),
-            7,
-            1,
-        );
-        let check = out
-            .checks
-            .iter()
-            .find(|c| c.id == CHECK_SLOPSQUATTING)
-            .unwrap();
-        assert_eq!(check.status, CheckStatus::Skipped);
-        assert!(check.detail.contains("vigie update"));
-    }
-
-    #[test]
-    fn install_scripts_url_dependencies_and_missing_lockfiles() {
-        let root = std::env::temp_dir().join(format!("vigie-supply-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("app")).unwrap();
-        std::fs::write(
-            root.join("app/package.json"),
-            r#"{"scripts":{"postinstall":"node steal.js"},
-               "dependencies":{"left":"github:user/left-pad","right":"^1.0.0"}}"#,
-        )
-        .unwrap();
-        std::fs::write(
-            root.join("requirements.txt"),
-            "flask==3.0.0\nmylib @ git+https://example.com/x.git\n",
-        )
-        .unwrap();
-        std::fs::write(
-            root.join("go.mod"),
-            "module x\nrequire golang.org/x/net v0.1.0\n",
-        )
-        .unwrap();
-        let out = audit(Some(&root), &[], &Bases::open(&root.join("kb")), 7, 1);
-        let rules: Vec<(&str, &str)> = out
-            .issues
-            .iter()
-            .map(|(f, i)| (f.as_str(), i.rule.as_str()))
-            .collect();
-        assert!(
-            rules.contains(&("app/package.json", "install-script")),
-            "{rules:?}"
-        );
-        assert!(
-            rules.contains(&("app/package.json", "dependency-from-url")),
-            "{rules:?}"
-        );
-        assert!(
-            rules.contains(&("app/package.json", "missing-lockfile")),
-            "{rules:?}"
-        );
-        assert!(
-            rules.contains(&("requirements.txt", "dependency-from-url")),
-            "{rules:?}"
-        );
-        assert!(rules.contains(&("go.mod", "missing-lockfile")), "{rules:?}");
-        assert_eq!(
-            rules
-                .iter()
-                .filter(|(_, r)| *r == "dependency-from-url")
-                .count(),
-            2
-        );
-        std::fs::remove_dir_all(&root).ok();
-    }
-}
+mod tests;

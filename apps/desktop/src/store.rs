@@ -17,7 +17,20 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
 use crate::engine::cve::{self, Dependency};
+use crate::logging::OrLog;
 use crate::model::{Advisory, AnalysisReport, CategoryScore, Issue, Project, Summary};
+
+mod dependencies;
+pub use dependencies::*;
+
+mod alerts;
+pub use alerts::*;
+
+mod rules;
+pub use rules::*;
+
+mod settings;
+pub use settings::*;
 
 /// Dossier de l'app, partagé avec la session et les dépôts clonés.
 const DB_FILE: &str = "vigie.db";
@@ -124,7 +137,7 @@ fn db() -> Option<MutexGuard<'static, Connection>> {
     DB.get_or_init(|| match open() {
         Ok(conn) => Some(Mutex::new(conn)),
         Err(err) => {
-            eprintln!("[store] base locale indisponible : {err}");
+            log::error!("[store] base locale indisponible : {err}");
             None
         }
     })
@@ -167,7 +180,7 @@ fn migrate(conn: &Connection) {
 
 fn log<T>(context: &str, result: rusqlite::Result<T>) -> Option<T> {
     result
-        .map_err(|err| eprintln!("[store] {context} : {err}"))
+        .map_err(|err| log::error!("[store] {context} : {err}"))
         .ok()
 }
 
@@ -231,7 +244,7 @@ fn latest_report(conn: &Connection, path: &Path) -> Option<AnalysisReport> {
         .optional(),
     )??;
     let stored: StoredReport = serde_json::from_str(&json)
-        .map_err(|err| eprintln!("[store] rapport illisible ({}) : {err}", path.display()))
+        .map_err(|err| log::error!("[store] rapport illisible ({}) : {err}", path.display()))
         .ok()?;
     let mut stored = stored;
     // Titres et « À revoir » recalculés : un rapport ancien profite des textes
@@ -246,7 +259,8 @@ fn latest_report(conn: &Connection, path: &Path) -> Option<AnalysisReport> {
     let packages = std::mem::take(&mut stored.packages);
     let mut report = AnalysisReport::new(summary, stored.categories, stored.issues, sources);
     report.packages = packages;
-    let resolved: Vec<usize> = serde_json::from_str(&resolved).unwrap_or_default();
+    let resolved: Vec<usize> =
+        serde_json::from_str(&resolved).or_log("[store] constats résolus illisibles");
     report.set_resolved(resolved);
     Some(report)
 }
@@ -272,7 +286,8 @@ pub fn save_projects(projects: &[Project]) {
             "enregistrement projet",
             tx.execute(
                 "INSERT INTO projects (path, name, remote, position, added_at) VALUES (?1, ?2, ?3, ?4, ?5) \
-                 ON CONFLICT (path) DO UPDATE SET name = excluded.name, remote = excluded.remote, position = excluded.position",
+                 ON CONFLICT (path) DO UPDATE SET name = excluded.name, remote = \
+                     excluded.remote, position = excluded.position",
                 params![path_key(&project.path), project.name.as_ref(), project.remote, position as i64, now],
             ),
         );
@@ -281,7 +296,7 @@ pub fn save_projects(projects: &[Project]) {
     let existing: Vec<String> = tx
         .prepare("SELECT path FROM projects")
         .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect())
-        .unwrap_or_default();
+        .or_log("[store] lecture des projets");
     for path in existing.into_iter().filter(|p| !keep.contains(p)) {
         // Requêtes fixes : aucun nom de table ou de colonne n'est assemblé.
         for sql in [
@@ -394,7 +409,7 @@ pub fn history(path: &Path) -> Vec<HistoryEntry> {
                 )?
                 .collect()
             })
-            .unwrap_or_default();
+            .or_log("[store] notes par catégorie");
         for (entry, report) in entries.iter_mut().zip(reports) {
             if let Ok(stored) = serde_json::from_str::<StoredCategories>(&report) {
                 entry.categories = stored.categories;
@@ -402,262 +417,16 @@ pub fn history(path: &Path) -> Vec<HistoryEntry> {
         }
         entries
     })
-    .unwrap_or_default()
+    .or_log("[store] historique des analyses")
 }
 
 // ── Dépendances ────────────────────────────────────────────────────────────
 
-pub fn save_dependencies(path: &Path, deps: &[Dependency]) {
-    let Some(mut conn) = db() else { return };
-    let Some(tx) = log("transaction dépendances", conn.transaction()) else {
-        return;
-    };
-    let key = path_key(path);
-    log(
-        "dépendances",
-        tx.execute(
-            "DELETE FROM dependencies WHERE project_path = ?1",
-            params![key],
-        ),
-    );
-    for dep in deps {
-        log(
-            "dépendance",
-            tx.execute(
-                "INSERT OR IGNORE INTO dependencies (project_path, ecosystem, name, version, direct, resolved, source) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![
-                    key,
-                    dep.ecosystem,
-                    dep.name,
-                    dep.version,
-                    dep.direct,
-                    dep.resolved,
-                    dep.source
-                ],
-            ),
-        );
-    }
-    log("validation dépendances", tx.commit());
-}
-
-/// Dépendances connues de chaque projet (revérification des CVE au démarrage,
-/// onglet « Dépendances »), dans l'ordre d'enregistrement.
-pub fn all_dependencies() -> HashMap<PathBuf, Vec<Dependency>> {
-    let Some(conn) = db() else {
-        return HashMap::new();
-    };
-    let rows: Vec<(String, Dependency)> = conn
-        .prepare(
-            "SELECT project_path, ecosystem, name, version, direct, resolved, source \
-             FROM dependencies ORDER BY rowid",
-        )
-        .and_then(|mut stmt| {
-            stmt.query_map([], |r| {
-                Ok((
-                    r.get(0)?,
-                    Dependency {
-                        ecosystem: r.get(1)?,
-                        name: r.get(2)?,
-                        version: r.get(3)?,
-                        direct: r.get(4)?,
-                        resolved: r.get(5)?,
-                        source: r.get(6)?,
-                    },
-                ))
-            })?
-            .collect()
-        })
-        .unwrap_or_default();
-    let mut out: HashMap<PathBuf, Vec<Dependency>> = HashMap::new();
-    for (path, dep) in rows {
-        out.entry(PathBuf::from(path)).or_default().push(dep);
-    }
-    out
-}
-
 // ── Alertes ────────────────────────────────────────────────────────────────
-
-/// Remplace les alertes du projet par celles du dernier contrôle, en gardant
-/// l'état « lue » des alertes déjà connues.
-pub fn replace_alerts(path: &Path, advisories: &[Advisory]) {
-    let Some(mut conn) = db() else { return };
-    let Some(tx) = log("transaction alertes", conn.transaction()) else {
-        return;
-    };
-    let key = path_key(path);
-    let read: HashSet<(String, String, String)> = tx
-        .prepare("SELECT osv_id, package, installed_version FROM alerts WHERE project_path = ?1 AND read = 1")
-        .and_then(|mut stmt| {
-            stmt.query_map(params![key], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-                .collect()
-        })
-        .unwrap_or_default();
-    let first_seen: HashMap<(String, String, String), i64> = tx
-        .prepare("SELECT osv_id, package, installed_version, first_seen FROM alerts WHERE project_path = ?1")
-        .and_then(|mut stmt| {
-            stmt.query_map(params![key], |r| {
-                Ok(((r.get(0)?, r.get(1)?, r.get(2)?), r.get(3)?))
-            })?
-            .collect()
-        })
-        .unwrap_or_default();
-    log(
-        "alertes",
-        tx.execute("DELETE FROM alerts WHERE project_path = ?1", params![key]),
-    );
-    let now = cve::unix_now() as i64;
-    for advisory in advisories {
-        let id = (
-            advisory.osv_id.to_string(),
-            advisory.package.to_string(),
-            advisory.installed_version.to_string(),
-        );
-        let mut advisory = advisory.clone();
-        advisory.read = read.contains(&id);
-        let Ok(data) = serde_json::to_string(&advisory) else {
-            continue;
-        };
-        log(
-            "alerte",
-            tx.execute(
-                "INSERT OR REPLACE INTO alerts (project_path, osv_id, package, installed_version, data, read, first_seen) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![
-                    key,
-                    id.0,
-                    id.1,
-                    id.2,
-                    data,
-                    advisory.read,
-                    first_seen.get(&id).copied().unwrap_or(now)
-                ],
-            ),
-        );
-    }
-    log("validation alertes", tx.commit());
-}
-
-/// Toutes les alertes, les plus graves puis les plus récentes d'abord.
-pub fn load_alerts() -> Vec<Advisory> {
-    let Some(conn) = db() else {
-        return Vec::new();
-    };
-    let rows: Vec<(String, bool)> = conn
-        .prepare("SELECT data, read FROM alerts")
-        .and_then(|mut stmt| {
-            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect()
-        })
-        .unwrap_or_default();
-    let mut alerts: Vec<Advisory> = rows
-        .into_iter()
-        .filter_map(|(data, read)| {
-            let mut advisory: Advisory = serde_json::from_str(&data).ok()?;
-            advisory.read = read;
-            Some(advisory)
-        })
-        .collect();
-    alerts.sort_by(|a, b| {
-        a.read
-            .cmp(&b.read)
-            .then(a.severity.cmp(&b.severity))
-            .then(b.published_unix.cmp(&a.published_unix))
-    });
-    alerts
-}
-
-pub fn set_alert_read(advisory: &Advisory) {
-    let Some(conn) = db() else { return };
-    log(
-        "alerte lue",
-        conn.execute(
-            "UPDATE alerts SET read = 1 WHERE project_path = ?1 AND osv_id = ?2 AND package = ?3 AND installed_version = ?4",
-            params![
-                path_key(&advisory.project_path),
-                advisory.osv_id.as_ref(),
-                advisory.package.as_ref(),
-                advisory.installed_version.as_ref()
-            ],
-        ),
-    );
-}
-
-pub fn set_all_alerts_read() {
-    let Some(conn) = db() else { return };
-    log(
-        "alertes lues",
-        conn.execute("UPDATE alerts SET read = 1", []),
-    );
-}
 
 // ── Règles ─────────────────────────────────────────────────────────────────
 
-/// Choix de l'utilisateur sur l'écran Règles : règle → activée ou non. Une
-/// règle absente suit l'état par défaut du catalogue.
-pub fn rule_overrides() -> HashMap<String, bool> {
-    let Some(conn) = db() else {
-        return HashMap::new();
-    };
-    conn.prepare("SELECT id, enabled FROM rule_overrides")
-        .and_then(|mut stmt| {
-            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Enregistre le choix pour une règle ; `None` revient à l'état par défaut.
-pub fn set_rule_override(id: &str, enabled: Option<bool>) {
-    let Some(conn) = db() else { return };
-    let result = match enabled {
-        Some(enabled) => conn.execute(
-            "INSERT OR REPLACE INTO rule_overrides (id, enabled) VALUES (?1, ?2)",
-            params![id, enabled],
-        ),
-        None => conn.execute("DELETE FROM rule_overrides WHERE id = ?1", params![id]),
-    };
-    log("règle", result);
-}
-
-/// Revient à l'état par défaut pour toutes les règles.
-pub fn clear_rule_overrides() {
-    let Some(conn) = db() else { return };
-    log("règles", conn.execute("DELETE FROM rule_overrides", []));
-}
-
 // ── Réglages d'un projet (onglet Paramètres) ──────────────────────────────
-
-/// Réglages d'un projet gardés dans l'app : JSON au format de
-/// `vigie.toml`. `None` : aucun réglage (valeurs recommandées).
-pub fn project_settings(project: &Path) -> Option<String> {
-    let conn = db()?;
-    conn.query_row(
-        "SELECT config FROM project_settings WHERE project_path = ?1",
-        params![path_key(project)],
-        |r| r.get(0),
-    )
-    .optional()
-    .ok()
-    .flatten()
-}
-
-/// Enregistre les réglages d'un projet ; `None` les efface.
-pub fn save_project_settings(project: &Path, config: Option<&str>) {
-    let Some(conn) = db() else { return };
-    let key = path_key(project);
-    let result = match config {
-        Some(config) => conn.execute(
-            "INSERT OR REPLACE INTO project_settings (project_path, config) VALUES (?1, ?2)",
-            params![key, config],
-        ),
-        None => conn.execute(
-            "DELETE FROM project_settings WHERE project_path = ?1",
-            params![key],
-        ),
-    };
-    log("réglages du projet", result);
-}
 
 // ── Règles personnelles (éditeur .herald) ─────────────────────────────────
 
@@ -669,272 +438,9 @@ pub struct CustomRule {
     pub enabled: bool,
 }
 
-/// Règles personnelles, par identifiant.
-pub fn custom_rules() -> Vec<CustomRule> {
-    let Some(conn) = db() else {
-        return Vec::new();
-    };
-    conn.prepare("SELECT id, source, enabled FROM custom_rules ORDER BY id")
-        .and_then(|mut stmt| {
-            stmt.query_map([], |r| {
-                Ok(CustomRule {
-                    id: r.get(0)?,
-                    source: r.get(1)?,
-                    enabled: r.get(2)?,
-                })
-            })?
-            .collect()
-        })
-        .unwrap_or_default()
-}
-
-/// Enregistre une règle personnelle. `previous_id` : son identifiant avant
-/// modification (renommée, l'ancienne ligne disparaît et l'état activé suit).
-pub fn save_custom_rule(previous_id: Option<&str>, id: &str, source: &str) {
-    let Some(mut conn) = db() else { return };
-    let result = (|| {
-        let tx = conn.transaction()?;
-        let enabled: bool = previous_id
-            .map(|previous| {
-                tx.query_row(
-                    "SELECT enabled FROM custom_rules WHERE id = ?1",
-                    params![previous],
-                    |r| r.get(0),
-                )
-                .optional()
-            })
-            .transpose()?
-            .flatten()
-            .unwrap_or(true);
-        if let Some(previous) = previous_id.filter(|previous| *previous != id) {
-            tx.execute("DELETE FROM custom_rules WHERE id = ?1", params![previous])?;
-        }
-        tx.execute(
-            "INSERT OR REPLACE INTO custom_rules (id, source, enabled, updated_at) \
-             VALUES (?1, ?2, ?3, ?4)",
-            params![id, source, enabled, cve::unix_now() as i64],
-        )?;
-        tx.commit()
-    })();
-    log("règle personnelle", result);
-}
-
-pub fn set_custom_rule_enabled(id: &str, enabled: bool) {
-    let Some(conn) = db() else { return };
-    log(
-        "règle personnelle",
-        conn.execute(
-            "UPDATE custom_rules SET enabled = ?2 WHERE id = ?1",
-            params![id, enabled],
-        ),
-    );
-}
-
-pub fn delete_custom_rule(id: &str) {
-    let Some(conn) = db() else { return };
-    log(
-        "règle personnelle",
-        conn.execute("DELETE FROM custom_rules WHERE id = ?1", params![id]),
-    );
-}
-
 // ── Réglages et données locales ────────────────────────────────────────────
-
-/// Réglage booléen local (`meta`), `default` s'il n'a jamais été changé.
-pub fn setting(key: &str, default: bool) -> bool {
-    let Some(conn) = db() else { return default };
-    log(
-        "réglage",
-        conn.query_row(
-            "SELECT value FROM meta WHERE key = ?1",
-            params![format!("setting.{key}")],
-            |r| r.get::<_, String>(0),
-        )
-        .optional(),
-    )
-    .flatten()
-    .map_or(default, |value| value == "1")
-}
-
-pub fn set_setting(key: &str, value: bool) {
-    let Some(conn) = db() else { return };
-    log(
-        "réglage",
-        conn.execute(
-            "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
-            params![format!("setting.{key}"), if value { "1" } else { "0" }],
-        ),
-    );
-}
-
-/// Réglage texte local (`meta`), `None` s'il n'a jamais été changé.
-pub fn text_setting(key: &str) -> Option<String> {
-    let conn = db()?;
-    log(
-        "réglage",
-        conn.query_row(
-            "SELECT value FROM meta WHERE key = ?1",
-            params![format!("setting.{key}")],
-            |r| r.get::<_, String>(0),
-        )
-        .optional(),
-    )
-    .flatten()
-}
-
-pub fn set_text_setting(key: &str, value: &str) {
-    let Some(conn) = db() else { return };
-    log(
-        "réglage",
-        conn.execute(
-            "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
-            params![format!("setting.{key}"), value],
-        ),
-    );
-}
-
-/// Dossier des données de l'app (base, dépôts clonés, session de développement).
-pub fn data_dir() -> Option<PathBuf> {
-    crate::paths::data_dir()
-}
-
-/// Taille de la base locale, en octets.
-pub fn database_size() -> u64 {
-    let Some(dir) = data_dir() else { return 0 };
-    ["vigie.db", "vigie.db-wal", "vigie.db-shm"]
-        .iter()
-        .filter_map(|name| std::fs::metadata(dir.join(name)).ok())
-        .map(|meta| meta.len())
-        .sum()
-}
-
-/// Efface toutes les données locales : projets, analyses, alertes, cache OSV et
-/// choix de règles. Les dossiers des projets ne sont pas touchés.
-pub fn clear_local_data() {
-    let Some(conn) = db() else { return };
-    log(
-        "effacement",
-        conn.execute_batch(
-            "DELETE FROM projects; DELETE FROM analyses; DELETE FROM dependencies; \
-             DELETE FROM alerts; DELETE FROM osv_cache; DELETE FROM rule_overrides; \
-             VACUUM;",
-        ),
-    );
-}
 
 // ── Cache OSV ──────────────────────────────────────────────────────────────
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::{Category, Severity};
-
-    fn report(score: u8, at: u64) -> AnalysisReport {
-        AnalysisReport::new(
-            Summary {
-                score,
-                previous_score: None,
-                file_count: 3,
-                candidate_count: 3,
-                language_count: 1,
-                duration_ms: 10,
-                issue_count: 1,
-                analyzed_at: "à l'instant".into(),
-                analyzed_at_unix: at,
-            },
-            vec![],
-            vec![Issue {
-                rule: "eval-usage".into(),
-                title: "Eval usage".into(),
-                severity: Severity::Critical,
-                category: Category::Security,
-                file: "src/a.js".into(),
-                line: Some(1),
-                explanation: None,
-                fix: None,
-                references: None,
-                review: false,
-            }],
-            vec![],
-        )
-    }
-
-    /// Ne touche que `custom_rules` : sans effet sur le test ci-dessous, qui
-    /// partage la même base en mémoire.
-    #[test]
-    fn custom_rules_round_trip() {
-        save_custom_rule(None, "ma-regle", "rule ma-regle {}");
-        assert_eq!(
-            custom_rules(),
-            vec![CustomRule {
-                id: "ma-regle".into(),
-                source: "rule ma-regle {}".into(),
-                enabled: true,
-            }]
-        );
-
-        // Désactivée puis renommée : elle reste désactivée, l'ancien id disparaît.
-        set_custom_rule_enabled("ma-regle", false);
-        save_custom_rule(
-            Some("ma-regle"),
-            "mon-autre-regle",
-            "rule mon-autre-regle {}",
-        );
-        let rules = custom_rules();
-        assert_eq!(rules.len(), 1);
-        assert_eq!(rules[0].id, "mon-autre-regle");
-        assert!(!rules[0].enabled);
-
-        delete_custom_rule("mon-autre-regle");
-        assert!(custom_rules().is_empty());
-    }
-
-    /// Un seul test : la base en mémoire est partagée par tout le binaire de test.
-    #[test]
-    fn projects_analyses_and_alerts_round_trip() {
-        let path = PathBuf::from("/tmp/vigie-store-test");
-        let project = Project::from_path(path.clone());
-        save_projects(std::slice::from_ref(&project));
-
-        save_analysis(&path, &report(40, 100));
-        let mut latest = report(55, 200);
-        latest.toggle_group_resolved(0);
-        save_analysis(&path, &latest);
-        save_resolved(&path, &latest);
-
-        let projects = load_projects().expect("initialisée");
-        assert_eq!(projects.len(), 1);
-        let restored = projects[0].report.as_ref().expect("rapport");
-        assert_eq!(restored.summary.score, 55);
-        assert!(restored.is_resolved(0), "correction marquée conservée");
-        assert_eq!(history(&path).len(), 2);
-
-        let mut alert = crate::model::advisory_for_tests(Some("4.21.1"));
-        alert.project_path = path.clone();
-        replace_alerts(&path, std::slice::from_ref(&alert));
-        set_alert_read(&alert);
-        replace_alerts(&path, std::slice::from_ref(&alert));
-        let alerts = load_alerts();
-        assert_eq!(alerts.len(), 1);
-        assert!(alerts[0].read, "l'état lu survit à un nouveau contrôle");
-
-        set_rule_override("eval-usage", Some(false));
-        set_rule_override("long-line", Some(true));
-        set_rule_override("long-line", None);
-        assert_eq!(
-            rule_overrides(),
-            HashMap::from([("eval-usage".to_owned(), false)])
-        );
-        clear_rule_overrides();
-        assert!(rule_overrides().is_empty());
-
-        assert!(setting("cve_on_start", true));
-        set_setting("cve_on_start", false);
-        assert!(!setting("cve_on_start", true));
-
-        save_projects(&[]);
-        assert!(load_projects().unwrap().is_empty());
-        assert!(history(&path).is_empty());
-        assert!(load_alerts().is_empty());
-    }
-}
+mod tests;

@@ -114,7 +114,7 @@ impl<'a> Parser<'a> {
         Err("unterminated find { … } block".into())
     }
 
-    pub(super) fn expect(&mut self, c: char) -> Result<(), String> {
+    pub(super) fn consume(&mut self, c: char) -> Result<(), String> {
         if self.eat(c) {
             Ok(())
         } else {
@@ -157,7 +157,7 @@ impl<'a> Parser<'a> {
 
     pub(super) fn string(&mut self) -> Result<String, String> {
         self.ws();
-        self.expect('"')?;
+        self.consume('"')?;
         let mut out = String::new();
         while let Some(c) = self.bump() {
             match c {

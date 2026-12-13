@@ -137,7 +137,8 @@ impl Store {
                 let actual = sha256_file(&packed)?;
                 if actual != expected {
                     return Err(format!(
-                        "SHA-256 de {asset} incorrect (attendu {expected}, obtenu {actual}) : téléchargement corrompu ou altéré"
+                        "SHA-256 de {asset} incorrect (attendu {expected}, obtenu {actual}) : \
+                            téléchargement corrompu ou altéré"
                     ));
                 }
                 gunzip(&packed, &installed)?;

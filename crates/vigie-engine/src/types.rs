@@ -28,6 +28,13 @@ pub struct FileInput {
     pub code: String,
 }
 
+/// Nombre de fichiers réellement analysés (contenu non vide) : dénominateur
+/// commun des notes de la CLI et de l'app. Un fichier parcouru mais non lu
+/// (Markdown, image…) ne dilue pas la densité des constats.
+pub fn analyzed_files(files: &[FileInput]) -> usize {
+    files.iter().filter(|f| !f.code.is_empty()).count()
+}
+
 /// Note à 13 paliers (A+ à F) plutôt que 5 lettres brutes — un score qui
 /// stagne à 92 restait invisible tant qu'il ne franchissait pas 90 puis 100 ;
 /// les +/- rendent la progression lisible dans cet intervalle. `F` reste sans

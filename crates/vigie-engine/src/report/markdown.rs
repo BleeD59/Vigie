@@ -49,13 +49,29 @@ fn or_none(text: &str) -> String {
 
 pub fn render(report: &Report) -> String {
     let mut md = String::new();
+    head(&mut md, report);
+    scores(&mut md, report);
+    incomplete(&mut md, report);
+    cartography(&mut md, report);
+    phases(&mut md, report);
+    findings(&mut md, report);
+    suppressed(&mut md, report);
+    footer(&mut md);
+    md
+}
+
+/// Titre et contexte de l'analyse.
+fn head(md: &mut String, report: &Report) {
     let _ = writeln!(md, "# Rapport Vigie — {}\n", escape(&report.target));
     let _ = writeln!(
         md,
         "Vigie {} · {} · {} fichier(s) analysé(s) · analyse hors ligne, sans IA\n",
         report.tool_version, report.generated_at, report.files_analyzed
     );
+}
 
+/// Notes, plafonds et baseline.
+fn scores(md: &mut String, report: &Report) {
     let _ = writeln!(md, "## Notes\n");
     let _ = writeln!(
         md,
@@ -75,7 +91,10 @@ pub fn render(report: &Report) -> String {
         );
     }
     md.push('\n');
+}
 
+/// Contrôles non effectués ou partiels.
+fn incomplete(md: &mut String, report: &Report) {
     let incomplete: Vec<_> = report.incomplete_checks().collect();
     if !incomplete.is_empty() {
         let _ = writeln!(md, "## ⚠️ Contrôles non effectués ou partiels\n");
@@ -94,7 +113,10 @@ pub fn render(report: &Report) -> String {
         }
         md.push('\n');
     }
+}
 
+/// Phase 0 : cartographie et points d'entrée.
+fn cartography(md: &mut String, report: &Report) {
     if let Some(c) = &report.cartography {
         let _ = writeln!(md, "## Phase 0 — Cartographie\n");
         let langs: Vec<String> = c
@@ -137,7 +159,10 @@ pub fn render(report: &Report) -> String {
             md.push('\n');
         }
     }
+}
 
+/// Constats par phase.
+fn phases(md: &mut String, report: &Report) {
     let _ = writeln!(md, "## Par phase\n");
     let _ = writeln!(md, "| Phase | Erreurs | Avertissements | Infos |");
     let _ = writeln!(md, "|---|---|---|---|");
@@ -149,7 +174,10 @@ pub fn render(report: &Report) -> String {
         );
     }
     md.push('\n');
+}
 
+/// Tableau des constats.
+fn findings(md: &mut String, report: &Report) {
     let _ = writeln!(md, "## Constats ({})\n", report.findings.len());
     if report.findings.is_empty() {
         let _ = writeln!(
@@ -182,7 +210,10 @@ pub fn render(report: &Report) -> String {
         }
         md.push('\n');
     }
+}
 
+/// Exclusions de `.vigieignore` appliquées.
+fn suppressed(md: &mut String, report: &Report) {
     if !report.suppressed.is_empty() {
         let _ = writeln!(
             md,
@@ -204,13 +235,15 @@ pub fn render(report: &Report) -> String {
         }
         md.push('\n');
     }
+}
 
+/// Avertissement final.
+fn footer(md: &mut String) {
     let _ = writeln!(
         md,
         "---\n\nUn constat est un signal à vérifier, pas une preuve d'exploitation. \
          L'absence de constat ne vaut que pour les contrôles effectués ci-dessus."
     );
-    md
 }
 
 #[cfg(test)]

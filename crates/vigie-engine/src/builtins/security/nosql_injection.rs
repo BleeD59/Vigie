@@ -14,10 +14,19 @@ pub const META: FnRule = FnRule {
     check,
 };
 
-const MSG: &str = "Injection NoSQL possible : une entrée non fiable atteint un filtre de requête ou un opérateur $where/$function — valide et caste l'entrée, ne passe jamais req.body/query directement dans le filtre";
+const MSG: &str = "Injection NoSQL possible : une entrée non fiable atteint un filtre de requête \
+    ou un opérateur $where/$function — valide et caste l'entrée, ne passe jamais req.body/query \
+    directement dans le filtre";
 
-const WHERE_JS: &str = r#"(pair key: [(string) (property_identifier)] @k (#match? @k "[$]where|[$]function|[$]accumulator") value: [(template_string (template_substitution)) (binary_expression)]) @match"#;
-const WHERE_PY: &str = r#"(pair key: (string) @k (#match? @k "[$]where|[$]function|[$]accumulator") value: [(string (interpolation)) (binary_operator)]) @match"#;
+const WHERE_JS: &str = concat!(
+    r#"(pair key: [(string) (property_identifier)] @k (#match? @k"#,
+    r#" "[$]where|[$]function|[$]accumulator") value: [(template_string"#,
+    r#" (template_substitution)) (binary_expression)]) @match"#,
+);
+const WHERE_PY: &str = concat!(
+    r#"(pair key: (string) @k (#match? @k "[$]where|[$]function|[$]accumulator")"#,
+    r#" value: [(string (interpolation)) (binary_operator)]) @match"#,
+);
 const WHERE_JAVA: &str = r#"
 (object_creation_expression
   type: (type_identifier) @t
@@ -43,20 +52,38 @@ const WHERE_JAVA: &str = r#"
   (#eq? @o "Filters")
   (#eq? @w "where")) @match
 "#;
-const METHOD_JS: &str = r#"(call_expression function: (member_expression property: (property_identifier) @m) (#match? @m "^(find|findOne|findOneAndUpdate|findOneAndDelete|findOneAndReplace|updateOne|updateMany|update|replaceOne|deleteOne|deleteMany|delete|remove|count|countDocuments|distinct|aggregate)$") arguments: (arguments . (_) @match))"#;
-const METHOD_PY: &str = r#"(call function: (attribute attribute: (identifier) @m) (#match? @m "^(find|find_one|find_one_and_update|find_one_and_delete|find_one_and_replace|update_one|update_many|update|delete_one|delete_many|delete|remove|count_documents|distinct|aggregate)$") arguments: (argument_list . (_) @match))"#;
+const METHOD_JS: &str = concat!(
+    r#"(call_expression function: (member_expression property: (property_identifier)"#,
+    r#" @m) (#match? @m "^(find|findOne|findOneAndUpdate|findOneAndDelete|findOneAndRep"#,
+    r#"lace|updateOne|updateMany|update|replaceOne|deleteOne|deleteMany|delete|remove|c"#,
+    r#"ount|countDocuments|distinct|aggregate)$") arguments: (arguments . (_) @match))"#,
+);
+const METHOD_PY: &str = concat!(
+    r#"(call function: (attribute attribute: (identifier) @m) (#match? @m"#,
+    r#" "^(find|find_one|find_one_and_update|find_one_and_delete|find_one_and_replace|u"#,
+    r#"pdate_one|update_many|update|delete_one|delete_many|delete|remove|count_document"#,
+    r#"s|distinct|aggregate)$") arguments: (argument_list . (_) @match))"#,
+);
 
 static RE_JS: LazyLock<(Regex, Regex)> = LazyLock::new(|| {
     (
-    Regex::new(r"\b(?:req|request|ctx|context)\.(?:body|query|params)\b").unwrap(),
-    Regex::new(r"(?:ObjectId|Number|parseInt|parseFloat|String|Boolean|mongoSanitize|sanitize|escapeRegExp)\s*\(\s*(?:req|request|ctx|context)\.(?:body|query|params)").unwrap(),
-)
+        Regex::new(r"\b(?:req|request|ctx|context)\.(?:body|query|params)\b").unwrap(),
+        Regex::new(concat!(
+            r"(?:ObjectId|Number|parseInt|parseFloat|String|Boolean|mongoSanitize|sanitize|esc",
+            r"apeRegExp)\s*\(\s*(?:req|request|ctx|context)\.(?:body|query|params)",
+        ))
+        .unwrap(),
+    )
 });
 static RE_PY: LazyLock<(Regex, Regex)> = LazyLock::new(|| {
     (
-    Regex::new(r"\brequest\.(?:args|form|json|data|values|GET|POST)").unwrap(),
-    Regex::new(r"(?:ObjectId|int|float|str|bool|escape|sanitize)\s*\(\s*request\.(?:args|form|json|data|values|GET|POST)").unwrap(),
-)
+        Regex::new(r"\brequest\.(?:args|form|json|data|values|GET|POST)").unwrap(),
+        Regex::new(concat!(
+            r"(?:ObjectId|int|float|str|bool|escape|sanitize)\s*\(\s*request\.(?:args|form|jso",
+            r"n|data|values|GET|POST)",
+        ))
+        .unwrap(),
+    )
 });
 
 pub fn check(code: &str, tree: Option<&Tree>, language: Language) -> Vec<Issue> {

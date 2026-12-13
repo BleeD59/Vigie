@@ -6,9 +6,13 @@
 //! |---|---|---|---|
 //! | gitleaks | secrets (fichiers) | MIT | natif |
 //! | trufflehog | secrets (fichiers) | AGPL-3.0 | `--no-verification --no-update` |
-//! | trivy | dépendances, IaC | Apache-2.0 | `--skip-db-update --skip-java-db-update --skip-check-update --skip-vex-repo-update --offline-scan --skip-version-check --disable-telemetry` (base Trivy déjà présente) |
+//! | trivy | dépendances, IaC | Apache-2.0 | options hors ligne ci-dessous (base Trivy déjà présente) |
 //! | checkov | IaC | Apache-2.0 | `--skip-download` |
 //! | opengrep | SAST | LGPL-2.1 | ne contacte aucun serveur ; règles locales obligatoires |
+//!
+//! Options hors ligne de trivy : `--skip-db-update --skip-java-db-update
+//! --skip-check-update --skip-vex-repo-update --offline-scan --skip-version-check
+//! --disable-telemetry`.
 //!
 //! Sécurité (le dépôt audité n'est jamais exécuté) :
 //! - la liste des plugins autorisés et le chemin de leurs binaires viennent
@@ -36,6 +40,9 @@ use serde::Deserialize;
 
 use crate::category::Category;
 use crate::types::{CheckReport, CheckStatus, Issue};
+
+mod args;
+use args::*;
 
 pub const CONFIG_FILE: &str = "plugins.toml";
 const DEFAULT_TIMEOUT_SECS: u64 = 600;
@@ -174,6 +181,20 @@ fn is_inside(path: &Path, root: &Path) -> bool {
     canon(path).starts_with(canon(root))
 }
 
+/// Binaire configuré explicitement : absolu, existant, hors du projet.
+fn configured_binary(path: PathBuf, root: Option<&Path>) -> Result<PathBuf, String> {
+    if !path.is_absolute() {
+        return Err(format!("chemin non absolu refusé : {}", path.display()));
+    }
+    if !path.is_file() {
+        return Err(format!("binaire introuvable : {}", path.display()));
+    }
+    if root.is_some_and(|r| is_inside(&path, r)) {
+        return Err("binaire situé dans le projet audité : refusé".into());
+    }
+    Ok(path)
+}
+
 /// Binaire d'un outil : chemin configuré (absolu) ou recherche dans les
 /// entrées **absolues** du PATH, jamais dans le projet audité.
 pub fn resolve(
@@ -181,18 +202,8 @@ pub fn resolve(
     cfg: Option<&ToolConfig>,
     root: Option<&Path>,
 ) -> Result<PathBuf, String> {
-    let outside = |p: &Path| root.is_none_or(|r| !is_inside(p, r));
     if let Some(path) = cfg.and_then(|c| c.path.clone()) {
-        if !path.is_absolute() {
-            return Err(format!("chemin non absolu refusé : {}", path.display()));
-        }
-        if !path.is_file() {
-            return Err(format!("binaire introuvable : {}", path.display()));
-        }
-        if !outside(&path) {
-            return Err("binaire situé dans le projet audité : refusé".into());
-        }
-        return Ok(path);
+        return configured_binary(path, root);
     }
     let names: Vec<String> = if cfg!(windows) {
         vec![
@@ -203,21 +214,16 @@ pub fn resolve(
         vec![tool.binary.to_owned()]
     };
     let path_var = std::env::var_os("PATH").unwrap_or_default();
-    for dir in std::env::split_paths(&path_var) {
-        if !dir.is_absolute() || !outside(&dir) {
-            continue;
-        }
-        for name in &names {
-            let candidate = dir.join(name);
-            if candidate.is_file() {
-                return Ok(candidate);
-            }
-        }
-    }
-    Err(format!(
-        "`{}` introuvable dans le PATH (ou indiquez `path` dans {CONFIG_FILE})",
-        tool.binary
-    ))
+    std::env::split_paths(&path_var)
+        .filter(|dir| dir.is_absolute() && root.is_none_or(|r| !is_inside(dir, r)))
+        .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
+        .find(|candidate| candidate.is_file())
+        .ok_or_else(|| {
+            format!(
+                "`{}` introuvable dans le PATH (ou indiquez `path` dans {CONFIG_FILE})",
+                tool.binary
+            )
+        })
 }
 
 /// Exécute `cmd` dans `workdir`, sorties redirigées vers des fichiers, tué
@@ -251,7 +257,12 @@ pub(crate) fn run_bounded(
             Err(e) => return Err(e.to_string()),
         }
     };
-    let read = |p: &Path| std::fs::read_to_string(p).unwrap_or_default();
+    let read = |p: &Path| {
+        crate::util::or_warn(
+            std::fs::read_to_string(p),
+            &format!("plugin : sortie {} illisible", p.display()),
+        )
+    };
     Ok((status.code(), read(&out_path), read(&err_path)))
 }
 
@@ -281,122 +292,6 @@ pub(crate) fn temp_dir(id: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// Arguments d'un outil ; `Ok(None)` si non applicable (raison dans l'erreur
-/// sinon). Le rapport SARIF est écrit dans `out` (ou sur la sortie standard).
-fn arguments(
-    tool: &Tool,
-    cfg: Option<&ToolConfig>,
-    root: &Path,
-    out: &Path,
-) -> Result<(Vec<String>, SarifAt), String> {
-    let root_s = root.display().to_string();
-    let out_s = out.display().to_string();
-    let args: Vec<String> = match tool.id {
-        "gitleaks" => vec![
-            "dir".into(),
-            root_s,
-            "--no-banner".into(),
-            "--redact".into(),
-            "--exit-code".into(),
-            "0".into(),
-            "--report-format".into(),
-            "sarif".into(),
-            "--report-path".into(),
-            out_s,
-        ],
-        "trufflehog" => {
-            return Ok((
-                vec![
-                    "filesystem".into(),
-                    root_s,
-                    "--sarif".into(),
-                    "--no-verification".into(),
-                    "--no-update".into(),
-                ],
-                SarifAt::Stdout,
-            ));
-        }
-        "trivy" => {
-            let mut a: Vec<String> = [
-                "fs",
-                "--scanners",
-                "vuln,misconfig",
-                "--format",
-                "sarif",
-                "--output",
-            ]
-            .iter()
-            .map(|s| (*s).to_owned())
-            .collect();
-            a.push(out_s);
-            for flag in [
-                "--skip-db-update",
-                "--skip-java-db-update",
-                "--skip-check-update",
-                "--skip-vex-repo-update",
-                "--offline-scan",
-                "--skip-version-check",
-                "--disable-telemetry",
-                "--no-progress",
-                "--quiet",
-            ] {
-                a.push(flag.into());
-            }
-            a.extend(["--exit-code".into(), "0".into()]);
-            if let Some(cache) = cfg.and_then(|c| c.cache_dir.as_ref()) {
-                a.extend(["--cache-dir".into(), cache.display().to_string()]);
-            }
-            a.push(root_s);
-            a
-        }
-        "checkov" => {
-            let dir = out.parent().unwrap_or(out).display().to_string();
-            return Ok((
-                vec![
-                    // Forme `=` : voir la note de sécurité en tête de module.
-                    format!("--directory={root_s}"),
-                    "--output".into(),
-                    "sarif".into(),
-                    "--output-file-path".into(),
-                    dir,
-                    "--skip-download".into(),
-                    "--quiet".into(),
-                    "--compact".into(),
-                    "--soft-fail".into(),
-                ],
-                SarifAt::File(out.with_file_name("results_sarif.sarif")),
-            ));
-        }
-        "opengrep" => {
-            let rules = cfg.map(|c| c.rules.clone()).unwrap_or_default();
-            if rules.is_empty() {
-                return Err(
-                    "aucun jeu de règles local : indiquez `rules = [\"/chemin/regles\"]` dans [opengrep] \
-                     (les règles en ligne et `--config auto` sont refusés)"
-                        .into(),
-                );
-            }
-            let mut a = vec!["scan".to_owned()];
-            for r in rules {
-                if !r.is_absolute() || !r.exists() {
-                    return Err(format!(
-                        "règles introuvables ou chemin relatif : {}",
-                        r.display()
-                    ));
-                }
-                if is_inside(&r, root) {
-                    return Err("règles situées dans le projet audité : refusées".into());
-                }
-                a.extend(["--config".into(), r.display().to_string()]);
-            }
-            a.extend(["--sarif-output".into(), out_s, "--quiet".into(), root_s]);
-            a
-        }
-        other => return Err(format!("plugin inconnu : {other}")),
-    };
-    Ok((args, SarifAt::File(out.to_path_buf())))
-}
-
 enum SarifAt {
     File(PathBuf),
     Stdout,
@@ -419,96 +314,82 @@ pub fn run(ids: &[String], root: &Path, cfg: &PluginsConfig) -> Outcome {
             continue;
         };
         let label = format!("Plugin {} ({})", tool.id, tool.purpose);
-        let tcfg = cfg.tool(id);
-        let skipped =
-            |detail: String| CheckReport::new(&check_id, &label, CheckStatus::Skipped, detail);
-        let binary = match resolve(tool, tcfg, Some(&root)) {
-            Ok(b) => b,
-            Err(e) => {
-                out.checks
-                    .push(skipped(format!("contrôle non effectué : {e}")));
-                continue;
+        let (status, detail) = match run_tool(tool, cfg.tool(id), &root, timeout) {
+            Ok((detail, issues)) => {
+                out.issues.extend(issues);
+                (CheckStatus::Done, detail)
             }
+            Err(e) => (CheckStatus::Skipped, format!("contrôle non effectué : {e}")),
         };
-        let work = match temp_dir(id) {
-            Ok(d) => d,
-            Err(e) => {
-                out.checks
-                    .push(skipped(format!("contrôle non effectué : {e}")));
-                continue;
-            }
-        };
-        let report_file = work.join("rapport.sarif");
-        let (args, at) = match arguments(tool, tcfg, &root, &report_file) {
-            Ok(a) => a,
-            Err(e) => {
-                let _ = std::fs::remove_dir_all(&work);
-                out.checks
-                    .push(skipped(format!("contrôle non effectué : {e}")));
-                continue;
-            }
-        };
+        out.checks
+            .push(CheckReport::new(&check_id, &label, status, detail));
+    }
+    out
+}
+
+/// Exécute un outil dans un dossier temporaire et importe son SARIF.
+fn run_tool(
+    tool: &Tool,
+    tcfg: Option<&ToolConfig>,
+    root: &Path,
+    timeout: Duration,
+) -> Result<(String, Vec<(String, Issue)>), String> {
+    let binary = resolve(tool, tcfg, Some(root))?;
+    let work = temp_dir(tool.id)?;
+    let report_file = work.join("rapport.sarif");
+    let result = arguments(tool, tcfg, root, &report_file).and_then(|(args, at)| {
         let version = version(&binary).unwrap_or_else(|| "version inconnue".into());
         let mut cmd = Command::new(&binary);
         cmd.args(&args);
-        let result = run_bounded(cmd, &work, timeout);
-        let sarif_text = match (&result, &at) {
-            (Ok(_), SarifAt::File(p)) => std::fs::read_to_string(p).ok(),
-            (Ok((_, stdout, _)), SarifAt::Stdout) => Some(stdout.clone()),
-            (Err(_), _) => None,
+        let (code, stdout, stderr) = run_bounded(cmd, &work, timeout)?;
+        let sarif_text = match &at {
+            SarifAt::File(p) => std::fs::read_to_string(p).ok(),
+            SarifAt::Stdout => Some(stdout),
         };
-        let parsed = sarif_text
-            .as_deref()
-            .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok());
-        match (result, parsed) {
-            (Ok(_), Some(sarif)) => {
-                let mut issues = sarif_import::import(&sarif, tool.id, tool.category, &root);
-                if tool.id == "trivy" {
-                    for (_, issue) in &mut issues {
-                        if is_vulnerability_id(issue.rule.trim_start_matches("trivy:")) {
-                            issue.category = Category::Dependencies;
-                        }
-                    }
-                }
-                let mut detail = format!("{version} : {} constat(s)", issues.len());
-                if tool.id == "gitleaks" && root.join(".gitleaks.toml").exists() {
-                    detail.push_str(
-                        " ; le projet fournit son propre .gitleaks.toml (listes d'exclusion possibles)",
-                    );
-                }
-                if !tool.verified_version.is_empty() && !version.contains(tool.verified_version) {
-                    detail.push_str(&format!(
-                        " ; options vérifiées pour la version {}",
-                        tool.verified_version
-                    ));
-                }
-                out.checks.push(CheckReport::new(
-                    &check_id,
-                    &label,
-                    CheckStatus::Done,
-                    detail,
-                ));
-                out.issues.extend(issues);
-            }
-            (Ok((code, _, stderr)), None) => {
+        match sarif_text.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
+            Some(sarif) => Ok(imported(tool, root, &version, &sarif)),
+            None => {
                 let tail: String = stderr.lines().rev().take(3).collect::<Vec<_>>().join(" | ");
-                out.checks.push(CheckReport::new(
-                    &check_id,
-                    &label,
-                    CheckStatus::Skipped,
-                    format!(
-                        "contrôle non effectué : {version} n'a pas produit de rapport SARIF (code {}) {tail}",
-                        code.map_or("?".to_owned(), |c| c.to_string())
-                    ),
-                ));
+                Err(format!(
+                    "{version} n'a pas produit de rapport SARIF (code {}) {tail}",
+                    code.map_or("?".to_owned(), |c| c.to_string())
+                ))
             }
-            (Err(e), _) => out
-                .checks
-                .push(skipped(format!("contrôle non effectué : {e}"))),
         }
-        let _ = std::fs::remove_dir_all(&work);
+    });
+    let _ = std::fs::remove_dir_all(&work);
+    result
+}
+
+/// Constats d'un rapport SARIF et détail du contrôle.
+fn imported(
+    tool: &Tool,
+    root: &Path,
+    version: &str,
+    sarif: &serde_json::Value,
+) -> (String, Vec<(String, Issue)>) {
+    let mut issues = sarif_import::import(sarif, tool.id, tool.category, root);
+    if tool.id == "trivy" {
+        let vulns = issues
+            .iter_mut()
+            .filter(|(_, issue)| is_vulnerability_id(issue.rule.trim_start_matches("trivy:")));
+        for (_, issue) in vulns {
+            issue.category = Category::Dependencies;
+        }
     }
-    out
+    let mut detail = format!("{version} : {} constat(s)", issues.len());
+    if tool.id == "gitleaks" && root.join(".gitleaks.toml").exists() {
+        detail.push_str(
+            " ; le projet fournit son propre .gitleaks.toml (listes d'exclusion possibles)",
+        );
+    }
+    if !tool.verified_version.is_empty() && !version.contains(tool.verified_version) {
+        detail.push_str(&format!(
+            " ; options vérifiées pour la version {}",
+            tool.verified_version
+        ));
+    }
+    (detail, issues)
 }
 
 fn is_vulnerability_id(id: &str) -> bool {
@@ -533,98 +414,4 @@ pub fn selected(cfg: &PluginsConfig, cli: &[String]) -> Vec<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn temp(name: &str) -> PathBuf {
-        let d =
-            std::env::temp_dir().join(format!("vigie-plugins-test-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
-        d
-    }
-
-    #[test]
-    fn config_is_strict() {
-        let cfg: PluginsConfig = toml::from_str(
-            "enabled = [\"gitleaks\"]\n[opengrep]\nrules = [\"/r\"]\n[trivy]\ncache_dir = \"/c\"\n",
-        )
-        .unwrap();
-        assert_eq!(cfg.enabled, vec!["gitleaks"]);
-        assert!(toml::from_str::<PluginsConfig>("[gitleaks]\nargs = [\"x\"]\n").is_err());
-        assert_eq!(
-            selected(&cfg, &["Trivy".into(), "gitleaks".into()]),
-            vec!["gitleaks", "trivy"]
-        );
-    }
-
-    #[test]
-    fn binary_inside_the_audited_project_is_refused() {
-        let root = temp("inside");
-        let bin = root.join("gitleaks");
-        std::fs::write(&bin, "#!/bin/sh\n").unwrap();
-        let cfg = ToolConfig {
-            path: Some(bin),
-            ..Default::default()
-        };
-        let err = resolve(tool("gitleaks").unwrap(), Some(&cfg), Some(&root)).unwrap_err();
-        assert!(err.contains("projet audité"), "{err}");
-        let rel = ToolConfig {
-            path: Some(PathBuf::from("bin/gitleaks")),
-            ..Default::default()
-        };
-        assert!(resolve(tool("gitleaks").unwrap(), Some(&rel), Some(&root)).is_err());
-        std::fs::remove_dir_all(&root).ok();
-    }
-
-    #[test]
-    fn arguments_keep_tools_offline() {
-        let root = Path::new("/proj");
-        let out = Path::new("/tmp/w/rapport.sarif");
-        let (trivy, _) = arguments(tool("trivy").unwrap(), None, root, out).unwrap();
-        for flag in ["--skip-db-update", "--offline-scan", "--disable-telemetry"] {
-            assert!(trivy.iter().any(|a| a == flag), "{flag}");
-        }
-        let (th, at) = arguments(tool("trufflehog").unwrap(), None, root, out).unwrap();
-        assert!(th.iter().any(|a| a == "--no-verification"));
-        assert!(matches!(at, SarifAt::Stdout));
-        let (ck, at) = arguments(tool("checkov").unwrap(), None, root, out).unwrap();
-        assert!(ck.contains(&"--directory=/proj".to_owned()));
-        assert!(!ck.iter().any(|a| a == "-d" || a == "--directory"));
-        assert!(matches!(at, SarifAt::File(p) if p.ends_with("results_sarif.sarif")));
-        assert!(arguments(tool("opengrep").unwrap(), None, root, out).is_err());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn runs_a_tool_and_imports_its_sarif() {
-        use std::os::unix::fs::PermissionsExt;
-        let bin_dir = temp("bin");
-        let root = temp("proj");
-        std::fs::write(root.join("a.js"), "x").unwrap();
-        // Faux gitleaks : écrit un SARIF à l'emplacement --report-path.
-        let script = "#!/bin/sh\nif [ \"$1\" = --version ]; then echo 8.30.1; exit 0; fi\n\
-            while [ $# -gt 0 ]; do if [ \"$1\" = --report-path ]; then out=$2; fi; shift; done\n\
-            printf '{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"gitleaks\"}},\"results\":[{\"ruleId\":\"generic-api-key\",\"level\":\"error\",\"message\":{\"text\":\"secret\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"a.js\"},\"region\":{\"startLine\":1}}}]}]}]}' > \"$out\"\n";
-        let bin = bin_dir.join("gitleaks");
-        std::fs::write(&bin, script).unwrap();
-        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-        let cfg = PluginsConfig {
-            gitleaks: ToolConfig {
-                path: Some(bin),
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let outcome = run(&["gitleaks".into(), "nope".into()], &root, &cfg);
-        assert_eq!(outcome.issues.len(), 1, "{:?}", outcome.checks);
-        assert_eq!(outcome.issues[0].0, "a.js");
-        assert_eq!(outcome.issues[0].1.rule, "gitleaks:generic-api-key");
-        assert_eq!(outcome.checks[0].status, CheckStatus::Done);
-        assert_eq!(outcome.checks[1].status, CheckStatus::Skipped);
-        // Aucun fichier écrit dans le projet.
-        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
-        std::fs::remove_dir_all(&root).ok();
-        std::fs::remove_dir_all(&bin_dir).ok();
-    }
-}
+mod tests;

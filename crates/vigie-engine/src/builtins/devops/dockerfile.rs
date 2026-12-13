@@ -92,7 +92,11 @@ fn hardcoded_secret(code: &str, config: &Config, out: &mut Vec<Issue>) {
             out.push(issue(
                 "dockerfile-hardcoded-secret",
                 Severity::Error,
-                format!("Secret en clair dans l'image ({name}) — passe-le en secret de build (`--secret`) ou en variable d'environnement au run, jamais figé dans un layer"),
+                format!(
+                    "Secret en clair dans l'image ({name}) — passe-le en secret de build \
+                    (`--secret`) ou en variable d'environnement au run, jamais figé dans un \
+                    layer"
+                ),
                 i + 1,
             ));
         }

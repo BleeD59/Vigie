@@ -16,7 +16,12 @@ use crate::model::{Advisory, Severity};
 use crate::store;
 use crate::theme::{Theme, fonts, metrics};
 
+mod view;
+
 /// Paquets affichés par page.
+/// Largeur minimale de la colonne « Paquet » : le nom reste lisible quand
+/// la fenêtre est étroite (panneau de note ouvert).
+const NAME_MIN_W: gpui::Pixels = px(110.);
 const PAGE_SIZE: usize = 50;
 const EXPLANATION_MAX_WIDTH: gpui::Pixels = px(640.);
 const VERSION_W: gpui::Pixels = px(120.);
@@ -113,156 +118,6 @@ impl VigieApp {
         })
         .detach();
     }
-
-    pub(super) fn render_dependencies(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
-        let Some(project) = self.project() else {
-            return div().into_any_element();
-        };
-        let deps: &[Dependency] = self
-            .dependencies
-            .get(&project.path)
-            .map(Vec::as_slice)
-            .unwrap_or_default();
-        let rows = rows(deps, &self.alerts, &project.path);
-
-        let vulnerable = rows.iter().filter(|row| row.is_vulnerable()).count();
-        let direct = rows.iter().filter(|row| row.dep.direct).count();
-        let filter = self.dependency_tab.filter.unwrap_or(if vulnerable > 0 {
-            DependencyFilter::Vulnerable
-        } else {
-            DependencyFilter::All
-        });
-        let shown: Vec<&Row> = rows
-            .iter()
-            .filter(|row| match filter {
-                DependencyFilter::Vulnerable => row.is_vulnerable(),
-                DependencyFilter::Direct => row.dep.direct,
-                DependencyFilter::All => true,
-            })
-            .collect();
-
-        let total = shown.len();
-        let pages = total.div_ceil(PAGE_SIZE).max(1);
-        let page = self.dependency_tab.page.min(pages - 1);
-        let first = page * PAGE_SIZE;
-        let mut list: Vec<AnyElement> = Vec::new();
-        for (offset, row) in shown.iter().skip(first).take(PAGE_SIZE).enumerate() {
-            let ix = first + offset;
-            list.push(dependency_row(ix, row, theme, cx).into_any_element());
-        }
-
-        let checking = self.dependency_tab.checking.as_ref() == Some(&project.path);
-        let detail = format!(
-            "{} · {} · {} au total",
-            count_label(vulnerable as u32, "vulnérable", "vulnérables"),
-            count_label(direct as u32, "directe", "directes"),
-            rows.len()
-        );
-        let recheck = if checking {
-            div()
-                .opacity(0.6)
-                .child(
-                    Button::new("recheck-deps", "Vérification…", theme)
-                        .variant(ButtonVariant::Ghost),
-                )
-                .into_any_element()
-        } else {
-            Button::new("recheck-deps", "Revérifier (base OSV locale)", theme)
-                .variant(ButtonVariant::Ghost)
-                .on_click(cx.listener(|app, _, _, cx| app.recheck_dependencies(cx)))
-                .into_any_element()
-        };
-
-        let empty_message = match (deps.is_empty(), filter) {
-            (true, _) => Some(
-                "Aucune dépendance trouvée. Vigie lit package.json, Cargo.toml, requirements.txt, \
-                 go.mod et leurs lockfiles.",
-            ),
-            (false, DependencyFilter::Vulnerable) if total == 0 => {
-                Some("Aucune vulnérabilité connue dans ces dépendances.")
-            }
-            _ => None,
-        };
-
-        let pagination = (pages > 1).then(|| {
-            list_row(theme)
-                .items_center()
-                .text_size(metrics::TEXT_SM)
-                .text_color(theme.ink_muted)
-                .child(div().flex_1().child(format!(
-                    "{}–{} sur {total} · page {} sur {pages}",
-                    first + 1,
-                    (first + PAGE_SIZE).min(total),
-                    page + 1
-                )))
-                .child(page_button(
-                    "deps-prev",
-                    "Précédent",
-                    page.checked_sub(1),
-                    theme,
-                    cx,
-                ))
-                .child(page_button(
-                    "deps-next",
-                    "Suivant",
-                    (page + 1 < pages).then_some(page + 1),
-                    theme,
-                    cx,
-                ))
-        });
-
-        div()
-            .flex()
-            .flex_col()
-            .gap(metrics::SPACE_5)
-            .child(
-                div()
-                    .max_w(EXPLANATION_MAX_WIDTH)
-                    .flex()
-                    .flex_col()
-                    .gap(metrics::SPACE_1)
-                    .text_color(theme.ink_muted)
-                    .child(source_sentence(deps))
-                    .children(
-                        self.dependency_tab
-                            .check_error
-                            .clone()
-                            .filter(|_| !checking)
-                            .map(|err| div().text_color(theme.danger).child(err)),
-                    )
-                    // Base absente ou périmée : toujours dit, jamais implicite.
-                    .children(
-                        cve::base_notice()
-                            .filter(|_| self.dependency_tab.check_error.is_none())
-                            .map(|notice| {
-                                div()
-                                    .text_color(theme.danger)
-                                    .child(format!("Base OSV locale : {notice}."))
-                            }),
-                    ),
-            )
-            .child(
-                surface(theme)
-                    .flex()
-                    .flex_col()
-                    .child(
-                        section_header("Paquets", detail, theme)
-                            .child(recheck)
-                            .child(filter_switch(filter, theme, cx)),
-                    )
-                    .when(!deps.is_empty() && total > 0, |this| {
-                        this.child(column_headers(theme))
-                    })
-                    .children(list)
-                    .children(
-                        empty_message.map(|message| {
-                            list_row(theme).text_color(theme.ink_muted).child(message)
-                        }),
-                    )
-                    .children(pagination),
-            )
-            .into_any_element()
-    }
 }
 
 /// Paquets du projet avec leurs avis : vulnérables d'abord (les plus graves en
@@ -352,7 +207,7 @@ fn column_headers(theme: Theme) -> impl IntoElement {
         .py(metrics::SPACE_2)
         .text_size(metrics::TEXT_SM)
         .text_color(theme.ink_soft)
-        .child(div().flex_1().min_w_0().child("Paquet"))
+        .child(div().flex_1().min_w(NAME_MIN_W).child("Paquet"))
         .child(div().w(VERSION_W).flex_none().child("Version"))
         .child(div().w(KIND_W).flex_none().child("Type"))
         .child(div().w(ECOSYSTEM_W).flex_none().child("Écosystème"))
@@ -420,7 +275,7 @@ fn dependency_row(
         .child(
             div()
                 .flex_1()
-                .min_w_0()
+                .min_w(NAME_MIN_W)
                 .truncate()
                 .font_family(fonts::MONO)
                 .font_weight(FontWeight::MEDIUM)
@@ -572,57 +427,4 @@ fn page_button(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::advisory_for_tests;
-
-    fn dep(name: &str, version: &str, direct: bool) -> Dependency {
-        Dependency {
-            ecosystem: "npm".into(),
-            name: name.into(),
-            version: version.into(),
-            direct,
-            resolved: true,
-            source: "package-lock.json".into(),
-        }
-    }
-
-    #[test]
-    fn vulnerable_packages_come_first_with_the_highest_fix() {
-        let deps = vec![
-            dep("a-transitive", "1.0.0", false),
-            dep("b-direct", "1.0.0", true),
-            dep("express", "4.18.2", true),
-        ];
-        let mut first = advisory_for_tests(Some("4.19.2"));
-        first.severity = Severity::Warning;
-        let second = advisory_for_tests(Some("4.21.1"));
-        let alerts = vec![first, second];
-        let project = PathBuf::from("/tmp/demo");
-
-        let rows = rows(&deps, &alerts, &project);
-        let names: Vec<&str> = rows.iter().map(|row| row.dep.name.as_str()).collect();
-        assert_eq!(names, vec!["express", "b-direct", "a-transitive"]);
-        assert_eq!(rows[0].severity, Some(Severity::Critical));
-        assert_eq!(rows[0].fix, Some("4.21.1"));
-        assert_eq!(rows[0].advisories.len(), 2);
-
-        // Les alertes d'un autre projet ne comptent pas.
-        let other = rows_for_other(&deps, &alerts);
-        assert!(other.iter().all(|row| !row.is_vulnerable()));
-    }
-
-    fn rows_for_other<'a>(deps: &'a [Dependency], alerts: &'a [Advisory]) -> Vec<Row<'a>> {
-        rows(deps, alerts, &PathBuf::from("/tmp/autre"))
-    }
-
-    #[test]
-    fn source_sentence_names_lockfiles_and_unresolved() {
-        let mut manifest_only = dep("x", "1.0.0", true);
-        manifest_only.resolved = false;
-        manifest_only.source = "api/package.json".into();
-        let sentence = source_sentence(&[dep("a", "1.0.0", true), manifest_only]);
-        assert!(sentence.starts_with("Versions installées, lues dans package-lock.json."));
-        assert!(sentence.contains("1 dépendance sans version exacte"));
-    }
-}
+mod tests;

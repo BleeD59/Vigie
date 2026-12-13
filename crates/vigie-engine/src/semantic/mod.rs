@@ -126,10 +126,9 @@ fn detect_cycles(
         // représentatif est le premier par ordre alphabétique de chemin —
         // déterministe, indépendant de l'ordre de traversée du dépôt.
         let members: HashSet<usize> = scc.iter().copied().collect();
-        let v = *scc
-            .iter()
-            .min_by_key(|&&i| nodes[i].path.as_str())
-            .expect("scc non vide");
+        let Some(&v) = scc.iter().min_by_key(|&&i| nodes[i].path.as_str()) else {
+            continue;
+        };
 
         let line = edge_line_into(&nodes[v], &members, file_set, path_to_idx);
         let others: Vec<&str> = scc
