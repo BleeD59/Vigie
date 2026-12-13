@@ -7,6 +7,7 @@ mod app;
 mod bases;
 mod components;
 mod dashboard;
+mod dast;
 mod dependencies;
 mod dependency_modal;
 mod false_positive_modal;

@@ -129,7 +129,9 @@ fn check_phases(id: &str) -> Vec<Phase> {
     if id == "time-budget" {
         return Phase::SECURITY.to_vec();
     }
-    if id.starts_with("sca-") || id.starts_with("supply-") {
+    if id.starts_with("dast") {
+        vec![Phase::Dast]
+    } else if id.starts_with("sca-") || id.starts_with("supply-") {
         vec![Phase::SupplyChain]
     } else if id.starts_with("secrets") {
         vec![Phase::Secrets]
@@ -166,12 +168,21 @@ impl Snapshot {
                         PhaseState::NotRun,
                         Some("Cartographie non calculée".to_owned()),
                     ),
-                    // Tests dynamiques : lancés seulement par la CLI
-                    // (`vigie scan --dast`, cible autorisée explicitement).
-                    Phase::Dast if findings.is_empty() => (
-                        PhaseState::NotRun,
-                        Some("Tests dynamiques non lancés (CLI : vigie scan --dast)".to_owned()),
-                    ),
+                    // Tests dynamiques : exécutés seulement si l'utilisateur les a
+                    // lancés (écran « Tests dynamiques » ou `vigie scan --dast`).
+                    Phase::Dast
+                        if findings.is_empty()
+                            && !report.checks.iter().any(|c| c.id.starts_with("dast")) =>
+                    {
+                        (
+                            PhaseState::NotRun,
+                            Some(
+                                "Tests dynamiques non lancés : écran « Tests dynamiques » ou \
+                                 vigie scan --dast-target"
+                                    .to_owned(),
+                            ),
+                        )
+                    }
                     _ if !blockers.is_empty() => (PhaseState::Partial, Some(blockers.join(" ; "))),
                     _ => (PhaseState::Complete, None),
                 };
@@ -363,6 +374,33 @@ mod tests {
         assert_eq!(dast.state, PhaseState::NotRun);
         let (run, complete, partial, not_run) = snap.coverage();
         assert_eq!((run, complete, partial, not_run), (5, 4, 1, 2));
+    }
+
+    #[test]
+    fn dast_run_without_findings_counts_as_executed() {
+        let mut response = response();
+        response.checks.push(CheckReport::new(
+            "dast-nuclei",
+            "DAST nuclei (http://localhost:3000)",
+            CheckStatus::Done,
+            "0 constat",
+        ));
+        let report = Report::build(
+            &response,
+            Options {
+                root: Some(Path::new("/p")),
+                target: "p".into(),
+                generated_at: "2026-12-13T10:00:00Z".into(),
+                files_analyzed: 1,
+                phases: None,
+                ignore: None,
+                baseline: None,
+                source: &|_| None,
+            },
+        );
+        let snap = Snapshot::from_audit(&report);
+        let dast = snap.phases.iter().find(|p| p.number == 5).unwrap();
+        assert_eq!(dast.state, PhaseState::Complete);
     }
 
     #[test]

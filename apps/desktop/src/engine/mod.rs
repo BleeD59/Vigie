@@ -166,6 +166,37 @@ pub struct Request<'a> {
     pub path: &'a Path,
     pub remote: Option<&'a str>,
     pub previous_score: Option<u8>,
+    /// Tests dynamiques demandés pour cet audit (cible autorisée et
+    /// confirmée par l'utilisateur).
+    pub dast: Option<DastRun>,
+}
+
+/// Campagne DAST validée : cible autorisée par `dast::authorize` (machine
+/// locale ou `dast_allowed_targets`) et confirmée par la saisie de son hôte.
+#[derive(Clone, Debug)]
+pub struct DastRun {
+    pub target: vigie_engine::plugins::dast::Target,
+    pub tools: Vec<String>,
+}
+
+/// Lance les outils DAST et ajoute leurs contrôles et constats à la réponse
+/// (comme `vigie scan --dast-target`) : ils entrent dans le rapport d'audit.
+fn run_dast(dast: &DastRun, response: &mut vigie_engine::types::AnalyzeResponse) {
+    let (cfg, error) = vigie_engine::plugins::PluginsConfig::load_user();
+    if let Some(error) = error {
+        eprintln!("[dast] plugins.toml : {error}");
+    }
+    let outcome = vigie_engine::plugins::dast::run(&dast.tools, &dast.target, &cfg);
+    response.checks.extend(outcome.checks);
+    for (url, issue) in outcome.issues {
+        match response.files.iter_mut().find(|f| f.path == url) {
+            Some(file) => file.issues.push(issue),
+            None => response.files.push(vigie_engine::types::FileResult {
+                path: url,
+                issues: vec![issue],
+            }),
+        }
+    }
 }
 
 /// Résultat d'une analyse : le rapport et les dépendances déclarées (pour les CVE).
@@ -232,6 +263,9 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
         &config,
         &on_file,
     ));
+    if let Some(dast) = &request.dast {
+        run_dast(dast, &mut response);
+    }
     let duration = started.elapsed();
     let audit = security_audit(request.path, &engine_request, &response);
     // Les exclusions justifiées de `.vigieignore` valent aussi pour la note,
@@ -668,6 +702,7 @@ mod tests {
                 path: &root,
                 remote: None,
                 previous_score: None,
+                dast: None,
             },
             &phase,
         )

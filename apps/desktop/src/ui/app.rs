@@ -156,6 +156,10 @@ pub struct VigieApp {
     pub(super) network_activity: Option<SharedString>,
     /// Résultat de la dernière actualisation d'un dépôt cloné.
     pub(super) last_refresh: Option<SharedString>,
+    /// Tests dynamiques à joindre au prochain audit.
+    pub(super) pending_dast: Option<crate::engine::DastRun>,
+    /// Formulaire de l'écran « Tests dynamiques ».
+    pub(super) dast_form: Option<super::dast::DastForm>,
 }
 
 impl VigieApp {
@@ -212,6 +216,8 @@ impl VigieApp {
             bases_status: super::shell::BasesStatus::Checking,
             network_activity: None,
             last_refresh: None,
+            pending_dast: None,
+            dast_form: None,
         };
         app.dashboards = app
             .projects

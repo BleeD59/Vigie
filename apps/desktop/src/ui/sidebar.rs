@@ -24,6 +24,7 @@ pub(super) enum Nav {
     AccessControl,
     Llm,
     Asvs,
+    Dast,
     Alerts,
     Bases,
     Rules,
@@ -44,6 +45,7 @@ impl Nav {
             Self::AccessControl => "Contrôle d'accès",
             Self::Llm => "LLM & MCP",
             Self::Asvs => "OWASP / ASVS",
+            Self::Dast => "Tests dynamiques",
             Self::Alerts => "Alertes CVE",
             Self::Bases => "Bases locales",
             Self::Rules => "Règles",
@@ -64,6 +66,7 @@ impl Nav {
             Self::AccessControl => IconName::User,
             Self::Llm => IconName::Cpu,
             Self::Asvs => IconName::ShieldCheck,
+            Self::Dast => IconName::Globe,
             Self::Alerts => IconName::Bell,
             Self::Bases => IconName::Database,
             Self::Rules => IconName::Sliders,
@@ -84,6 +87,7 @@ impl Nav {
                 | Self::AccessControl
                 | Self::Llm
                 | Self::Asvs
+                | Self::Dast
         )
     }
 
@@ -95,6 +99,7 @@ impl Nav {
             Self::Llm => Some(SecurityFocus::Llm),
             Self::Asvs => Some(SecurityFocus::Asvs),
             Self::Vulnerabilities => Some(SecurityFocus::Findings),
+            Self::Dast => Some(SecurityFocus::Dast),
             _ => None,
         }
     }
@@ -119,6 +124,7 @@ const GROUPS: [(&str, &[Nav]); 3] = [
             Nav::AccessControl,
             Nav::Llm,
             Nav::Asvs,
+            Nav::Dast,
             Nav::Alerts,
         ],
     ),
@@ -154,7 +160,8 @@ impl VigieApp {
             | Nav::Secrets
             | Nav::AccessControl
             | Nav::Llm
-            | Nav::Asvs => {
+            | Nav::Asvs
+            | Nav::Dast => {
                 analysis
                     && view == WorkspaceView::Security
                     && Some(self.security_focus) == nav.focus()
@@ -203,7 +210,11 @@ impl VigieApp {
             | Nav::Secrets
             | Nav::AccessControl
             | Nav::Llm
-            | Nav::Asvs => {
+            | Nav::Asvs
+            | Nav::Dast => {
+                if nav == Nav::Dast {
+                    self.ensure_dast_form(window, cx);
+                }
                 self.screen = Screen::Analysis;
                 self.security_focus = nav.focus().unwrap_or_default();
                 self.set_workspace_view(WorkspaceView::Security, window, cx);

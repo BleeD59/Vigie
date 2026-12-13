@@ -34,6 +34,8 @@ pub(super) enum SecurityFocus {
     AccessControl,
     Llm,
     Asvs,
+    /// Tests dynamiques : formulaire de lancement et résultats.
+    Dast,
 }
 
 impl SecurityFocus {
@@ -46,6 +48,7 @@ impl SecurityFocus {
             Self::AccessControl => "Contrôle d'accès",
             Self::Llm => "LLM & MCP",
             Self::Asvs => "OWASP ASVS",
+            Self::Dast => "Tests dynamiques",
         }
     }
 
@@ -55,6 +58,7 @@ impl SecurityFocus {
             Self::Secrets => Some(Phase::Secrets),
             Self::AccessControl => Some(Phase::AccessControl),
             Self::Llm => Some(Phase::Llm),
+            Self::Dast => Some(Phase::Dast),
             Self::All | Self::Findings | Self::Asvs => None,
         }
     }
@@ -222,6 +226,22 @@ impl VigieApp {
             return div().into_any_element();
         };
         let Some(audit) = self.audits.get(&project.path).cloned() else {
+            if self.security_focus == SecurityFocus::Dast {
+                // Lancer les tests relance l'audit : le formulaire suffit.
+                return div()
+                    .flex()
+                    .flex_col()
+                    .gap(metrics::SPACE_4)
+                    .child(
+                        div()
+                            .font_family(crate::theme::fonts::DISPLAY)
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(metrics::TEXT_TITLE)
+                            .child(SecurityFocus::Dast.title()),
+                    )
+                    .child(self.render_dast_panel(theme, cx))
+                    .into_any_element();
+            }
             return card("Audit de sécurité", theme)
                 .child(line(
                     "Relancez l'analyse pour afficher l'audit de sécurité de ce projet \
@@ -382,43 +402,75 @@ impl VigieApp {
                 )
             },
         );
-        let page =
-            match focus {
-                SecurityFocus::All => page
-                    .child(exports)
-                    .child(scores)
-                    .children(checks)
-                    .child(phases)
-                    .children(cartography)
-                    .children(asvs),
-                SecurityFocus::Asvs => page.children(asvs).when(report.asvs.is_none(), |this| {
-                    this.child(line(
-                        "Checklist ASVS non calculée pour cet audit.",
-                        theme.ink_muted,
-                    ))
-                }),
-                SecurityFocus::Cartography | SecurityFocus::AccessControl => {
-                    page.children(cartography).children(
-                        focus
-                            .phase()
-                            .map(|phase| self.phase_findings(report, phase, theme, cx)),
-                    )
-                }
-                SecurityFocus::Secrets | SecurityFocus::Llm => page.children(checks).children(
+        let page = match focus {
+            SecurityFocus::All => page
+                .child(exports)
+                .child(scores)
+                .children(checks)
+                .child(phases)
+                .children(cartography)
+                .children(asvs),
+            SecurityFocus::Asvs => page.children(asvs).when(report.asvs.is_none(), |this| {
+                this.child(line(
+                    "Checklist ASVS non calculée pour cet audit.",
+                    theme.ink_muted,
+                ))
+            }),
+            SecurityFocus::Cartography | SecurityFocus::AccessControl => {
+                page.children(cartography).children(
                     focus
                         .phase()
                         .map(|phase| self.phase_findings(report, phase, theme, cx)),
-                ),
-                SecurityFocus::Findings => {
-                    let with_findings: Vec<Phase> = Phase::SECURITY
-                        .into_iter()
-                        .filter(|&p| report.findings.iter().any(|f| f.phase == p))
-                        .collect();
-                    page.child(line(
+                )
+            }
+            SecurityFocus::Secrets | SecurityFocus::Llm => page.children(checks).children(
+                focus
+                    .phase()
+                    .map(|phase| self.phase_findings(report, phase, theme, cx)),
+            ),
+            SecurityFocus::Dast => {
+                let dast_checks: Vec<_> = report
+                    .checks
+                    .iter()
+                    .filter(|c| c.id.starts_with("dast"))
+                    .collect();
+                page.child(self.render_dast_panel(theme, cx))
+                    .child(card("Dernier audit", theme).children(if dast_checks.is_empty() {
+                        vec![line(
+                            "Aucun test dynamique dans le dernier audit : la phase est « non exécutée ».",
+                            theme.ink_muted,
+                        )]
+                    } else {
+                        dast_checks
+                            .iter()
+                            .map(|c| {
+                                line(
+                                    format!("{} — {}", c.label, c.detail),
+                                    if c.status == CheckStatus::Done {
+                                        theme.success
+                                    } else {
+                                        theme.warning
+                                    },
+                                )
+                            })
+                            .collect()
+                    }))
+                    .child(self.phase_findings(report, Phase::Dast, theme, cx))
+            }
+            SecurityFocus::Findings => {
+                let with_findings: Vec<Phase> = Phase::SECURITY
+                    .into_iter()
+                    .filter(|&p| report.findings.iter().any(|f| f.phase == p))
+                    .collect();
+                page.child(line(
                     format!(
                         "{} constat(s) de sécurité, par phase. Cliquez sur un constat pour ouvrir \
                          sa fiche (explication, correction, faux positif).",
-                        report.findings.iter().filter(|f| f.phase != Phase::Quality).count()
+                        report
+                            .findings
+                            .iter()
+                            .filter(|f| f.phase != Phase::Quality)
+                            .count()
                     ),
                     theme.ink_muted,
                 ))
@@ -435,8 +487,8 @@ impl VigieApp {
                         .into_iter()
                         .map(|phase| self.phase_findings(report, phase, theme, cx)),
                 )
-                }
-            };
+            }
+        };
         page.into_any_element()
     }
 

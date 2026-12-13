@@ -132,6 +132,8 @@ impl VigieApp {
 
         let engine_phase = Arc::clone(&phase);
         let engine_path = path.clone();
+        // Tests dynamiques demandés depuis l'écran « Tests dynamiques ».
+        let dast = self.pending_dast.take();
         let analysis = cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -141,6 +143,7 @@ impl VigieApp {
                             path: &engine_path,
                             remote: remote.as_deref(),
                             previous_score,
+                            dast,
                         },
                         &engine_phase,
                     )
