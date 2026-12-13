@@ -7,6 +7,11 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Corrigé
+- CI des bases : le dump crates.io est lu en flux depuis le disque (colonnes
+  utiles seulement) au lieu d'être chargé deux fois en mémoire ; la lecture
+  de `versions.csv` saturait le runner (perte de communication).
+
 ## [0.1.0-beta.3] — 2026-12-13
 
 Refonte graphique « Vigie — Cyber Watch », tests dynamiques dans l'app,
