@@ -7,6 +7,11 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+## [0.1.0-beta.3] — 2026-12-13
+
+Refonte graphique « Vigie — Cyber Watch », tests dynamiques dans l'app,
+contrôle des dépendances obsolètes.
+
 ### Modifié — refonte graphique « Vigie — Cyber Watch » (app de bureau)
 - Nouvelle identité : phare de surveillance (SVG principal, monochrome,
   simplifié, icône d'application), PNG 16 à 1024 px, `vigie.ico` 16 à 256 px,
