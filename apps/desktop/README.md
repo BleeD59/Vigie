@@ -45,7 +45,7 @@ n'importe où dans la fenêtre.
 - **Problèmes** : synthèse de la note, liste filtrable par catégorie, fiche du problème sélectionné (explication,
   extrait de code autour de la ligne, correctif proposé).
 - **Nouveau projet** : le bouton + ouvre une modale avec trois types : dossier local (sélecteur natif), dépôt Git
-  (URL HTTPS publique, clonée avec `git clone --depth 1` dans `<données Vigie>/depots`)
+  (URL HTTPS publique, clonée avec tout son historique dans `<données Vigie>/depots`, mise à jour par le bouton « Actualiser »)
   et projet de démo.
 - **Lancer / relancer une analyse** : écran de suivi (fichiers lus, étape en cours, ressources), sans animation
   décorative permanente. L'analyse est faite par `src/engine`, voir plus bas.

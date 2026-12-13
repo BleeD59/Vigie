@@ -38,6 +38,9 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   (accès réseau sur clic, refusé hors du dossier des clones de Vigie) puis
   relance l'audit. Avant, un projet ajouté par URL restait figé à son
   clonage initial.
+- Dépôts clonés avec tout leur historique (et historique complété par
+  « Actualiser » pour les clones existants, `git fetch --unshallow`) : la
+  recherche de secrets dans l'historique Git n'est plus « partielle ».
 - Bases locales revérifiées (signature minisign, SHA-256) au démarrage et
   après chaque changement ; « vérifiées » n'est affiché qu'après succès.
 

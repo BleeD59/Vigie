@@ -93,7 +93,9 @@ pub fn parse_clone_progress(line: &str) -> Option<CloneProgress> {
     })
 }
 
-/// Clone superficiel (`--depth 20` : assez d'historique pour les règles de commit).
+/// Clone complet : la recherche de secrets dans l'historique Git ne peut être
+/// complète que si tout l'historique est présent (un clone superficiel la
+/// rendait « partielle »).
 /// `on_progress` reçoit l'avancement au fil de la sortie de Git.
 pub fn git_clone(
     url: &str,
@@ -108,7 +110,7 @@ pub fn git_clone(
             .map_err(|_| CloneError::other("Impossible de créer le dossier des dépôts.", None))?;
     }
     let mut child = git()
-        .args(["clone", "--depth", "20", "--progress", "--"])
+        .args(["clone", "--progress", "--"])
         .arg(url)
         .arg(dest)
         .stdout(Stdio::null())
@@ -314,9 +316,9 @@ pub fn is_managed_clone(path: &Path) -> bool {
     }
 }
 
-/// Met une copie clonée par Vigie au niveau de sa branche distante
-/// (`fetch --depth 20` puis `reset --hard FETCH_HEAD`) et rend le commit
-/// obtenu (« abc1234 du 2026-12-12 »). Accès réseau, lancé uniquement par
+/// Met une copie clonée par Vigie au niveau de sa branche distante (et
+/// complète son historique s'il était tronqué), puis rend le commit obtenu
+/// (« abc1234 du 2026-12-12 »). Accès réseau, lancé uniquement par
 /// l'utilisateur ; refuse tout dossier qui n'est pas un clone de Vigie, pour
 /// ne jamais écraser le travail de quelqu'un.
 pub fn update_clone(path: &Path) -> Result<String, String> {
@@ -341,7 +343,12 @@ pub fn update_clone(path: &Path) -> Result<String, String> {
             ))
         }
     };
-    run(&["fetch", "--depth", "20", "--quiet", "origin", "HEAD"])?;
+    // Clone superficiel (versions précédentes de Vigie) : on récupère tout
+    // l'historique, sans quoi la recherche de secrets reste partielle.
+    if run(&["rev-parse", "--is-shallow-repository"])? == "true" {
+        run(&["fetch", "--unshallow", "--quiet", "origin"])?;
+    }
+    run(&["fetch", "--quiet", "origin", "HEAD"])?;
     run(&["reset", "--hard", "--quiet", "FETCH_HEAD"])?;
     run(&["log", "-1", "--format=%h du %cs"])
 }
