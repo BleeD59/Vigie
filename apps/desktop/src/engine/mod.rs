@@ -293,6 +293,14 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
 
 /// Rapport d'audit du moteur, construit tant que le code des fichiers est
 /// encore en mémoire (empreintes des constats, cartographie).
+/// Libellé d'un projet dans les rapports : le nom de son dossier.
+fn target_label(root: &Path) -> String {
+    root.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| root.display().to_string())
+}
+
 fn security_audit(
     root: &Path,
     request: &AnalyzeRequest,
@@ -318,7 +326,9 @@ fn security_audit(
         response,
         Options {
             root: Some(root),
-            target: root.display().to_string(),
+            // Nom du dossier (du dépôt pour un clone), pas le chemin complet :
+            // il sert de titre aux rapports HTML, Markdown et SARIF.
+            target: target_label(root),
             generated_at: date::rfc3339(now),
             files_analyzed: request.files.len(),
             phases: None,
@@ -657,6 +667,13 @@ mod tests {
         format!(
             "rule {id} {{\n  meta {{\n    type: security\n    severity: warning\n    message: \"{message}\"\n  }}\n  match js: eval($X)\n}}\n"
         )
+    }
+
+    #[test]
+    fn reports_are_titled_with_the_project_folder() {
+        let clone = Path::new("/data/depots/Vigie");
+        assert_eq!(super::target_label(clone), "Vigie");
+        assert_eq!(super::target_label(Path::new("/")), "/");
     }
 
     #[test]

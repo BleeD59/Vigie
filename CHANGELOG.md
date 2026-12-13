@@ -7,6 +7,16 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Modifié
+- App de bureau : GPUI 0.2.2 → 0.3.0 (+ `gpui_platform`). Disparaissent de
+  l'audit : `grid` (CVE-2026-42199), `async-std`, `rustybuzz`, `zbus_names`,
+  `zvariant`, `paste`, `instant`, `pin-utils`, `proc-macro-error2`,
+  `rustls-pemfile` ; seul `ttf-parser` (non maintenu) reste. L'app compile
+  désormais aussi sous Linux sans correctif.
+- Rapports de l'app titrés avec le nom du projet, plus le chemin complet du
+  clone.
+- Lignes trop longues des workflows et d'un test raccourcies.
+
 ### Corrigé
 - CI des bases : le dump crates.io est lu en flux depuis le disque (colonnes
   utiles seulement) au lieu d'être chargé deux fois en mémoire ; la lecture

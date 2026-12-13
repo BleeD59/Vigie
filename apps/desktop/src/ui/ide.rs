@@ -372,7 +372,7 @@ impl VigieApp {
                 }
             } else if let Some(file) = self.ide().and_then(Ide::active_file) {
                 let handle = file.editor.read(cx).focus_handle(cx);
-                window.focus(&handle);
+                window.focus(&handle, cx);
             }
         }
         cx.notify();
@@ -474,7 +474,7 @@ impl VigieApp {
             editor.update(cx, |area, cx| area.go_to_line(line as usize, cx));
         }
         let handle = editor.read(cx).focus_handle(cx);
-        window.focus(&handle);
+        window.focus(&handle, cx);
         cx.notify();
     }
 
@@ -521,7 +521,7 @@ impl VigieApp {
             ide.reveal.set(true);
             let editor = ide.tabs[ix].editor.clone();
             let handle = editor.read(cx).focus_handle(cx);
-            window.focus(&handle);
+            window.focus(&handle, cx);
         }
         cx.notify();
     }
@@ -762,7 +762,7 @@ impl VigieApp {
                     rows.len(),
                     cx.processor(|app, range: Range<usize>, _, cx| app.explorer_items(range, cx)),
                 )
-                .track_scroll(ide.scroll.clone())
+                .track_scroll(&ide.scroll)
                 .flex_1()
                 .min_h_0()
                 .py(metrics::SPACE_1),
@@ -986,7 +986,7 @@ impl VigieApp {
                         if let Some(editor) = &editor {
                             editor.update(cx, |area, cx| area.go_to_line(line, cx));
                             let handle = editor.read(cx).focus_handle(cx);
-                            window.focus(&handle);
+                            window.focus(&handle, cx);
                         }
                     }))
                     .child(

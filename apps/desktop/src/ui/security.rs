@@ -528,7 +528,7 @@ impl VigieApp {
             };
             match std::fs::write(&path, &bytes) {
                 Ok(()) => {
-                    cx.update(|cx| cx.reveal_path(&path)).ok();
+                    cx.update(|cx| cx.reveal_path(&path));
                 }
                 Err(err) => eprintln!("[audit] écriture de {} : {err}", path.display()),
             }

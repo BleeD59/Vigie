@@ -335,7 +335,12 @@ mod tests {
     #[test]
     fn dependencies_of_ignored_files_are_left_out() {
         let ignore = vigie_engine::report::IgnoreFile::parse(
-            "[[ignore]]\nrule = \"*\"\npath = \"tests/fixtures/**\"\nreason = \"jeux de test\"\nexpires = \"2099-01-01\"\n\n[[ignore]]\nrule = \"vulnerable-dependency\"\npath = \"Cargo.lock\"\nfingerprint = \"abc\"\nreason = \"un constat\"\nexpires = \"2099-01-01\"\n",
+            concat!(
+                "[[ignore]]\nrule = \"*\"\npath = \"tests/fixtures/**\"\n",
+                "reason = \"jeux de test\"\nexpires = \"2099-01-01\"\n\n",
+                "[[ignore]]\nrule = \"vulnerable-dependency\"\npath = \"Cargo.lock\"\n",
+                "fingerprint = \"abc\"\nreason = \"un constat\"\nexpires = \"2099-01-01\"\n",
+            ),
             unix_now(),
         );
         let mut fixture = lodash("4.17.15");

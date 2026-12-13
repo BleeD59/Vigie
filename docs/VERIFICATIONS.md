@@ -141,7 +141,7 @@ Dernières versions relevées le 2026-12-11 par `git ls-remote --tags` sur les d
 | Élément | Vérification | Statut |
 |---|---|---|
 | `grid` 0.18 (CVE-2026-42199), `rustybuzz`, `ttf-parser`, `zbus_names`, `zvariant`, `async-std`, `paste`, `instant`, `pin-utils`, `proc-macro-error2`, `rustls-pemfile` | tous tirés par `gpui` 0.2.2 (`cargo tree -i`) ; aucun n'est utilisé directement par Vigie | ⚠️ restent visibles dans l'audit |
-| `gpui` 0.3.0 | sa résolution ne tire plus `grid`, `rustybuzz`, `zbus` ni `async-std` (lockfile d'essai) ; mais l'API change (≈ 26 erreurs de compilation : `Application::new` retiré au profit d'une plateforme fournie séparément, `Window::focus`, `ShapedLine::paint`, `IntoElement` dérivé…) | 🔜 migration à faire dans une étape dédiée, avec test visuel de l'interface |
+| `gpui` 0.3.0 + `gpui_platform` 0.3.0 | migration faite : plateforme fournie par `gpui_platform::application()`, `Window::focus(&h, cx)`, `ShapedLine::paint(…, TextAlign, None, …)`, `IntoElement` dérivé pour les `Element`, ouverture de fenêtre asynchrone, `Menu::disabled`, `ScrollEvent`. Ne tire plus `grid`, `rustybuzz`, `zbus*`, `zvariant*`, `async-std`, `paste`, `instant`, `pin-utils`, `proc-macro-error2`, `rustls-pemfile` ni `xattr` | ✅ compile aussi sous Linux sans correctif ; reste `ttf-parser` 0.25 (RUSTSEC-2026-0192, non maintenu, tiré par `gpui` et `cosmic-text`/`fontdb`) |
 
 ## Dépendances obsolètes, historique Git complet, DAST dans l'app
 

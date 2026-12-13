@@ -106,7 +106,8 @@ impl VigieApp {
         let comment = cx.new(|cx| CodeArea::new("", "commentaire.txt", cx).plain());
         let focus = cx.focus_handle();
         // Le curseur est tout de suite dans le commentaire.
-        window.focus(&comment.read(cx).focus_handle(cx));
+        let handle = comment.read(cx).focus_handle(cx);
+        window.focus(&handle, cx);
         self.false_positive = Some(FalsePositiveModal {
             title: group.title.clone(),
             rule: group.rule.clone(),

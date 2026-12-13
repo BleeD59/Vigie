@@ -74,7 +74,7 @@ impl VigieApp {
             .unwrap_or_default();
         let command = fix_command(&dep, fix.as_deref(), all);
         let focus = cx.focus_handle();
-        window.focus(&focus);
+        window.focus(&focus, cx);
         self.dependency_modal = Some(DependencyModal {
             dep,
             advisories,

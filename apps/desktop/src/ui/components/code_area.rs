@@ -11,7 +11,7 @@ use gpui::{
     App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, ElementId, ElementInputHandler,
     Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, Font, GlobalElementId, Hsla,
     KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad,
-    Pixels, Point, ScrollWheelEvent, ShapedLine, SharedString, Style, TextRun, UTF16Selection,
+    Pixels, Point, ScrollEvent, ShapedLine, SharedString, Style, TextRun, UTF16Selection,
     UnderlineStyle, Window, actions, div, fill, font, point, prelude::*, px, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
@@ -1431,7 +1431,7 @@ impl CodeArea {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        window.focus(&self.focus_handle);
+        window.focus(&self.focus_handle, cx);
         let Some(offset) = self.offset_for_position(event.position) else {
             return;
         };
@@ -1478,7 +1478,7 @@ impl CodeArea {
         }
     }
 
-    fn on_scroll(&mut self, event: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_scroll(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(layout) = &self.layout else {
             return;
         };
@@ -1725,7 +1725,7 @@ impl Render for CodeArea {
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
-            .on_scroll_wheel(cx.listener(Self::on_scroll))
+            .on_scroll(cx.listener(Self::on_scroll))
             .child(div().flex_1().min_h_0().size_full().child(CodeElement {
                 area: cx.entity(),
                 theme,
@@ -1806,14 +1806,6 @@ struct PrepaintState {
     lines: Vec<PaintedLine>,
     selections: Vec<PaintQuad>,
     cursor: Option<PaintQuad>,
-}
-
-impl IntoElement for CodeElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 fn severity_rank(severity: Severity) -> u8 {
@@ -2150,7 +2142,14 @@ impl Element for CodeElement {
                     }
                     for line in &prepaint.lines {
                         line.text
-                            .paint(point(text_left - scroll_x, line.y), line_height, window, cx)
+                            .paint(
+                                point(text_left - scroll_x, line.y),
+                                line_height,
+                                gpui::TextAlign::Left,
+                                None,
+                                window,
+                                cx,
+                            )
                             .ok();
                     }
                     if let Some(cursor) = prepaint.cursor.take() {
@@ -2176,7 +2175,14 @@ impl Element for CodeElement {
             for line in &prepaint.lines {
                 let x = prepaint.gutter_right - line.number.width;
                 line.number
-                    .paint(point(x, line.y), line_height, window, cx)
+                    .paint(
+                        point(x, line.y),
+                        line_height,
+                        gpui::TextAlign::Left,
+                        None,
+                        window,
+                        cx,
+                    )
                     .ok();
                 if let Some(color) = line.marker {
                     let offset = (line_height - MARKER_SIZE) / 2.;
