@@ -19,7 +19,7 @@ cargo run -p vigie-desktop --release     # optimisé
 cargo test -p vigie-desktop              # tests
 ```
 
-Prérequis macOS : Xcode (compilation des shaders Metal de GPUI). Rust 1.85+.
+Prérequis macOS : Xcode (compilation des shaders Metal de GPUI). Linux : en-têtes X11/Wayland (libxkbcommon, libwayland) et un pilote Vulkan. Rust 1.92+.
 
 ### Application macOS (icône dans le Dock)
 

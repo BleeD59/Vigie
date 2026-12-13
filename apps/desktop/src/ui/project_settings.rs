@@ -158,7 +158,7 @@ impl VigieApp {
                 cx.observe(&input, |_, _, cx| cx.notify()),
             ];
             let handle = input.focus_handle(cx);
-            window.focus(&handle);
+            window.focus(&handle, cx);
             tab.input = Some(input);
         }
         cx.notify();

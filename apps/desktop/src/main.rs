@@ -21,8 +21,8 @@ mod ui;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 use gpui::{
-    App, AppContext, Application, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions,
-    WindowBounds, WindowOptions, actions, px, size,
+    App, AppContext, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowBounds,
+    WindowOptions, actions, px, size,
 };
 
 use crate::ui::VigieApp;
@@ -41,7 +41,7 @@ fn main() {
         headless::Command::Window => {}
     }
 
-    Application::new()
+    gpui_platform::application()
         .with_assets(assets::Assets)
         .run(|cx: &mut App| {
             if let Err(err) = assets::register_fonts(cx) {
@@ -53,7 +53,7 @@ fn main() {
             register_app_menu(cx);
             ui::bind_input_keys(cx);
             // Une seule fenêtre : la fermer quitte l'application.
-            cx.on_window_closed(|cx| cx.quit()).detach();
+            cx.on_window_closed(|cx, _| cx.quit()).detach();
 
             let bounds = Bounds::centered(None, size(px(1360.), px(860.)), cx);
             let options = WindowOptions {
@@ -66,9 +66,17 @@ fn main() {
                 ..Default::default()
             };
 
-            cx.open_window(options, |window, cx| cx.new(|cx| VigieApp::new(window, cx)))
-                .expect("impossible d'ouvrir la fenêtre principale");
-            cx.activate(true);
+            // GPUI 0.3 : l'ouverture de fenêtre est asynchrone.
+            let window =
+                cx.open_window(options, |window, cx| cx.new(|cx| VigieApp::new(window, cx)));
+            cx.spawn(async move |cx| match window.await {
+                Ok(_) => cx.update(|cx| cx.activate(true)),
+                Err(err) => {
+                    eprintln!("vigie: impossible d'ouvrir la fenêtre principale : {err:#}");
+                    cx.update(|cx| cx.quit());
+                }
+            })
+            .detach();
         });
 }
 
@@ -78,5 +86,6 @@ fn register_app_menu(cx: &mut App) {
     cx.set_menus(vec![Menu {
         name: "Vigie".into(),
         items: vec![MenuItem::action("Quitter Vigie", Quit)],
+        disabled: false,
     }]);
 }

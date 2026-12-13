@@ -133,7 +133,8 @@ impl VigieApp {
         let check = rule_check::check(&text, |id| taken.contains(id));
         let (source, subscription) = self.source_area(&text, cx);
         if editing {
-            window.focus(&source.read(cx).focus_handle(cx));
+            let handle = source.read(cx).focus_handle(cx);
+            window.focus(&handle, cx);
         }
         self.rule_editor = Some(RuleEditor {
             kind,
@@ -176,7 +177,8 @@ impl VigieApp {
     fn edit_rule(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
         if let Some(editor) = &mut self.rule_editor {
             editor.editing = true;
-            window.focus(&editor.source.read(cx).focus_handle(cx));
+            let handle = editor.source.read(cx).focus_handle(cx);
+            window.focus(&handle, cx);
             cx.notify();
         }
     }

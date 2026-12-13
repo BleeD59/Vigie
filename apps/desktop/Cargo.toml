@@ -23,7 +23,13 @@ vigie-engine = { path = "../../crates/vigie-engine" }
 # Mise à jour signée des bases (seul accès réseau de l'app, sur clic).
 vigie-update = { path = "../../crates/vigie-update" }
 anyhow = "1"
-gpui = "0.2.2"
+gpui = "0.3.0"
+# Backend de plateforme de GPUI 0.3 (macOS, Windows, Linux), séparé de gpui.
+# Sous Linux, les fonctions `x11`/`wayland` ne sont pas activées : elles
+# tirent zbus (zvariant, zbus_names : avis RustSec « non maintenu »), et
+# l'app de bureau n'est livrée que pour macOS et Windows. Pour un essai
+# local : features = ["x11"].
+gpui_platform = "0.3.0"
 # Dossiers de données et dossier personnel selon le système (`src/paths.rs`).
 directories = "6"
 # Export du rapport en PDF (`src/export.rs`) : même moteur que la CLI.

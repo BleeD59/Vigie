@@ -115,7 +115,7 @@ impl VigieApp {
             _ticker: None,
             _subscription: subscription,
         };
-        window.focus(&modal.focus);
+        window.focus(&modal.focus, cx);
         self.new_project = Some(modal);
         cx.notify();
     }
@@ -155,7 +155,7 @@ impl VigieApp {
                 modal.step = Step::GitUrl;
                 modal.error = None;
                 let handle = modal.url_input.focus_handle(cx);
-                window.focus(&handle);
+                window.focus(&handle, cx);
                 cx.notify();
             }
             Kind::Demo => {
@@ -178,7 +178,7 @@ impl VigieApp {
             }
             modal.step = Step::Choose;
             modal.error = None;
-            window.focus(&modal.focus);
+            window.focus(&modal.focus, cx);
             cx.notify();
         }
     }
