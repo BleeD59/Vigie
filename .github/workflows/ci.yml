@@ -93,6 +93,22 @@ jobs:
         run: |
           cargo run -q -p vigie-cli --locked -- scan . --fail-on error
           cargo run -q -p vigie-cli --locked -- scan . --format sarif -o vigie.sarif --fail-on none
+      - name: OWASP Benchmark for Python (non-régression de la détection)
+        # Suite GPLv3 récupérée au moment du test (non copiée dans le dépôt),
+        # épinglée par commit. Échec si une catégorie perd plus de 0,5 point
+        # par rapport à docs/benchmark/python-baseline.json.
+        env:
+          BENCH_SHA: f1291485808b66e20ddb6b01b10dc71b3df8c8ba
+        run: |
+          bench="$RUNNER_TEMP/benchmarkpython"
+          git init -q "$bench"
+          git -C "$bench" fetch -q --depth 1 https://github.com/OWASP-Benchmark/BenchmarkPython "$BENCH_SHA"
+          git -C "$bench" checkout -q FETCH_HEAD
+          cargo run -q -p vigie-cli --locked -- scan "$bench/testcode" --phases 3 \
+            --format json -o "$RUNNER_TEMP/bench.json" --fail-on none
+          python3 scripts/benchmark/owasp_benchmark.py \
+            --expected "$bench/expectedresults-0.1.csv" --report "$RUNNER_TEMP/bench.json" \
+            --baseline docs/benchmark/python-baseline.json
       - name: Rapport SARIF (artefact)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
