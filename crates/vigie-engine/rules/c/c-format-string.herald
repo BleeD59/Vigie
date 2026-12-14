@@ -1,0 +1,24 @@
+rule c-format-string {
+  meta {
+    type: security
+    severity: error
+    message: "Chaîne de format non constante : si elle vient de l'extérieur, %n et %s permettent de lire ou d'écrire la mémoire (CWE-134) — écris printf(\"%s\", texte)"
+  }
+  match {
+    c, cpp: printf($F)
+    c, cpp: fprintf($S, $F)
+    c, cpp: sprintf($B, $F)
+    c, cpp: snprintf($B, $N, $F)
+    c, cpp: syslog($P, $F)
+    c, cpp: dprintf($D, $F)
+  }
+  when not $F is constant and $F !~ /^\s*(L|u8|u|U)?"/
+  tests {
+    c {
+      "void f(char *msg) { printf(msg); }" => fail
+      "void f(FILE *o, char *msg) { fprintf(o, msg); }" => fail
+      "void f(char *msg) { printf(\"%s\", msg); }" => pass
+      "void f(void) { printf(\"bonjour\\n\"); }" => pass
+    }
+  }
+}

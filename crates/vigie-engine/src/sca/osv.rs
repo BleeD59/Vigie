@@ -59,6 +59,21 @@ pub struct DatabaseSpecific {
     pub severity: Option<String>,
     #[serde(default)]
     pub cwe_ids: Vec<String>,
+    /// Rapports `MAL-` (OpenSSF Malicious Packages) : qui a signalé le paquet.
+    #[serde(
+        default,
+        rename = "malicious-packages-origins",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub origins: Vec<Origin>,
+}
+
+/// Origine d'un rapport de paquet malveillant (`ossf-package-analysis`,
+/// `ghsa-malware`, `socket`…).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Origin {
+    #[serde(default)]
+    pub source: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -111,6 +126,18 @@ impl Vuln {
         std::iter::once(&self.id)
             .chain(&self.aliases)
             .any(|id| id.starts_with("MAL-"))
+    }
+
+    /// Sources d'un rapport de paquet malveillant, sans doublon, dans l'ordre.
+    pub fn malicious_sources(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for o in self.database_specific.iter().flat_map(|d| &d.origins) {
+            let s = o.source.trim();
+            if !s.is_empty() && !out.iter().any(|x| x == s) {
+                out.push(s.to_string());
+            }
+        }
+        out
     }
 
     /// Niveau publié (`database_specific.severity`) en majuscules.

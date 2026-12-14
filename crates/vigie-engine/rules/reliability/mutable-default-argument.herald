@@ -1,0 +1,20 @@
+rule mutable-default-argument {
+  meta {
+    type: quality
+    severity: warning
+    message: "Valeur par défaut mutable ([], {}, set()) : elle est créée une seule fois et partagée entre tous les appels — utilise None puis crée l'objet dans la fonction"
+  }
+  dedupe line
+  lang py {
+    pattern [(default_parameter) (typed_default_parameter)] @match
+    where @match ~ /=\s*(\[|\{|set\(|dict\(|list\(|defaultdict\()/
+  }
+
+  tests {
+    py {
+      "def add(x, items=[]):\n    items.append(x)" => fail
+      "def f(opts: dict = {}):\n    return opts" => fail
+      "def add(x, items=None):\n    items = items or []" => pass
+    }
+  }
+}

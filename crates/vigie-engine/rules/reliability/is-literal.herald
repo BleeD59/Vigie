@@ -1,0 +1,21 @@
+rule is-literal {
+  meta {
+    type: quality
+    severity: error
+    message: "« is » comparé à un littéral : il teste l'identité de l'objet, pas la valeur, et peut être faux pour deux valeurs égales (SyntaxWarning depuis Python 3.8) — utilise == (is reste pour None, True, False)"
+  }
+  dedupe line
+  lang py {
+    pattern (comparison_operator) @match
+    where @match ~ /\bis\s+(not\s+)?(-?\d|["']|[bfru]+["'])/
+  }
+
+  tests {
+    py {
+      "if x is 'admin':\n    pass" => fail
+      "if n is not 0:\n    pass" => fail
+      "if x is None:\n    pass" => pass
+      "if x == 'admin':\n    pass" => pass
+    }
+  }
+}

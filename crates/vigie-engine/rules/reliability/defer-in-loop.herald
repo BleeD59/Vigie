@@ -1,0 +1,18 @@
+rule defer-in-loop {
+  meta {
+    type: quality
+    severity: warning
+    message: "defer dans une boucle : l'appel n'a lieu qu'à la fin de la fonction, les ressources (fichiers, verrous, connexions) s'accumulent à chaque tour — ferme dans la boucle ou extrais une fonction"
+  }
+  dedupe line
+  lang go {
+    pattern (for_statement body: (block (defer_statement) @match))
+  }
+
+  tests {
+    go {
+      "package m\nfunc f(ps []string) {\n\tfor _, p := range ps {\n\t\tf, _ := os.Open(p)\n\t\tdefer f.Close()\n\t}\n}" => fail
+      "package m\nfunc f(p string) {\n\tf, _ := os.Open(p)\n\tdefer f.Close()\n}" => pass
+    }
+  }
+}

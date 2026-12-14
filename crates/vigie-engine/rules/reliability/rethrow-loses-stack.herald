@@ -1,0 +1,18 @@
+rule rethrow-loses-stack {
+  meta {
+    type: quality
+    severity: warning
+    message: "throw ex; relance l'exception en effaçant sa pile d'appels d'origine — écris throw; (ou enveloppe-la dans une nouvelle exception)"
+  }
+  dedupe line
+  lang cs {
+    pattern (catch_clause (catch_declaration name: (identifier) @v) body: (block (throw_statement (identifier) @t) @match) (#eq? @v @t))
+  }
+
+  tests {
+    cs {
+      "class A { void f() { try { g(); } catch (Exception ex) { log(ex); throw ex; } } }" => fail
+      "class A { void f() { try { g(); } catch (Exception ex) { log(ex); throw; } } }" => pass
+    }
+  }
+}

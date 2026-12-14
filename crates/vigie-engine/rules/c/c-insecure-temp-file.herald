@@ -1,0 +1,16 @@
+rule c-insecure-temp-file {
+  meta {
+    type: security
+    severity: warning
+    message: "Nom de fichier temporaire prévisible (tmpnam, tempnam, mktemp) : un autre processus peut créer le fichier avant toi (CWE-377) — utilise mkstemp() ou tmpfile()"
+  }
+  match {
+    c, cpp: /^(tmpnam|tmpnam_r|tempnam|mktemp|_mktemp|_tempnam)$/
+  }
+  tests {
+    c {
+      "void f(void) { char *p = tmpnam(NULL); }" => fail
+      "void f(void) { char t[] = \"/tmp/xXXXXXX\"; int fd = mkstemp(t); }" => pass
+    }
+  }
+}

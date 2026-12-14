@@ -807,3 +807,63 @@ fix = "N'exécutez jamais la réponse : validez-la contre une liste fermée d'ac
 title = "Outil MCP qui lance une commande shell"
 why = "Les arguments d'un outil viennent du modèle : une injection de prompt suffit pour exécuter une commande sur la machine."
 fix = "Passez un tableau d'arguments sans shell et validez chaque valeur contre une liste blanche."
+
+["c-gets"]
+title = "gets() en C"
+why = "gets() lit une ligne sans connaître la taille du tampon : toute entrée trop longue écrase la mémoire voisine. La fonction a été retirée du langage C11."
+fix = "Utilisez fgets(buf, sizeof buf, stdin) et retirez le retour à la ligne final."
+
+["c-unbounded-copy"]
+title = "Copie de chaîne sans limite"
+why = "strcpy, strcat, sprintf et leurs variantes écrivent sans vérifier la taille de la destination. Une source plus longue déborde du tampon."
+fix = "Utilisez snprintf, strlcpy/strlcat ou une copie bornée dont vous vérifiez le résultat."
+
+["c-format-string"]
+title = "Chaîne de format non constante"
+why = "printf et ses variantes interprètent %s, %x ou %n dans leur premier argument. Si ce texte vient de l'extérieur, il permet de lire ou d'écrire la mémoire du programme."
+fix = "Passez toujours un format fixe : printf(\"%s\", texte)."
+
+["c-command-injection"]
+title = "Commande shell construite à l'exécution"
+why = "system() et popen() passent leur texte à un shell. Une entrée non filtrée peut y ajouter ses propres commandes."
+fix = "Lancez le programme avec execve ou posix_spawn et un tableau d'arguments, sans shell."
+
+["c-insecure-temp-file"]
+title = "Nom de fichier temporaire prévisible"
+why = "tmpnam, tempnam et mktemp donnent un nom sans créer le fichier. Un autre processus peut créer ce fichier (ou un lien) avant vous."
+fix = "Utilisez mkstemp() ou tmpfile(), qui créent et ouvrent le fichier en une seule opération."
+
+["c-unbounded-scanf"]
+title = "scanf avec %s sans largeur"
+why = "%s lit un mot de n'importe quelle longueur et l'écrit dans le tampon, qui déborde sur une saisie trop longue."
+fix = "Indiquez une largeur inférieure d'un caractère à la taille du tampon (%15s pour char[16]) ou lisez avec fgets."
+
+["string-reference-equality"]
+title = "Chaînes comparées avec =="
+why = "En Java, == compare les références. Deux chaînes de même texte peuvent être des objets différents : le test échoue au hasard de l'internement."
+fix = "Utilisez \"texte\".equals(variable) ou Objects.equals(a, b)."
+
+["is-literal"]
+title = "« is » comparé à un littéral"
+why = "is teste si deux objets sont le même objet. Deux valeurs égales (chaînes, nombres) peuvent être des objets distincts : le test est faux de façon imprévisible."
+fix = "Comparez les valeurs avec ==. Gardez is pour None, True et False."
+
+["mutable-default-argument"]
+title = "Valeur par défaut mutable"
+why = "La valeur par défaut est créée une seule fois, à la définition de la fonction. Une liste ou un dictionnaire modifié lors d'un appel garde ces modifications aux appels suivants."
+fix = "Mettez None par défaut et créez l'objet dans la fonction : items = [] if items is None else items."
+
+["defer-in-loop"]
+title = "defer dans une boucle"
+why = "Un defer s'exécute à la fin de la fonction, pas à la fin du tour de boucle. Les fichiers, verrous ou connexions ouverts dans la boucle restent ouverts jusqu'au bout."
+fix = "Fermez la ressource dans la boucle, ou mettez le corps de la boucle dans une fonction qui fait le defer."
+
+["rethrow-loses-stack"]
+title = "throw ex; efface la pile d'appels"
+why = "Relancer l'exception par son nom repart de la ligne du throw : la pile d'appels d'origine est perdue, ce qui complique le diagnostic."
+fix = "Écrivez throw; pour relancer la même exception, ou créez une nouvelle exception avec l'originale en InnerException."
+
+["self-assignment"]
+title = "Variable affectée à elle-même"
+why = "x = x ne change rien. C'est presque toujours une faute de frappe, par exemple un this.x = x oublié dans un constructeur."
+fix = "Corrigez la cible de l'affectation (this.champ = paramètre) ou supprimez la ligne."

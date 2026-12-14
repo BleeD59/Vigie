@@ -103,3 +103,15 @@ fn database_round_trip_and_zip_import() {
     assert!(db.lookup("npm", "left-pad", "1.0.0").unwrap().is_empty());
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn malicious_report_sources() {
+    let v = vuln(
+        r#"{"id":"MAL-2025-5345","aliases":["GHSA-cp9p-p4w4-mgj6"],"database_specific":{"malicious-packages-origins":[{"source":"ossf-package-analysis","sha256":"x"},{"source":"ghsa-malware"},{"source":"ossf-package-analysis"}]}}"#,
+    );
+    assert!(v.is_malicious());
+    assert_eq!(
+        v.malicious_sources(),
+        vec!["ossf-package-analysis", "ghsa-malware"]
+    );
+}
