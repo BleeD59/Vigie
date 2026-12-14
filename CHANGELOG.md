@@ -7,6 +7,8 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+## [0.1.0-beta.8] — 2026-12-14
+
 ### Corrigé
 - « Actualiser » (en-tête) : le bouton répond toujours. Projet local ou
   opération réseau en cours : un message dit pourquoi au lieu d'un bouton
