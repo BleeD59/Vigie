@@ -7,6 +7,12 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Corrigé
+- « Actualiser » (en-tête) : le bouton répond toujours. Projet local ou
+  opération réseau en cours : un message dit pourquoi au lieu d'un bouton
+  inerte ; pendant l'actualisation « Actualisation du dépôt… », puis « déjà à
+  jour » ou « mis à jour ». Le message ne suit plus le changement de projet.
+
 ## [0.1.0-beta.7] — 2026-12-14
 
 ### Ajouté

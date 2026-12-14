@@ -159,7 +159,7 @@ pub struct VigieApp {
     /// bases) : l'en-tête n'affiche alors pas « Hors ligne ».
     pub(super) network_activity: Option<SharedString>,
     /// Résultat de la dernière actualisation d'un dépôt cloné.
-    pub(super) last_refresh: Option<SharedString>,
+    pub(super) last_refresh: Option<(PathBuf, SharedString)>,
     /// Tests dynamiques à joindre au prochain audit.
     pub(super) pending_dast: Option<crate::engine::DastRun>,
     /// Formulaire de l'écran « Tests dynamiques ».

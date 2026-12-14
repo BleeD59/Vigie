@@ -206,17 +206,18 @@ impl VigieApp {
             .bg(theme.bg_surface)
             .border_1()
             .border_color(theme.border)
-            .when(remote && network.is_none(), |this| {
-                this.cursor_pointer()
-                    .hover(move |style| style.bg(theme.bg_hover))
-                    .on_click(cx.listener(|app, _, _, cx| app.refresh_clone(cx)))
-            })
+            // Toujours cliquable : quand l'actualisation est impossible, un
+            // message dit pourquoi sous le sélecteur de projet.
+            .cursor_pointer()
+            .hover(move |style| style.bg(theme.bg_hover))
+            .on_click(cx.listener(|app, _, _, cx| app.refresh_clone(cx)))
             .when(!remote || network.is_some(), |this| this.opacity(0.45))
             .tooltip(move |_, cx| {
                 Tooltip::view(
                     if remote {
                         "Actualiser : récupère le dernier commit du dépôt distant (accès réseau), \
-                         puis relance l'audit."
+                         puis relance l'audit. Automatique : Analyse → Paramètres → \
+                         Automatisation."
                     } else {
                         "Projet local : ses fichiers sont lus directement, rien à actualiser."
                     },
@@ -264,12 +265,18 @@ impl VigieApp {
                     .child(refresh)
                     .child(launch),
             )
-            .children(self.last_refresh.clone().map(|text| {
-                div()
-                    .text_size(metrics::TEXT_SM)
-                    .text_color(theme.ink_muted)
-                    .child(text)
-            }))
+            // Message du projet affiché seulement (pas celui d'un autre projet).
+            .children(
+                self.last_refresh
+                    .clone()
+                    .filter(|(path, _)| project.is_some_and(|p| p.path == *path))
+                    .map(|(_, text)| {
+                        div()
+                            .text_size(metrics::TEXT_SM)
+                            .text_color(theme.ink_muted)
+                            .child(text)
+                    }),
+            )
             .into_any_element()
     }
 }

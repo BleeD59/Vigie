@@ -214,13 +214,30 @@ impl VigieApp {
         let Some(project) = self.projects.get(ix) else {
             return;
         };
-        if project.remote.is_none() || self.network_activity.is_some() {
+        let blocked = if project.remote.is_none() {
+            Some(
+                "Projet local : ses fichiers sont lus directement, il n'y a pas de dépôt à \
+                 actualiser. Lance un audit après tes modifications."
+                    .to_owned(),
+            )
+        } else {
+            self.network_activity
+                .as_ref()
+                .map(|activity| format!("Patiente : opération réseau en cours ({activity})."))
+        };
+        if let Some(reason) = blocked {
+            if !scheduled {
+                self.last_refresh = Some((project.path.clone(), reason.into()));
+                cx.notify();
+            }
             return;
         }
         if self.is_analyzing(&project.path) {
             if !scheduled {
-                self.last_refresh =
-                    Some("Analyse en cours : actualisation à relancer ensuite.".into());
+                self.last_refresh = Some((
+                    project.path.clone(),
+                    "Analyse en cours : actualisation à relancer ensuite.".into(),
+                ));
                 cx.notify();
             }
             return;
@@ -234,6 +251,7 @@ impl VigieApp {
         });
         if !scheduled {
             self.settings.message = None;
+            self.last_refresh = Some((path.clone(), "Actualisation du dépôt…".into()));
         }
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -254,8 +272,12 @@ impl VigieApp {
                 match (result, ix) {
                     (Ok((commit, changed)), Some(ix)) => {
                         if !scheduled || ix == app.selected_project {
-                            app.last_refresh =
-                                Some(format!("Dépôt mis à jour : commit {commit}").into());
+                            let text = if changed {
+                                format!("Dépôt mis à jour : commit {commit}")
+                            } else {
+                                format!("Dépôt déjà à jour : commit {commit}")
+                            };
+                            app.last_refresh = Some((path.clone(), text.into()));
                         }
                         if !scheduled {
                             app.queue_analysis(ix, cx);
@@ -266,7 +288,7 @@ impl VigieApp {
                     (Err(e), _) => {
                         log::warn!("actualisation de {} : {e}", path.display());
                         if !scheduled {
-                            app.last_refresh = Some(e.into());
+                            app.last_refresh = Some((path.clone(), e.into()));
                         }
                     }
                     (Ok(_), None) => {}
