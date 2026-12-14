@@ -20,6 +20,11 @@ pub const DESER: Kinds = 1 << 8;
 pub const TRUST: Kinds = 1 << 9;
 /// Aléa non cryptographique (passe « aléa faible », sources `random.*`).
 pub const WEAKRAND: Kinds = 1 << 10;
+/// Requête sortante vers une adresse choisie par l'attaquant (SSRF).
+pub const SSRF: Kinds = 1 << 11;
+/// Objet de requête NoSQL (MongoDB) venu de l'entrée : opérateurs `$ne`,
+/// `$where`… Une conversion en chaîne neutralise.
+pub const NOSQL: Kinds = 1 << 12;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Const {

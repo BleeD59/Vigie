@@ -4,7 +4,9 @@
 use tree_sitter::Node;
 
 use super::interp::{Env, Interp};
-use super::value::{CLEAN, Const, TRUST, Val, WEAKRAND, XSS, join, join_flow};
+use crate::builtins::security::flow::value::{
+    CLEAN, Const, TRUST, Val, WEAKRAND, XSS, join, join_flow,
+};
 
 /// Nom de variable ou de clé qui désigne un secret.
 fn sensitive(name: &str) -> bool {

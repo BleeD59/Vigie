@@ -4,9 +4,9 @@ use std::collections::HashMap;
 
 use tree_sitter::{Node, Tree};
 
-use super::Found;
-use super::summary::Context;
-use super::value::{Kinds, Val};
+use crate::builtins::security::flow::Found;
+use crate::builtins::security::flow::summary::Context;
+use crate::builtins::security::flow::value::{Kinds, Val};
 
 /// Profondeur maximale d'analyse à l'appel (fonction appelant une fonction…).
 const MAX_DEPTH: usize = 4;
@@ -96,10 +96,10 @@ impl<'t> Interp<'t> {
                 .fold(None, |acc: Option<Val>, v| {
                     Some(match acc {
                         None => v.clone(),
-                        Some(a) => super::value::join(&a, v),
+                        Some(a) => crate::builtins::security::flow::value::join(&a, v),
                     })
                 })
-                .unwrap_or(super::value::CLEAN),
+                .unwrap_or(crate::builtins::security::flow::value::CLEAN),
         )
     }
 
@@ -189,7 +189,11 @@ fn by_name<'t>(all: &[Node<'t>], src: &[u8]) -> HashMap<String, Node<'t>> {
 
 /// Analyse un fichier Python : le module, puis chaque fonction prise
 /// isolément (paramètres non souillés, sauf `request`).
-pub(super) fn analyze(code: &str, tree: &Tree, ext: Option<Context>) -> Vec<Found> {
+pub(in crate::builtins::security::flow) fn analyze(
+    code: &str,
+    tree: &Tree,
+    ext: Option<Context>,
+) -> Vec<Found> {
     let src = code.as_bytes();
     let root = tree.root_node();
     let mut all = Vec::new();

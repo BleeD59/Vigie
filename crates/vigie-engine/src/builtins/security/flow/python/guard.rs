@@ -9,7 +9,9 @@
 use tree_sitter::Node;
 
 use super::interp::{Env, Interp};
-use super::value::{CLEAN, CMD, Const, Kinds, LDAP, PATH, REDIRECT, SQL, Val, XPATH, XSS};
+use crate::builtins::security::flow::value::{
+    CLEAN, CMD, Const, Kinds, LDAP, PATH, REDIRECT, SQL, Val, XPATH, XSS,
+};
 
 /// Variable porteuse de l'origine d'un résultat d'urlparse : `@origin:u` → `x`.
 pub(super) fn origin_key(var: &str) -> String {
@@ -299,7 +301,7 @@ fn combined(facts: &[Fact]) -> Kinds {
         .iter()
         .all(|f| facts.contains(f));
     if literal {
-        kinds |= super::value::CODE | XPATH | SQL;
+        kinds |= crate::builtins::security::flow::value::CODE | XPATH | SQL;
     }
     kinds
 }

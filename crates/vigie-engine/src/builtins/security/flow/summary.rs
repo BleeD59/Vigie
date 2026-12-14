@@ -15,10 +15,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use rayon::prelude::*;
-use tree_sitter::Node;
 
-use super::interp::{Env, Interp, collect_funcs};
-use super::value::{CLEAN, Kinds, Val};
+use super::value::Kinds;
 use crate::language::Language;
 use crate::types::FileInput;
 
@@ -172,12 +170,18 @@ impl Summaries {
         self.id
     }
 
-    /// Résumé d'un appel : `full` est le nom tel qu'écrit (`helpers.m.f`,
+    /// Résumé d'un appel (`lang` : `py` ou `js`) : `full` est le nom tel qu'écrit (`helpers.m.f`,
     /// `obj.methode`, `f`), `caller` le module appelant. Parmi plusieurs
     /// candidats, les plus proches de l'appelant (même paquet) l'emportent ;
     /// il faut alors qu'ils aient tous le même résumé.
-    pub(super) fn lookup(&self, full: &str, method: &str, caller: &str) -> Option<Summary> {
-        let candidates = self.by_name.get(method)?;
+    pub(super) fn lookup(
+        &self,
+        lang: &str,
+        full: &str,
+        method: &str,
+        caller: &str,
+    ) -> Option<Summary> {
+        let candidates = self.by_name.get(&format!("{lang}:{method}"))?;
         let qualified: Vec<&(String, Summary)> = candidates
             .iter()
             .filter(|(q, _)| q == full || q.ends_with(&format!(".{full}")))
@@ -210,94 +214,47 @@ fn shared_prefix(a: &str, b: &str) -> usize {
         .count()
 }
 
-/// Nom de module d'un fichier : `pkg/sub/mod.py` → `pkg.sub.mod`.
-fn module_name(path: &str) -> String {
-    let p = path.trim_start_matches("./").trim_end_matches(".py");
-    let p = p.strip_suffix("/__init__").unwrap_or(p);
+/// Nom de module d'un fichier : `pkg/sub/mod.py` → `pkg.sub.mod`,
+/// `src/lib/util.ts` → `src.lib.util` (`__init__`/`index` : le dossier).
+pub(super) fn module_name(path: &str) -> String {
+    let p = path.trim_start_matches("./");
+    let p = p
+        .rsplit_once('.')
+        .filter(|(_, ext)| !ext.contains('/'))
+        .map_or(p, |(stem, _)| stem);
+    let p = p
+        .strip_suffix("/__init__")
+        .or_else(|| p.strip_suffix("/index"))
+        .unwrap_or(p);
     p.replace(['/', '\\'], ".")
 }
 
-/// Classe qui contient directement une fonction (méthode), le cas échéant.
-fn class_of<'t>(f: Node<'t>, src: &'t [u8]) -> Option<&'t str> {
-    let mut n = f.parent()?;
-    if n.kind() == "decorated_definition" {
-        n = n.parent()?;
-    }
-    if n.kind() == "block" {
-        n = n.parent()?;
-    }
-    (n.kind() == "class_definition")
-        .then(|| n.child_by_field_name("name"))
-        .flatten()
-        .and_then(|name| name.utf8_text(src).ok())
-}
+/// Résumés d'un fichier : (nom court, nom qualifié, résumé).
+pub(super) type FileSummaries = Vec<(String, String, Summary)>;
 
-/// Classes du fichier : l'objet construit porte ce qu'on passe au
-/// constructeur (`Wrapper(request)` garde la requête).
-fn classes(root: Node, src: &[u8], module: &str) -> Vec<(String, String, Summary)> {
-    let mut out = Vec::new();
-    let mut stack = vec![root];
-    while let Some(n) = stack.pop() {
-        if n.kind() == "class_definition"
-            && let Some(name) = n
-                .child_by_field_name("name")
-                .and_then(|x| x.utf8_text(src).ok())
-        {
-            let summary = Summary {
-                ret: Ret::Propagate(0),
-                params: Vec::new(),
-                deps: 0,
-                sinks: Vec::new(),
-                ctor: true,
-            };
-            out.push((name.to_string(), format!("{module}.{name}"), summary));
-        }
-        let mut c = n.walk();
-        stack.extend(n.named_children(&mut c));
-    }
-    out
-}
-
-/// Résumés des fonctions d'un fichier.
-fn summarize_file(path: &str, code: &str) -> Vec<(String, String, Summary)> {
-    let Some(tree) = crate::parser::parse(code, Language::Python) else {
-        return Vec::new();
-    };
-    let src = code.as_bytes();
-    let module = module_name(path);
-    let mut all = Vec::new();
-    collect_funcs(tree.root_node(), &mut all);
-    let mut it = Interp::new(src, &all, false);
-    let mut out = classes(tree.root_node(), src, &module);
-    for f in &all {
-        let Some(name) = f
-            .child_by_field_name("name")
-            .and_then(|n| n.utf8_text(src).ok())
-        else {
-            continue;
-        };
-        let qualified = match class_of(*f, src) {
-            Some(class) => format!("{module}.{class}.{name}"),
-            None => format!("{module}.{name}"),
-        };
-        out.push((name.to_string(), qualified, it.summarize(*f)));
-    }
-    out
-}
-
-/// Résumés de toutes les fonctions Python du projet.
+/// Résumés de toutes les fonctions du projet (Python, JavaScript/TypeScript).
 pub fn summarize(files: &[FileInput]) -> Option<Arc<Summaries>> {
-    let per_file: Vec<Vec<(String, String, Summary)>> = files
+    let per_file: Vec<(&str, FileSummaries)> = files
         .par_iter()
-        .filter(|f| Language::from_path(&f.path) == Some(Language::Python))
-        .map(|f| summarize_file(&f.path, &f.code))
+        .filter_map(|f| match Language::from_path(&f.path)? {
+            Language::Python => Some(("py", super::python::summarize_file(&f.path, &f.code))),
+            lang @ (Language::JavaScript | Language::TypeScript) => {
+                Some(("js", super::js::summarize_file(&f.path, &f.code, lang)))
+            }
+            _ => None,
+        })
         .collect();
     if per_file.is_empty() {
         return None;
     }
     let mut by_name: HashMap<String, Vec<(String, Summary)>> = HashMap::new();
-    for (name, qualified, summary) in per_file.into_iter().flatten() {
-        by_name.entry(name).or_default().push((qualified, summary));
+    for (lang, entries) in per_file {
+        for (name, qualified, summary) in entries {
+            by_name
+                .entry(format!("{lang}:{name}"))
+                .or_default()
+                .push((qualified, summary));
+        }
     }
     Some(Arc::new(Summaries {
         id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
@@ -305,73 +262,10 @@ pub fn summarize(files: &[FileInput]) -> Option<Arc<Summaries>> {
     }))
 }
 
-/// Au-delà, les paramètres sont sondés ensemble (résumé moins fin).
-const MAX_PROBED_PARAMS: usize = 12;
-
-impl<'t> Interp<'t> {
-    /// Analyse une fonction avec les paramètres `tainted` souillés, les autres
-    /// propres ; renvoie sa valeur de retour et les flux qu'elle atteint.
-    fn probe(
-        &mut self,
-        f: Node<'t>,
-        params: &[String],
-        tainted: &dyn Fn(usize) -> bool,
-    ) -> (Val, Kinds) {
-        let mut env = Env::new();
-        for (i, p) in params.iter().enumerate() {
-            // Un paramètre `request` reste l'objet requête (ses membres sont
-            // des sources ; le passer tel quel à une bibliothèque ne propage
-            // rien).
-            if p != "request" {
-                env.insert(p.clone(), if tainted(i) { Val::source() } else { CLEAN });
-            }
-        }
-        let before = self.found.len();
-        let ret = self.run_function(f, env).unwrap_or(CLEAN);
-        let kinds = self
-            .found
-            .drain(before..)
-            .fold(0, |k, found| k | found.kind);
-        (ret, kinds)
-    }
-
-    fn summarize(&mut self, f: Node<'t>) -> Summary {
-        let params = self.params(f);
-        let (clean, sinks_clean) = self.probe(f, &params, &|_| false);
-        let (tainted, sinks_all) = self.probe(f, &params, &|_| true);
-        let mut deps = 0u64;
-        let mut sinks = vec![0; params.len()];
-        if params.len() <= MAX_PROBED_PARAMS {
-            for (i, slot) in sinks.iter_mut().enumerate() {
-                let (ret, kinds) = self.probe(f, &params, &|j| j == i);
-                if ret.is_tainted() {
-                    deps |= 1 << i;
-                }
-                *slot = kinds & !sinks_clean;
-            }
-        } else if tainted.is_tainted() {
-            deps = u64::MAX;
-            sinks.fill(sinks_all & !sinks_clean);
-        }
-        let ret = match (clean.flat(), tainted.flat()) {
-            (Val::Taint(m), _) => Ret::Source(m),
-            (_, Val::Taint(m)) => Ret::Propagate(m),
-            _ => Ret::Clean,
-        };
-        Summary {
-            ret,
-            params,
-            deps,
-            sinks,
-            ctor: false,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::builtins::security::pyflow::{COMMAND, XSS_FLOW, check};
+    use crate::builtins::security::flow::{COMMAND, XSS_FLOW, check};
 
     fn file(path: &str, code: &str) -> FileInput {
         FileInput {
@@ -381,12 +275,12 @@ mod tests {
     }
 
     /// Constats de `main.py` avec les résumés du projet.
-    fn scan(helpers: &str, main: &str, flow: &crate::builtins::security::pyflow::Flow) -> usize {
+    fn scan(helpers: &str, main: &str, flow: &crate::builtins::security::flow::Flow) -> usize {
         let files = vec![file("app/helpers.py", helpers), file("app/main.py", main)];
         let sums = summarize(&files);
         let tree = crate::parser::parse(main, Language::Python);
         with_summaries(sums, "app/main.py", || {
-            check(main, tree.as_ref(), flow).len()
+            check(main, tree.as_ref(), Language::Python, flow).len()
         })
     }
 
@@ -440,7 +334,7 @@ mod tests {
         let tree = crate::parser::parse(&main, Language::Python);
         let n = |path: &str| {
             with_summaries(sums.clone(), path, || {
-                check(&main, tree.as_ref(), &COMMAND).len()
+                check(&main, tree.as_ref(), Language::Python, &COMMAND).len()
             })
         };
         assert_eq!(n("bad/views.py"), 1);

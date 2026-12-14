@@ -1,0 +1,8 @@
+rule taint-nosql-injection {
+  meta {
+    type: security
+    severity: error
+    message: "Injection NoSQL : un objet venu de la requête est passé tel quel à une requête MongoDB — un attaquant peut envoyer {\"$ne\": null} et contourner le filtre ; convertis la valeur (String(x)) ou valide son type avant la requête"
+  }
+  use taint_nosql_injection
+}

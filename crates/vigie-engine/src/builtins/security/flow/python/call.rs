@@ -6,8 +6,10 @@ use tree_sitter::Node;
 use super::containers::string_method;
 use super::interp::{Env, Interp};
 use super::sinks::{HTML_SINKS, Site, is_weak_random};
-use super::summary::{Ret, Summary};
-use super::value::{CLEAN, CMD, Kinds, LDAP, PATH, Val, WEAKRAND, XSS, join_flow};
+use crate::builtins::security::flow::summary::{Ret, Summary};
+use crate::builtins::security::flow::value::{
+    CLEAN, CMD, Kinds, LDAP, PATH, Val, WEAKRAND, XSS, join_flow,
+};
 
 /// Arguments évalués d'un appel.
 pub(super) struct Args<'t> {
@@ -310,7 +312,7 @@ impl<'t> Interp<'t> {
             return None;
         }
         let ext = self.ext.as_ref()?;
-        let summary = ext.sums.lookup(c.full, c.method, &ext.module)?;
+        let summary = ext.sums.lookup("py", c.full, c.method, &ext.module)?;
         if summary.ctor {
             // L'objet construit garde tout ce qu'on lui passe.
             return Some(c.args.all());
@@ -399,15 +401,22 @@ impl<'t> Interp<'t> {
     }
 }
 
-/// Valeur d'un membre de l'objet requête : souillée, sauf ce qui décrit la
-/// requête elle-même côté serveur (chemin, hôte validé) : sans danger pour
-/// une redirection, qui reste sur le site.
+/// Valeur d'un membre de l'objet requête : seules les données envoyées par le
+/// client sont souillées ; le chemin et l'hôte validé restent sur le site
+/// (sans danger pour une redirection).
 pub(super) fn request_member(member: &str) -> Val {
+    use crate::builtins::security::flow::value::REDIRECT;
     match member {
-        "is_secure" | "is_ajax" | "method" | "scheme" => CLEAN,
         "path" | "path_info" | "get_full_path" | "get_full_path_info" | "get_host"
-        | "build_absolute_uri" | "get_port" => Val::source().sanitize(super::value::REDIRECT),
-        _ => Val::source(),
+        | "build_absolute_uri" | "get_port" => Val::source().sanitize(REDIRECT),
+        "args" | "form" | "values" | "json" | "data" | "cookies" | "headers" | "files"
+        | "get_json" | "get_data" | "query_string" | "stream" | "environ" | "full_path" | "url"
+        | "base_url" | "host" | "host_url" | "url_root" | "view_args" | "GET" | "POST"
+        | "COOKIES" | "META" | "body" | "FILES" | "query_params" | "content_type"
+        | "authorization" | "referrer" | "user_agent" | "remote_addr" | "query" | "match_info"
+        | "path_params" | "query_args" | "form_data" => Val::source(),
+        // Posés par le serveur : utilisateur authentifié, session, méthode…
+        _ => CLEAN,
     }
 }
 

@@ -1,4 +1,5 @@
-//! Analyse de flux de données (taint) pour Python, sur l'arbre syntaxique.
+//! Analyse de flux de données (taint) sur l'arbre syntaxique : Python
+//! (`python`), JavaScript et TypeScript (`js`).
 //!
 //! Un interprète abstrait parcourt chaque fonction dans l'ordre des
 //! instructions : la dernière affectation l'emporte, les éléments des listes,
@@ -22,17 +23,10 @@
 //! (tous les paramètres sont souillés ou aucun) ; un nom de méthode partagé
 //! par des classes aux comportements différents n'est pas résolu.
 
-mod call;
-mod cond;
-mod containers;
-mod control;
-mod expr;
-mod guard;
-mod interp;
-mod sinks;
-mod stmt;
-mod summary;
-mod value;
+mod js;
+mod python;
+pub(crate) mod summary;
+pub(crate) mod value;
 
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
@@ -41,10 +35,13 @@ use std::hash::{Hash, Hasher};
 use tree_sitter::Tree;
 
 use crate::category::Category;
+use crate::language::Language;
 use crate::types::{Issue, Severity};
 pub use summary::{Summaries, summarize, with_summaries};
 pub use value::Kinds;
-use value::{CMD, CODE, DESER, LDAP, PATH, REDIRECT, SQL, TRUST, WEAKRAND, XPATH, XSS};
+use value::{
+    CMD, CODE, DESER, LDAP, NOSQL, PATH, REDIRECT, SQL, SSRF, TRUST, WEAKRAND, XPATH, XSS,
+};
 
 /// Un flux et la règle qui le signale.
 pub struct Flow {
@@ -126,12 +123,27 @@ pub const WEAK_RANDOM: Flow = Flow {
           token_hex) ou random.SystemRandom",
 };
 
+pub const SSRF_FLOW: Flow = Flow {
+    kind: SSRF,
+    rule: "taint-ssrf",
+    msg: "SSRF : une entrée non fiable choisit l'adresse d'une requête sortante (fetch, axios, \
+          requests) — un attaquant peut viser le réseau interne ou les métadonnées du cloud ; \
+          fixe l'hôte dans le code ou vérifie-le contre une liste autorisée",
+};
+pub const NOSQL_INJECTION: Flow = Flow {
+    kind: NOSQL,
+    rule: "taint-nosql-injection",
+    msg: "Injection NoSQL : un objet venu de la requête est passé tel quel à une requête MongoDB \
+          — un attaquant peut envoyer {\"$ne\": null} et contourner le filtre ; convertis la \
+          valeur (String(x)) ou valide son type avant la requête",
+};
+
 /// Constat brut : flux, ligne et colonne (base 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-struct Found {
-    kind: Kinds,
-    line: usize,
-    column: usize,
+pub(crate) struct Found {
+    pub kind: Kinds,
+    pub line: usize,
+    pub column: usize,
 }
 
 thread_local! {
@@ -145,14 +157,15 @@ fn fingerprint(code: &str) -> u64 {
     h.finish()
 }
 
-fn all_found(code: &str, tree: &Tree) -> Vec<Found> {
+fn all_found(code: &str, tree: &Tree, lang: Language) -> Vec<Found> {
     let ext = summary::current();
     // Les résumés du projet et le module changent le résultat : ils font
     // partie de la clé.
     let key = fingerprint(code)
         ^ ext
             .as_ref()
-            .map_or(0, |c| fingerprint(&c.module) ^ c.sums.id().rotate_left(32));
+            .map_or(0, |c| fingerprint(&c.module) ^ c.sums.id().rotate_left(32))
+        ^ (lang as u64).rotate_left(48);
     if let Some(found) = CACHE.with_borrow(|c| {
         c.as_ref()
             .filter(|(k, _)| *k == key)
@@ -160,17 +173,21 @@ fn all_found(code: &str, tree: &Tree) -> Vec<Found> {
     }) {
         return found;
     }
-    let found = interp::analyze(code, tree, ext);
+    let found = match lang {
+        Language::Python => python::analyze(code, tree, ext),
+        Language::JavaScript | Language::TypeScript => js::analyze(code, tree, ext),
+        _ => Vec::new(),
+    };
     CACHE.with_borrow_mut(|c| *c = Some((key, found.clone())));
     found
 }
 
-/// Constats Python d'un flux.
-pub fn check(code: &str, tree: Option<&Tree>, flow: &Flow) -> Vec<Issue> {
+/// Constats d'un flux (Python, JavaScript, TypeScript).
+pub fn check(code: &str, tree: Option<&Tree>, lang: Language, flow: &Flow) -> Vec<Issue> {
     let Some(tree) = tree else {
         return Vec::new();
     };
-    all_found(code, tree)
+    all_found(code, tree, lang)
         .into_iter()
         .filter(|f| f.kind == flow.kind)
         .map(|f| Issue {
@@ -183,6 +200,3 @@ pub fn check(code: &str, tree: Option<&Tree>, flow: &Flow) -> Vec<Issue> {
         })
         .collect()
 }
-
-#[cfg(test)]
-mod tests;

@@ -228,7 +228,7 @@ fn run(
 
     let (per_file, cross) = tokio::task::block_in_place(|| {
         // Résumés des fonctions Python : suivi des données d'un fichier à l'autre.
-        let py = builtins::security::pyflow::summarize(&req.files);
+        let py = builtins::security::flow::summarize(&req.files);
         let computed: Vec<(Symbols, Vec<Issue>)> = req
             .files
             .par_iter()
@@ -238,7 +238,7 @@ fn run(
                 if over_budget() {
                     return (None, Vec::new());
                 }
-                builtins::security::pyflow::with_summaries(py.clone(), &f.path, || {
+                builtins::security::flow::with_summaries(py.clone(), &f.path, || {
                     analyze_file(f, compiled.as_ref(), config, on_file)
                 })
             })

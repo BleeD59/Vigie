@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use tree_sitter::Node;
 
 use super::interp::{Env, Interp};
-use super::value::{CLEAN, Const, Val, join, join_flow};
+use crate::builtins::security::flow::value::{CLEAN, Const, Val, join, join_flow};
 
 /// Interpréteurs reconnus dans une liste d'arguments de commande.
 const SHELLS: &[&str] = &[
@@ -387,7 +387,10 @@ fn fixed_target(prefix: Option<&str>, v: Val) -> Val {
                 .is_some_and(|(_, rest)| rest.contains('/'))
     });
     if fixed {
-        v.sanitize(super::value::REDIRECT)
+        v.sanitize(
+            crate::builtins::security::flow::value::REDIRECT
+                | crate::builtins::security::flow::value::SSRF,
+        )
     } else {
         v
     }
