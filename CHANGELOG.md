@@ -7,6 +7,8 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+## [0.1.0-beta.9] — 2026-12-15
+
 ### Ajouté
 - Dépendances vulnérables : atteignabilité au niveau de l'import. Pour une dépendance
   directe (npm, PyPI, crates.io, Go), le relevé indique si le paquet est importé par le
