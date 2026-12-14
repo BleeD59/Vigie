@@ -1,11 +1,11 @@
-use super::*;
+use crate::builtins::security::flow::*;
 
 fn found(code: &str, flow: &Flow) -> usize {
     let mut p = tree_sitter::Parser::new();
     p.set_language(&crate::language::Language::Python.tree_sitter())
         .unwrap();
     let t = p.parse(code, None).unwrap();
-    check(code, Some(&t), flow).len()
+    check(code, Some(&t), crate::language::Language::Python, flow).len()
 }
 
 fn route(body: &str) -> String {
@@ -468,4 +468,26 @@ fn explicit_validators_clean_their_argument() {
     let email =
         "e = request.POST['e']\nif not is_valid_email(e):\n    return 'no'\nos.system('mail ' + e)";
     assert_eq!(found(&route(email), &COMMAND), 0);
+}
+
+#[test]
+fn outbound_requests() {
+    assert_eq!(
+        found(&route("r = requests.get(request.args['url'])"), &SSRF_FLOW),
+        1
+    );
+    assert_eq!(
+        found(
+            &route("r = requests.get(f\"https://api.example.org/u/{request.args['id']}\")"),
+            &SSRF_FLOW
+        ),
+        0
+    );
+    assert_eq!(
+        found(
+            &route("r = urllib.request.urlopen(request.form['u'])"),
+            &SSRF_FLOW
+        ),
+        1
+    );
 }

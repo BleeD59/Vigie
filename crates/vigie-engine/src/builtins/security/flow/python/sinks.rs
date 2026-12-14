@@ -4,8 +4,8 @@ use tree_sitter::Node;
 
 use super::call::Args;
 use super::interp::Interp;
-use super::value::{
-    CLEAN, CMD, CODE, Const, DESER, Kinds, LDAP, PATH, REDIRECT, SQL, TRUST, Val, XPATH, XSS,
+use crate::builtins::security::flow::value::{
+    CLEAN, CMD, CODE, Const, DESER, Kinds, LDAP, PATH, REDIRECT, SQL, SSRF, TRUST, Val, XPATH, XSS,
 };
 
 const PATH_FUNCS: &[&str] = &[
@@ -152,6 +152,28 @@ fn command_target(s: &Site) -> Option<Target> {
     Some(Some((CMD, if hit { cmd.flat() } else { CLEAN })))
 }
 
+/// Requêtes sortantes vers une adresse (SSRF) : requests, httpx, urllib.
+fn outbound_target(s: &Site) -> Option<Target> {
+    let verbs = matches!(
+        s.method,
+        "get" | "post" | "put" | "patch" | "delete" | "head" | "options"
+    );
+    let client = matches!(s.full.split('.').next(), Some("requests" | "httpx"));
+    if client && verbs {
+        return Some(Some((SSRF, s.args.arg(0, "url"))));
+    }
+    if client && s.method == "request" {
+        return Some(Some((SSRF, s.args.arg(1, "url"))));
+    }
+    if matches!(
+        s.full,
+        "urllib.request.urlopen" | "urlopen" | "urllib.request.Request" | "urllib.urlopen"
+    ) {
+        return Some(Some((SSRF, s.args.arg(0, "url"))));
+    }
+    None
+}
+
 /// eval/exec et requêtes SQL.
 fn code_sql_target(s: &Site) -> Option<Target> {
     if matches!(
@@ -243,6 +265,7 @@ impl<'t> Interp<'t> {
         let target = command_target(s)
             .or_else(|| code_sql_target(s))
             .or_else(|| file_target(s))
+            .or_else(|| outbound_target(s))
             .or_else(|| query_target(s))
             .or_else(|| self.web_target(s));
         match target {

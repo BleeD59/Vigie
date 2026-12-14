@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::interp::{Env, Interp};
 use super::stmt::merge;
-use super::value::CLEAN;
+use crate::builtins::security::flow::value::CLEAN;
 
 /// Premier bloc enfant d'une clause (`except …:`, `finally:`).
 fn first_block(cl: Node) -> Option<Node> {

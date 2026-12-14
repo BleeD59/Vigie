@@ -58,5 +58,21 @@ Faux positifs restants : `no_eval` et `unsafe_deserialization` signalent tout ap
 `eval`/`exec`/`pickle.loads`, même sur une constante (règles de vigilance, voulues) ;
 `xxe` signale la configuration dangereuse du parseur même quand le XML lu est fixe.
 Aucun faux positif ni faux négatif des règles de flux (`taint-*`) sur cette version du
-Benchmark. Contrôle hors Benchmark (14/12/2026) : Django (framework complet) 0 constat de
-flux, vulpy 6 (dont 4 failles voulues de la version « bad »), PyGoat 15 (labs vulnérables).
+Benchmark.
+
+## Contrôle hors Benchmark
+
+Il n'existe pas d'OWASP Benchmark pour JavaScript : le moteur est contrôlé sur des
+applications connues, volontairement vulnérables ou non (constats `taint-*`, hors tests).
+
+| Projet | Langage | Constats de flux | Commentaire |
+|---|---|---|---|
+| Django | Python | 0 | framework, pas de faille attendue |
+| Flask | Python | 0 | framework, pas de faille attendue |
+| Express | JS | 0 | framework, pas de faille attendue |
+| parse-server | JS | 1 | client OAuth (adresse issue de la configuration) |
+| vulpy | Python | 6 | SQL ×3, fichier, session, aléa (version « bad » surtout) |
+| PyGoat | Python | 15 | labs : commande, eval, SQL, désérialisation, SSRF… |
+| NodeGoat | JS | 7 | eval ×3, NoSQL, redirection, SSRF |
+| DVNA | JS | 4 | SQL, commande, redirection, désérialisation |
+| OWASP Juice Shop | TS | 15 | SQL (login, recherche), NoSQL (avis), SSRF, fichiers, XSS |

@@ -72,6 +72,16 @@ title = "Entrée utilisateur stockée en session sans contrôle"
 why = "Une valeur reçue de l'extérieur est placée en session. Le reste de l'application la croira sûre alors qu'elle n'a jamais été vérifiée."
 fix = "Validez la valeur (type, format, liste de valeurs permises) avant de la mettre en session."
 
+["taint-ssrf"]
+title = "Requête sortante vers une adresse choisie par l'utilisateur (SSRF)"
+why = "Une valeur reçue de l'extérieur fixe l'adresse d'une requête que le serveur envoie lui-même. Un attaquant peut viser le réseau interne, un service d'administration ou les métadonnées du cloud."
+fix = "Fixez l'hôte dans le code et ne laissez varier que le chemin, ou vérifiez l'hôte contre une liste autorisée avant d'envoyer la requête."
+
+["taint-nosql-injection"]
+title = "Objet de la requête dans une requête MongoDB (injection NoSQL)"
+why = "Un champ du corps ou de l'URL est passé tel quel à find/findOne. Le client peut y mettre un objet comme {\"$ne\": null} et contourner le filtre (connexion sans mot de passe, lecture d'autres comptes)."
+fix = "Convertissez la valeur en chaîne (String(x)) ou validez son type avant la requête, ou utilisez mongo-sanitize."
+
 ["taint-weak-random"]
 title = "Jeton ou cookie créé avec un aléa prévisible"
 why = "Une valeur du module random sert de jeton, de cookie ou de valeur de session. Ce générateur n'est pas cryptographique : ses sorties peuvent être devinées."

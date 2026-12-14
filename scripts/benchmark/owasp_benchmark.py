@@ -56,6 +56,8 @@ RULE_CWE: dict[str, int] = {
     "taint-deserialization": 502,
     "taint-trust-boundary": 501,
     "taint-weak-random": 330,
+    "taint-ssrf": 918,
+    "taint-nosql-injection": 943,
 }
 
 

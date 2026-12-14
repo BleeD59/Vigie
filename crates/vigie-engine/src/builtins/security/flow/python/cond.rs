@@ -3,7 +3,7 @@
 use tree_sitter::Node;
 
 use super::interp::{Env, Interp};
-use super::value::{Const, Val};
+use crate::builtins::security::flow::value::{Const, Val};
 
 impl<'t> Interp<'t> {
     /// Valeur d'une condition quand elle est décidable sans exécuter le

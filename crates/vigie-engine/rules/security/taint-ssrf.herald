@@ -1,0 +1,8 @@
+rule taint-ssrf {
+  meta {
+    type: security
+    severity: error
+    message: "SSRF : une entrée non fiable choisit l'adresse d'une requête sortante (fetch, axios, requests) — un attaquant peut viser le réseau interne ou les métadonnées du cloud ; fixe l'hôte dans le code ou vérifie-le contre une liste autorisée"
+  }
+  use taint_ssrf
+}

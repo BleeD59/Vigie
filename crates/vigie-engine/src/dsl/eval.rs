@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, QueryCursor, Tree};
 
-use crate::builtins::security::pyflow;
+use crate::builtins::security::flow;
 use crate::builtins::{architecture, codesmell, git, performance, security};
 use crate::language::Language;
 use crate::types::Issue;
@@ -147,25 +147,30 @@ fn run_analyzer(key: &str, code: &str, tree: Option<&Tree>, lang: Language) -> V
         // security
         "nosql_injection" => security::nosql_injection::check(code, tree, lang),
         "xxe" => security::xxe::check(code, tree, lang),
-        "taint_command_injection" => security::taint::check_command_injection(code, tree, lang),
-        "taint_code_injection" => security::taint::check_code_injection(code, tree, lang),
-        "taint_xss" => security::taint::check_xss(code, tree, lang),
-        "taint_sql_injection" => security::taint::check_sql_injection(code, tree, lang),
-        "taint_path_traversal" => pyflow_only(code, tree, lang, &pyflow::PATH_TRAVERSAL),
-        "taint_ldap_injection" => pyflow_only(code, tree, lang, &pyflow::LDAP_INJECTION),
-        "taint_xpath_injection" => pyflow_only(code, tree, lang, &pyflow::XPATH_INJECTION),
-        "taint_open_redirect" => pyflow_only(code, tree, lang, &pyflow::OPEN_REDIRECT),
-        "taint_deserialization" => pyflow_only(code, tree, lang, &pyflow::DESERIALIZATION),
-        "taint_trust_boundary" => pyflow_only(code, tree, lang, &pyflow::TRUST_BOUNDARY),
-        "taint_weak_random" => pyflow_only(code, tree, lang, &pyflow::WEAK_RANDOM),
+        "taint_command_injection" => flow_only(code, tree, lang, &flow::COMMAND),
+        "taint_code_injection" => flow_only(code, tree, lang, &flow::CODE_INJECTION),
+        "taint_xss" => flow_only(code, tree, lang, &flow::XSS_FLOW),
+        "taint_sql_injection" => flow_only(code, tree, lang, &flow::SQL_INJECTION),
+        "taint_ssrf" => flow_only(code, tree, lang, &flow::SSRF_FLOW),
+        "taint_nosql_injection" => flow_only(code, tree, lang, &flow::NOSQL_INJECTION),
+        "taint_path_traversal" => flow_only(code, tree, lang, &flow::PATH_TRAVERSAL),
+        "taint_ldap_injection" => flow_only(code, tree, lang, &flow::LDAP_INJECTION),
+        "taint_xpath_injection" => flow_only(code, tree, lang, &flow::XPATH_INJECTION),
+        "taint_open_redirect" => flow_only(code, tree, lang, &flow::OPEN_REDIRECT),
+        "taint_deserialization" => flow_only(code, tree, lang, &flow::DESERIALIZATION),
+        "taint_trust_boundary" => flow_only(code, tree, lang, &flow::TRUST_BOUNDARY),
+        "taint_weak_random" => flow_only(code, tree, lang, &flow::WEAK_RANDOM),
         _ => Vec::new(),
     }
 }
 
-/// Flux suivis seulement par l'analyse Python sur l'arbre syntaxique.
-fn pyflow_only(code: &str, tree: Option<&Tree>, lang: Language, flow: &pyflow::Flow) -> Vec<Issue> {
-    if lang == Language::Python {
-        pyflow::check(code, tree, flow)
+/// Flux de données : Python, JavaScript et TypeScript.
+fn flow_only(code: &str, tree: Option<&Tree>, lang: Language, flow: &flow::Flow) -> Vec<Issue> {
+    if matches!(
+        lang,
+        Language::Python | Language::JavaScript | Language::TypeScript
+    ) {
+        flow::check(code, tree, lang, flow)
     } else {
         Vec::new()
     }

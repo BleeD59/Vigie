@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::call::Args;
 use super::interp::{Env, Interp};
-use super::value::{CLEAN, Val, XPATH, join, join_flow};
+use crate::builtins::security::flow::value::{CLEAN, Val, XPATH, join, join_flow};
 
 use std::collections::BTreeMap;
 

@@ -8,6 +8,19 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- JavaScript/TypeScript : l'analyse de flux de données sur l'arbre syntaxique remplace
+  l'ancien suivi ligne par ligne (même moteur que Python : ordre des instructions,
+  objets et tableaux suivis, déstructuration, fonctions anonymes analysées avec les
+  variables capturées, `switch`/`if` constants, gardes `includes('..')`,
+  `/^…$/.test(x)`, `ALLOWED.includes(x)`, `typeof`, `new URL(x).hostname`, résumés de
+  fonctions entre fichiers). Express, navigateur (DOM, `location`), React
+  (`dangerouslySetInnerHTML`), Prisma/Knex/Sequelize, MongoDB.
+- Nouvelles règles : `taint-ssrf` (fetch/axios/got, requests/httpx/urlopen) et
+  `taint-nosql-injection` (objet de la requête passé à find/findOne…). Les flux
+  existants (`taint-path-traversal`, `taint-open-redirect`…) couvrent aussi JS/TS.
+- Seuls les membres de la requête envoyés par le client sont des sources (corps,
+  paramètres, en-têtes, cookies, adresse) ; `req.user`, `req.session`, `request.user`…
+  posés par le serveur ne le sont plus.
 - Python : suivi des données d'un fichier à l'autre. Chaque fonction du projet est
   résumée avant l'analyse (ce qu'elle renvoie, quels paramètres l'atteignent, quels
   flux dangereux ses paramètres atteignent à l'intérieur) ; un appel depuis un autre
