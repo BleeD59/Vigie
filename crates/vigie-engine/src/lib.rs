@@ -228,7 +228,11 @@ fn run(
 
     let (per_file, cross) = tokio::task::block_in_place(|| {
         // Résumés des fonctions Python : suivi des données d'un fichier à l'autre.
-        let py = builtins::security::flow::summarize(&req.files);
+        // Les résumés ne prennent que la moitié du budget : au-delà, les
+        // fichiers restants ne sont pas résumés (suivi entre fichiers partiel)
+        // mais restent analysés.
+        let half = deadline.map(|d| d - ANALYZE_BUDGET / 2);
+        let py = builtins::security::flow::summarize_until(&req.files, half);
         let computed: Vec<(Symbols, Vec<Issue>)> = req
             .files
             .par_iter()

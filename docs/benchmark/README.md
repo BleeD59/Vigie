@@ -79,7 +79,7 @@ Benchmark.
 
 ## Contrôle hors Benchmark
 
-Il n'existe pas d'OWASP Benchmark pour JavaScript, et un Benchmark ne dit rien des
+Il n'existe pas d'OWASP Benchmark pour JavaScript ni pour PHP, et un Benchmark ne dit rien des
 faux positifs sur du vrai code : le moteur est aussi contrôlé sur des applications
 connues, volontairement vulnérables ou non (constats des règles de flux, hors tests).
 
@@ -99,3 +99,16 @@ connues, volontairement vulnérables ou non (constats des règles de flux, hors 
 | mall (macrozheng) | Java | 0 | e-commerce Spring Boot/MyBatis |
 | Jenkins (core) | Java | 9 | MD5/SHA-1 ×5 et `new Random()` pour un mot de passe factice (annotés `@SuppressFBWarnings` par le projet), chemins venant d'un formulaire ×2, redirection côté navigateur (`loading.js`) |
 | WebGoat | Java | 21 | leçons : SQL ×15, cookies JWT sans Secure ×3, chemins ×2, MD5 |
+| Symfony Demo | PHP | 0 | application d'exemple |
+| Contact Form 7 | PHP | 1 | extension WordPress : nom de fichier envoyé passé à une fonction de copie |
+| Laravel (framework) | PHP | 2 | `Redirector` (adresse précédente, adresse « intended » en session) |
+| koel | PHP | 2 | ajout d'un podcast par son adresse (requête sortante voulue) |
+| DVWA | PHP | 48 | leçons (SQL, commandes, fichiers, cookies, XSS, ECB…) ; 2 faux positifs au niveau « impossible » (extension validée après la construction du chemin) |
+| XVWA | PHP | 19 | leçons : XSS, SQL, commandes, fichiers, redirections, XPath, désérialisation |
+
+Le cœur de WordPress (`wp-admin`) donne encore beaucoup de constats peu fiables
+(~130) : ses fonctions internes valident leurs entrées d'une manière que l'analyse ne
+suit pas (validation dans une fonction appelée, objets d'erreur, capacités). Une
+extension analysée seule n'a pas ce problème (le cœur n'est pas dans le projet).
+La CLI dépasse son budget de 50 s sur WordPress entier, avec ou sans l'analyse PHP
+(rapport partiel signalé) ; l'app de bureau n'a pas de budget.

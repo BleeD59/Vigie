@@ -8,6 +8,22 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- PHP : analyse de flux de données (même moteur que Python, JS et Java). Scripts
+  (`$_GET`, `$_POST`, `$_COOKIE`, `$_FILES`, en-têtes de `$_SERVER`, `<?= ?>`), Laravel
+  (`$request->input()`, `request()`, `DB::select`, `whereRaw`, `redirect()`), Symfony
+  (`$request->query->get()`, `Process`), WordPress (`esc_*`, `sanitize_*`, `$wpdb`,
+  `admin_url`, `add_query_arg`, `validate_file`). Chaînes interpolées et heredoc,
+  tableaux par clé, `switch` avec chute, `match`, fonctions anonymes, `die()`/`exit`,
+  gardes (`is_numeric`, `preg_match('/^…$/')`, `in_array`, `strpos(…, '..') === false`,
+  `instanceof`), lectures en base d'un ORM non souillées, résumés entre fichiers.
+  Sinks : commandes et `` `…` ``, `eval`/`assert`/appel de fonction variable, SQL
+  (mysqli, PDO, pg, wpdb, Doctrine), `include`/fichiers, LDAP, XPath, sortie HTML,
+  `header('Location: …')`, `unserialize`, session, cURL/Guzzle/`Http::`, aléa faible
+  (`rand`, `mt_rand`, `uniqid`). `cookie-not-secure` (`setcookie` sans `secure`) et
+  `weak-cipher` (`openssl_encrypt` en ECB, DES, RC4…) couvrent aussi PHP.
+- Analyse de flux PHP : mémoïsation des fonctions analysées à l'appel et budget par
+  fichier (les très gros fichiers ne bloquent plus l'analyse) ; les résumés entre
+  fichiers ne prennent plus que la moitié du budget de temps de la CLI.
 - Java : analyse de flux de données sur l'arbre syntaxique (même moteur que Python et
   JS). Servlets (`getParameter`, `getHeader`, cookies…), Spring et JAX-RS (paramètres
   `@RequestParam`, `@PathVariable`, `@QueryParam`… sauf types numériques), `switch`
