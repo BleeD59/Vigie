@@ -179,6 +179,26 @@ pub const COOKIE_NOT_SECURE: Flow = Flow {
     severity: Severity::Warning,
 };
 
+/// Méthode de lecture d'un objet de service, de dépôt ou de cache
+/// (`repo.findById(id)`, `svc.GetUser(nom)`, `$this->cache->get($k)`) : elle
+/// renvoie une donnée stockée, pas ses arguments. `receiver` est le texte de
+/// l'objet : une classe ou un paquet (`Paths.get`, `Utils.getFile`) n'en est
+/// pas un.
+pub(crate) fn is_fetch(method: &str, receiver: &str) -> bool {
+    let m = method.to_ascii_lowercase();
+    let fetch = [
+        "get", "find", "fetch", "lookup", "search", "count", "exists",
+    ]
+    .iter()
+    .any(|p| m.starts_with(p));
+    let object = !receiver.is_empty()
+        && receiver
+            .split(['.', ':', '-', '>', '$'])
+            .filter(|s| !s.is_empty())
+            .all(|s| !s.starts_with(char::is_uppercase) && !s.contains('('));
+    fetch && object && m != "getclass"
+}
+
 /// Constat brut : flux, ligne et colonne (base 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Found {

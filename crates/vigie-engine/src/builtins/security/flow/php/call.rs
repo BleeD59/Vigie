@@ -209,6 +209,17 @@ impl<'t> Interp<'t> {
         if let Some(v) = self.external_call(c) {
             return v;
         }
+        let fetch_fn = c.is_function()
+            && ["get_", "wp_get_", "find_", "fetch_"]
+                .iter()
+                .any(|p| c.method.starts_with(p))
+            && c.method != "get_object_vars";
+        if fetch_fn
+            || c.recv_node.is_some()
+                && crate::builtins::security::flow::is_fetch(&c.method, &c.recv_text)
+        {
+            return c.recv.map_or(CLEAN, Val::flat);
+        }
         join_flow(&c.recv.map_or(CLEAN, Val::flat), &c.args.all_data())
     }
 
@@ -253,7 +264,14 @@ impl<'t> Interp<'t> {
             return Some(c.args.all_data());
         }
         let input = self.summary_input(&summary, c);
+        // `get_terms($args)`, `find_user($id)` : une lecture renvoie une donnée
+        // stockée, pas ses arguments (une source directe reste une source).
+        let fetch = c.is_function()
+            && ["get_", "wp_get_", "find_", "fetch_"]
+                .iter()
+                .any(|p| c.method.starts_with(p));
         Some(match summary.ret {
+            Ret::Propagate(_) if fetch => CLEAN,
             Ret::Clean => CLEAN,
             Ret::Source(m) => Val::Taint(m),
             Ret::Propagate(m) => match input.flat() {

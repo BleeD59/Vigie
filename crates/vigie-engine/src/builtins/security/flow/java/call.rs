@@ -177,6 +177,10 @@ impl<'t> Interp<'t> {
         }
         // Appel inconnu : le résultat porte la souillure des arguments et de
         // l'objet appelé.
+        if c.recv_node.is_some() && crate::builtins::security::flow::is_fetch(c.method, c.recv_text)
+        {
+            return c.recv.map_or(CLEAN, Val::flat);
+        }
         join_flow(&c.recv.map_or(CLEAN, Val::flat), &c.args.all_data())
     }
 

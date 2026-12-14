@@ -8,6 +8,14 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- Analyse de flux, tous langages : une méthode de lecture appelée sur un objet de
+  service, de dépôt ou de cache (`repo.findById(id)`, `svc.GetUser(nom)`,
+  `$this->cache->get($k)`) renvoie une donnée stockée, plus ses arguments ; une classe
+  ou un paquet (`Paths.get(x)`) n'est pas concerné. JS : le corps d'une réponse
+  (`await res.text()`) n'est plus une entrée de l'utilisateur. PHP : idem pour les
+  fonctions `get_*`/`find_*` inconnues. Constats de flux : Gitea 33 → 25, Jellyfin
+  11 → 7, wp-admin 140 → 132, sans perte sur les applications vulnérables ni sur les
+  Benchmarks.
 - C# : analyse de flux de données. ASP.NET Core (actions de contrôleur et pages Razor :
   paramètres liés sauf types numériques et services, `[FromQuery]`/`[FromBody]`…,
   `[BindProperty]`), API minimales (`app.MapGet(…, (string x) => …)`), `Request.Query`,
