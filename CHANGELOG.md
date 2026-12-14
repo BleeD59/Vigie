@@ -7,6 +7,11 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Ajouté
+- CI : la détection est notée à chaque PR sur l'OWASP Benchmark for Python
+  (TPR, FPR et score par catégorie CWE) ; échec si une catégorie régresse.
+  Référence de départ : score moyen 19,1 (`docs/benchmark/`).
+
 ### Modifié
 - Publication : l'image Docker arm64 est construite sur un runner arm64 natif
   au lieu d'être émulée par QEMU (~45 min → quelques minutes) ; les deux

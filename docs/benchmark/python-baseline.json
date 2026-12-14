@@ -1,0 +1,149 @@
+{
+  "categories": {
+    "cmdi": {
+      "cwe": 78,
+      "tp": 0,
+      "fn": 13,
+      "tn": 7,
+      "fp": 0,
+      "tpr": 0.0,
+      "fpr": 0.0,
+      "score": 0.0
+    },
+    "codeinj": {
+      "cwe": 94,
+      "tp": 20,
+      "fn": 0,
+      "tn": 0,
+      "fp": 33,
+      "tpr": 100.0,
+      "fpr": 100.0,
+      "score": 0.0
+    },
+    "deserialization": {
+      "cwe": 502,
+      "tp": 18,
+      "fn": 0,
+      "tn": 24,
+      "fp": 12,
+      "tpr": 100.0,
+      "fpr": 33.3,
+      "score": 66.7
+    },
+    "hash": {
+      "cwe": 328,
+      "tp": 71,
+      "fn": 0,
+      "tn": 80,
+      "fp": 0,
+      "tpr": 100.0,
+      "fpr": 0.0,
+      "score": 100.0
+    },
+    "ldapi": {
+      "cwe": 90,
+      "tp": 0,
+      "fn": 16,
+      "tn": 13,
+      "fp": 0,
+      "tpr": 0.0,
+      "fpr": 0.0,
+      "score": 0.0
+    },
+    "pathtraver": {
+      "cwe": 22,
+      "tp": 0,
+      "fn": 65,
+      "tn": 103,
+      "fp": 0,
+      "tpr": 0.0,
+      "fpr": 0.0,
+      "score": 0.0
+    },
+    "redirect": {
+      "cwe": 601,
+      "tp": 0,
+      "fn": 13,
+      "tn": 21,
+      "fp": 0,
+      "tpr": 0.0,
+      "fpr": 0.0,
+      "score": 0.0
+    },
+    "securecookie": {
+      "cwe": 614,
+      "tp": 24,
+      "fn": 0,
+      "tn": 0,
+      "fp": 15,
+      "tpr": 100.0,
+      "fpr": 100.0,
+      "score": 0.0
+    },
+    "sqli": {
+      "cwe": 89,
+      "tp": 5,
+      "fn": 0,
+      "tn": 11,
+      "fp": 0,
+      "tpr": 100.0,
+      "fpr": 0.0,
+      "score": 100.0
+    },
+    "trustbound": {
+      "cwe": 501,
+      "tp": 0,
+      "fn": 18,
+      "tn": 19,
+      "fp": 0,
+      "tpr": 0.0,
+      "fpr": 0.0,
+      "score": 0.0
+    },
+    "weakrand": {
+      "cwe": 330,
+      "tp": 0,
+      "fn": 99,
+      "tn": 227,
+      "fp": 0,
+      "tpr": 0.0,
+      "fpr": 0.0,
+      "score": 0.0
+    },
+    "xpathi": {
+      "cwe": 643,
+      "tp": 0,
+      "fn": 51,
+      "tn": 135,
+      "fp": 0,
+      "tpr": 0.0,
+      "fpr": 0.0,
+      "score": 0.0
+    },
+    "xss": {
+      "cwe": 79,
+      "tp": 0,
+      "fn": 31,
+      "tn": 58,
+      "fp": 0,
+      "tpr": 0.0,
+      "fpr": 0.0,
+      "score": 0.0
+    },
+    "xxe": {
+      "cwe": 611,
+      "tp": 0,
+      "fn": 8,
+      "tn": 20,
+      "fp": 0,
+      "tpr": 0.0,
+      "fpr": 0.0,
+      "score": 0.0
+    }
+  },
+  "overall": {
+    "tpr": 35.7,
+    "fpr": 16.7,
+    "score": 19.1
+  }
+}
