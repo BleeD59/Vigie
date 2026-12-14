@@ -2,29 +2,31 @@ rule insecure_cookie {
   meta {
     type: security
     severity: warning
-    message: "Cookie sans tous les flags de sécurité (HttpOnly, Secure, SameSite)"
+    message: "Cookie sans l'attribut Secure (ou Secure désactivé) — il peut partir en clair sur HTTP ; ajoute secure=True"
   }
   lang js, ts {
     pattern (call_expression
       function: (member_expression property: (property_identifier) @m)
       (#eq? @m "cookie")) @match
-    where not @match ~ /(?i)httponly/
-       or not @match ~ /(?i)secure/
-       or not @match ~ /(?i)samesite/
+    where not @match ~ /(?i)secure\s*:\s*true/
   }
   lang py {
     pattern (call
       function: (attribute attribute: (identifier) @m)
       (#eq? @m "set_cookie")) @match
-    where not @match ~ /(?i)httponly/
-       or not @match ~ /(?i)secure/
-       or not @match ~ /(?i)samesite/
+    where not @match ~ /(?i)\bsecure\s*=\s*True\b/
   }
 
   tests {
     js {
       "res.cookie('s', v, { httpOnly: true })" => fail
+      "res.cookie('s', v, { secure: false })" => fail
       "res.cookie('s', v, { httpOnly: true, secure: true, sameSite: 'strict' })" => pass
+    }
+    py {
+      "resp.set_cookie('s', v, httponly=True)" => fail
+      "resp.set_cookie('s', v, secure=False, httponly=True)" => fail
+      "resp.set_cookie('s', v, secure=True)" => pass
     }
   }
 }

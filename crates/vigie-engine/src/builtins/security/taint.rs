@@ -1,7 +1,8 @@
-//! Analyse de taint intra-fonction (dataflow léger) : suit une donnée non
-//! fiable (source) depuis son entrée, à travers les affectations de variables,
-//! jusqu'à une opération dangereuse (sink). Couvre les flux OWASP les plus
-//! importants : injection de commande, de code (eval), SQL et XSS.
+//! Analyse de taint intra-fonction (dataflow léger) pour JavaScript et
+//! TypeScript : suit une donnée non fiable (source) depuis son entrée, à
+//! travers les affectations de variables, jusqu'à une opération dangereuse
+//! (sink). Couvre l'injection de commande, de code (eval), SQL et XSS.
+//! Python passe par l'analyse sur l'arbre syntaxique (`pyflow`).
 //!
 //! Portée : par fonction (les variables ne « fuient » pas d'une fonction à
 //! l'autre). Propagation par fixpoint sur les affectations. Un appel à un
@@ -31,7 +32,6 @@ struct Cfg {
     /// paramétrées (input passé en paramètre lié, pas concaténé).
     require_concat: bool,
     js: Option<LangSpec>,
-    py: Option<LangSpec>,
 }
 
 // ───────────────────────── briques communes ─────────────────────────
@@ -51,23 +51,12 @@ static JS_SOURCE: LazyLock<Regex> = LazyLock::new(|| {
     ))
     .unwrap()
 });
-static PY_SOURCE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(concat!(
-        r"\brequest\.(?:args|form|json|data|values|GET|POST|headers|cookies|files)\b|\bsys",
-        r"\.argv\b|\binput\s*\(|\bflask\.request\b",
-    ))
-    .unwrap()
-});
 static JS_SANI: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"\b(?:parseInt|parseFloat|Number|encodeURIComponent|encodeURI|escapeHtml|sanitize",
         r"\w*|validator\.\w+|DOMPurify|zod\.|Joi\.|yup\.)\s*\(",
     ))
     .unwrap()
-});
-static PY_SANI: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b(?:int|float|shlex\.quote|bleach\.clean|markupsafe\.escape|re\.escape)\s*\(")
-        .unwrap()
 });
 
 // ───────────────────────── sinks par flux ─────────────────────────
@@ -78,17 +67,8 @@ static CMD_JS: LazyLock<Regex> = LazyLock::new(|| {
     )
     .unwrap()
 });
-static CMD_PY: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(concat!(
-        r"\bos\.(?:system|popen)\s*\(|\bsubprocess\.(?:call|run|Popen|check_output|check_c",
-        r"all|getoutput)\s*\(",
-    ))
-    .unwrap()
-});
 static CODE_JS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\beval\s*\(|\bnew\s+Function\s*\(").unwrap());
-static CODE_PY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\beval\s*\(|\bexec\s*\(|\b__import__\s*\(").unwrap());
 static XSS_JS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"\.\s*innerHTML\s*=|\.\s*outerHTML\s*=|\bdocument\.write(?:ln)?\s*\(|\binsertAdja",
@@ -98,8 +78,6 @@ static XSS_JS: LazyLock<Regex> = LazyLock::new(|| {
 });
 static SQL_JS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\.\s*(?:query|execute|exec|raw)\s*\(").unwrap());
-static SQL_PY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\.\s*(?:execute|executemany|raw)\s*\(").unwrap());
 
 // ───────────────────────── moteur ─────────────────────────
 
@@ -127,28 +105,25 @@ fn ident_refs(text: &str, set: &HashSet<String>) -> bool {
     false
 }
 
-fn is_fn(kind: &str, lang: Language) -> bool {
-    match lang {
-        Language::Python => kind == "function_definition",
-        _ => matches!(
-            kind,
-            "function_declaration"
-                | "function_expression"
-                | "arrow_function"
-                | "method_definition"
-                | "generator_function_declaration"
-                | "function"
-        ),
-    }
+fn is_fn(kind: &str) -> bool {
+    matches!(
+        kind,
+        "function_declaration"
+            | "function_expression"
+            | "arrow_function"
+            | "method_definition"
+            | "generator_function_declaration"
+            | "function"
+    )
 }
 
-fn collect_fns<'a>(node: Node<'a>, lang: Language, out: &mut Vec<Node<'a>>) {
-    if is_fn(node.kind(), lang) {
+fn collect_fns<'a>(node: Node<'a>, out: &mut Vec<Node<'a>>) {
+    if is_fn(node.kind()) {
         out.push(node);
     }
     let mut c = node.walk();
     for child in node.children(&mut c) {
-        collect_fns(child, lang, out);
+        collect_fns(child, out);
     }
 }
 
@@ -213,7 +188,6 @@ fn scan_scope(text: &str, base_row: usize, spec: &LangSpec, cfg: &Cfg, out: &mut
 fn run(code: &str, tree: Option<&Tree>, lang: Language, cfg: &Cfg) -> Vec<Issue> {
     let spec = match lang {
         Language::JavaScript | Language::TypeScript => cfg.js.as_ref(),
-        Language::Python => cfg.py.as_ref(),
         _ => None,
     };
     let (Some(spec), Some(tree)) = (spec, tree) else {
@@ -222,7 +196,7 @@ fn run(code: &str, tree: Option<&Tree>, lang: Language, cfg: &Cfg) -> Vec<Issue>
 
     let root = tree.root_node();
     let mut fns = Vec::new();
-    collect_fns(root, lang, &mut fns);
+    collect_fns(root, &mut fns);
 
     let mut out = Vec::new();
     let bytes = code.as_bytes();
@@ -243,6 +217,9 @@ fn run(code: &str, tree: Option<&Tree>, lang: Language, cfg: &Cfg) -> Vec<Issue>
 // ───────────────────────── points d'entrée ─────────────────────────
 
 pub fn check_command_injection(code: &str, tree: Option<&Tree>, lang: Language) -> Vec<Issue> {
+    if lang == Language::Python {
+        return super::pyflow::check(code, tree, &super::pyflow::COMMAND);
+    }
     run(
         code,
         tree,
@@ -258,16 +235,14 @@ pub fn check_command_injection(code: &str, tree: Option<&Tree>, lang: Language) 
                 source: &JS_SOURCE,
                 sani: &JS_SANI,
             }),
-            py: Some(LangSpec {
-                sink: &CMD_PY,
-                source: &PY_SOURCE,
-                sani: &PY_SANI,
-            }),
         },
     )
 }
 
 pub fn check_code_injection(code: &str, tree: Option<&Tree>, lang: Language) -> Vec<Issue> {
+    if lang == Language::Python {
+        return super::pyflow::check(code, tree, &super::pyflow::CODE_INJECTION);
+    }
     run(
         code,
         tree,
@@ -283,16 +258,14 @@ pub fn check_code_injection(code: &str, tree: Option<&Tree>, lang: Language) -> 
                 source: &JS_SOURCE,
                 sani: &JS_SANI,
             }),
-            py: Some(LangSpec {
-                sink: &CODE_PY,
-                source: &PY_SOURCE,
-                sani: &PY_SANI,
-            }),
         },
     )
 }
 
 pub fn check_xss(code: &str, tree: Option<&Tree>, lang: Language) -> Vec<Issue> {
+    if lang == Language::Python {
+        return super::pyflow::check(code, tree, &super::pyflow::XSS_FLOW);
+    }
     run(
         code,
         tree,
@@ -307,12 +280,14 @@ pub fn check_xss(code: &str, tree: Option<&Tree>, lang: Language) -> Vec<Issue> 
                 source: &JS_SOURCE,
                 sani: &JS_SANI,
             }),
-            py: None,
         },
     )
 }
 
 pub fn check_sql_injection(code: &str, tree: Option<&Tree>, lang: Language) -> Vec<Issue> {
+    if lang == Language::Python {
+        return super::pyflow::check(code, tree, &super::pyflow::SQL_INJECTION);
+    }
     run(
         code,
         tree,
@@ -327,11 +302,6 @@ pub fn check_sql_injection(code: &str, tree: Option<&Tree>, lang: Language) -> V
                 sink: &SQL_JS,
                 source: &JS_SOURCE,
                 sani: &JS_SANI,
-            }),
-            py: Some(LangSpec {
-                sink: &SQL_PY,
-                source: &PY_SOURCE,
-                sani: &PY_SANI,
             }),
         },
     )

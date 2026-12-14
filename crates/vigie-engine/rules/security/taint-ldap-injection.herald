@@ -1,0 +1,8 @@
+rule taint-ldap-injection {
+  meta {
+    type: security
+    severity: error
+    message: "Injection LDAP : une entrée non fiable entre dans un filtre de recherche — échappe-la (ldap3.utils.conv.escape_filter_chars) avant de construire le filtre"
+  }
+  use taint_ldap_injection
+}

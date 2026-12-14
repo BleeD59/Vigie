@@ -1,0 +1,30 @@
+rule cookie-missing-samesite {
+  meta {
+    type: security
+    severity: warning
+    message: "Cookie sans l'attribut SameSite — il part aussi sur les requêtes d'autres sites (CSRF) ; ajoute samesite='Lax' ou 'Strict'"
+  }
+  lang js, ts {
+    pattern (call_expression
+      function: (member_expression property: (property_identifier) @m)
+      (#eq? @m "cookie")) @match
+    where not @match ~ /(?i)samesite/
+  }
+  lang py {
+    pattern (call
+      function: (attribute attribute: (identifier) @m)
+      (#eq? @m "set_cookie")) @match
+    where not @match ~ /(?i)samesite/
+  }
+
+  tests {
+    js {
+      "res.cookie('s', v, { secure: true })" => fail
+      "res.cookie('s', v, { sameSite: 'lax' })" => pass
+    }
+    py {
+      "resp.set_cookie('s', v, secure=True)" => fail
+      "resp.set_cookie('s', v, samesite='Lax')" => pass
+    }
+  }
+}

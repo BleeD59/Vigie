@@ -1,0 +1,8 @@
+rule taint-xpath-injection {
+  meta {
+    type: security
+    severity: error
+    message: "Injection XPath : une entrée non fiable entre dans une expression XPath — passe-la en variable (root.xpath(expr, name=valeur)) au lieu de la concaténer"
+  }
+  use taint_xpath_injection
+}

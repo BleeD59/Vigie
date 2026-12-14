@@ -1,0 +1,8 @@
+rule taint-open-redirect {
+  meta {
+    type: security
+    severity: error
+    message: "Redirection ouverte : l'adresse de redirection vient d'une entrée non fiable — un attaquant peut renvoyer l'utilisateur vers un site piégé ; n'accepte que des chemins relatifs ou une liste de domaines autorisés"
+  }
+  use taint_open_redirect
+}

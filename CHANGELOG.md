@@ -8,11 +8,26 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- Python : analyse de flux de données sur l'arbre syntaxique (`pyflow`). Ordre des
+  instructions respecté, listes/dictionnaires/ConfigParser suivis élément par élément,
+  branches mortes éliminées (`if` et `match` sur des constantes), gardes reconnues
+  (`'..' in p`, `startswith`, `url_has_allowed_host_and_scheme`…), assainisseurs propres
+  à chaque flux, fonctions du même fichier analysées avec leurs arguments.
+- Nouvelles règles Python : `taint-path-traversal`, `taint-ldap-injection`,
+  `taint-xpath-injection`, `taint-open-redirect`, `taint-deserialization`,
+  `taint-trust-boundary` (session), `taint-weak-random` (module `random` vers un cookie,
+  une session ou un secret) ; `taint-xss` couvre les réponses des routes Flask/Django.
+- Cookies : `insecure_cookie` (Secure absent ou désactivé) est complété par
+  `cookie-missing-httponly` et `cookie-missing-samesite`, chacun avec son exigence ASVS.
+- XXE : parseur SAX avec `feature_external_ges`/`feature_external_pes` activé.
+- OWASP Benchmark for Python : score moyen 19,1 → 76,5 (TPR 92,5 %, FPR 15,9 %).
 - CI : la détection est notée à chaque PR sur l'OWASP Benchmark for Python
   (TPR, FPR et score par catégorie CWE) ; échec si une catégorie régresse.
   Référence de départ : score moyen 19,1 (`docs/benchmark/`).
 
 ### Modifié
+- `sys.argv` et `input()` ne sont plus des sources de données non fiables (entrée de
+  l'utilisateur qui lance le programme, pas d'un attaquant).
 - Publication : l'image Docker arm64 est construite sur un runner arm64 natif
   au lieu d'être émulée par QEMU (~45 min → quelques minutes) ; les deux
   architectures sont réunies en un manifeste unique, signé (cosign) et attesté.

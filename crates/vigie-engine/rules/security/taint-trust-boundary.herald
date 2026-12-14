@@ -1,0 +1,8 @@
+rule taint-trust-boundary {
+  meta {
+    type: security
+    severity: error
+    message: "Violation de frontière de confiance : une entrée non fiable est stockée en session et sera ensuite traitée comme sûre — valide-la avant de l'y placer"
+  }
+  use taint_trust_boundary
+}

@@ -105,7 +105,11 @@ const MAPPING: &[(&str, &[&str], &[&str])] = &[
     ("V1.3.6", &["ssrf"], &[]),
     ("V1.3.7", &["ssti"], &[]),
     ("V1.5.1", &["xxe"], &[]),
-    ("V1.5.2", &["unsafe_deserialization"], &[]),
+    (
+        "V1.5.2",
+        &["unsafe_deserialization", "taint-deserialization"],
+        &[],
+    ),
     // V3 Web Frontend Security
     (
         "V3.2.2",
@@ -120,15 +124,19 @@ const MAPPING: &[(&str, &[&str], &[&str])] = &[
         &[],
     ),
     ("V3.3.1", &["insecure_cookie"], &[]),
-    ("V3.3.4", &["insecure_cookie"], &[]),
+    ("V3.3.4", &["cookie-missing-httponly"], &[]),
     (
         "V3.4.2",
         &["permissive_cors", "cors-credentialed-wildcard"],
         &[],
     ),
-    ("V3.7.2", &["open-redirect"], &[]),
+    ("V3.7.2", &["open-redirect", "taint-open-redirect"], &[]),
     // V5 File Handling
-    ("V5.3.2", &["path-traversal", "zip-slip"], &[]),
+    (
+        "V5.3.2",
+        &["path-traversal", "zip-slip", "taint-path-traversal"],
+        &[],
+    ),
     // V6 / V9 Tokens
     (
         "V6.8.2",
