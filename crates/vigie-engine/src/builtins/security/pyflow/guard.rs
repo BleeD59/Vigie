@@ -120,6 +120,8 @@ impl<'t> Interp<'t> {
             "boolean_operator" => self.boolean_facts(cond, truth, env, out),
             "comparison_operator" => self.comparison_facts(cond, truth, env, out),
             "call" => self.call_facts(cond, truth, out),
+            // `if not v:` faux… : une valeur vide ou None est sans danger.
+            "identifier" if !truth => out.push((self.text(cond).to_string(), Fact::Safe(ALL))),
             _ => {}
         }
     }
@@ -129,12 +131,35 @@ impl<'t> Interp<'t> {
         let op = cond
             .child_by_field_name("operator")
             .map_or("", |o| self.text(o));
-        if !((op == "and" && truth) || (op == "or" && !truth)) {
+        let (Some(l), Some(r)) = (
+            cond.child_by_field_name("left"),
+            cond.child_by_field_name("right"),
+        ) else {
+            return;
+        };
+        if (op == "and" && truth) || (op == "or" && !truth) {
+            self.facts(l, truth, env, out);
+            self.facts(r, truth, env, out);
             return;
         }
-        for side in ["left", "right"] {
-            if let Some(s) = cond.child_by_field_name(side) {
-                self.facts(s, truth, env, out);
+        // `a and b` faux (ou `a or b` vrai) : l'un des deux ; seul ce qui vaut
+        // dans les deux cas est acquis.
+        let (mut left, mut right) = (Vec::new(), Vec::new());
+        self.facts(l, truth, env, &mut left);
+        self.facts(r, truth, env, &mut right);
+        let facts_of = |all: &[(String, Fact)], var: &str| -> Vec<Fact> {
+            all.iter()
+                .filter(|(v, _)| v == var)
+                .map(|(_, f)| *f)
+                .collect()
+        };
+        for (var, _) in &left {
+            if out.iter().any(|(v, _)| v == var) {
+                continue;
+            }
+            let kinds = combined(&facts_of(&left, var)) & combined(&facts_of(&right, var));
+            if kinds != 0 {
+                out.push((var.clone(), Fact::Safe(kinds)));
             }
         }
     }
@@ -211,40 +236,57 @@ impl<'t> Interp<'t> {
     }
 
     fn call_facts(&self, cond: Node<'t>, truth: bool, out: &mut Vec<(String, Fact)>) {
-        if !truth {
-            return;
-        }
-        let Some(f) = cond.child_by_field_name("function") else {
+        let Some(f) = cond.child_by_field_name("function").filter(|_| truth) else {
             return;
         };
         let name = self.text(f);
-        let method = name.rsplit('.').next().unwrap_or(name);
-        let quote_arg = cond
-            .child_by_field_name("arguments")
+        let args = cond.child_by_field_name("arguments");
+        let quote_arg = args
             .and_then(|a| a.named_child(0))
             .and_then(|a| literal(self, a))
             .is_some_and(|l| l == "'" || l == "\"");
-        let fact = match method {
-            "startswith" if quote_arg => Fact::StartsQuote,
-            "endswith" if quote_arg => Fact::EndsQuote,
-            "startswith" | "is_relative_to" => Fact::Safe(PATH),
-            "isdigit" | "isnumeric" | "isdecimal" | "isalnum" | "isalpha" => Fact::Safe(ALL),
-            "fullmatch" | "match" if name.starts_with("re.") => Fact::Safe(ALL),
-            "url_has_allowed_host_and_scheme" | "is_safe_url" => Fact::Safe(REDIRECT),
-            _ => return,
+        let Some((fact, on)) = call_fact(name, quote_arg) else {
+            return;
         };
-        let args = cond.child_by_field_name("arguments");
-        let target = if name.starts_with("re.") {
-            args.and_then(|a| a.named_child(1))
-        } else if matches!(fact, Fact::Safe(REDIRECT)) {
-            args.and_then(|a| url_argument(self, a))
-        } else {
-            f.child_by_field_name("object")
+        let target = match on {
+            Target::Receiver => f.child_by_field_name("object"),
+            Target::SecondArg => args.and_then(|a| a.named_child(1)),
+            Target::UrlArg => args.and_then(|a| url_argument(self, a)),
         };
         if let Some(var) = target.and_then(|t| self.guarded_var(t)) {
             out.push((var, fact));
         }
     }
+}
+
+/// Ce que vérifie un appel dans une condition.
+enum Target {
+    /// `v.isdigit()` : l'objet.
+    Receiver,
+    /// `re.fullmatch(motif, v)` : le second argument.
+    SecondArg,
+    /// `validateur(url=v)` ou `validateur(v)`.
+    UrlArg,
+}
+
+/// Fait établi par un appel vrai, et sur quoi il porte.
+fn call_fact(name: &str, quote_arg: bool) -> Option<(Fact, Target)> {
+    let method = name.rsplit('.').next().unwrap_or(name);
+    Some(match method {
+        "startswith" if quote_arg => (Fact::StartsQuote, Target::Receiver),
+        "endswith" if quote_arg => (Fact::EndsQuote, Target::Receiver),
+        "startswith" | "is_relative_to" => (Fact::Safe(PATH), Target::Receiver),
+        "isdigit" | "isnumeric" | "isdecimal" | "isalnum" | "isalpha" => {
+            (Fact::Safe(ALL), Target::Receiver)
+        }
+        "fullmatch" | "match" if name.starts_with("re.") => (Fact::Safe(ALL), Target::SecondArg),
+        "url_has_allowed_host_and_scheme" | "is_safe_url" => (Fact::Safe(REDIRECT), Target::UrlArg),
+        // Validateurs explicites (`is_valid_email(x)`, `check_for_language(x)`).
+        m if m.starts_with("is_valid") || m == "check_for_language" => {
+            (Fact::Safe(ALL), Target::UrlArg)
+        }
+        _ => return None,
+    })
 }
 
 /// Flux neutralisés par l'ensemble des faits établis sur une variable.

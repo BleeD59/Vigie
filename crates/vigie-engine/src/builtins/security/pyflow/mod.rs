@@ -14,9 +14,13 @@
 //! Une seconde passe suit l'aléa non cryptographique (`random.*`) jusqu'aux
 //! cookies, aux sessions et aux variables nommées comme des secrets.
 //!
-//! Limites : pas de suivi entre fichiers (un appel à une fonction d'un autre
-//! module propage la souillure de ses arguments), pas d'alias d'objets, pas
-//! de gardes (`if '..' in p: abort()`).
+//! Les fonctions des autres fichiers sont connues par leur résumé
+//! (`summary`), calculé une fois par analyse avant le passage fichier par
+//! fichier.
+//!
+//! Limites : pas d'alias d'objets ; un résumé ne dépend pas de l'argument
+//! (tous les paramètres sont souillés ou aucun) ; un nom de méthode partagé
+//! par des classes aux comportements différents n'est pas résolu.
 
 mod call;
 mod cond;
@@ -27,6 +31,7 @@ mod guard;
 mod interp;
 mod sinks;
 mod stmt;
+mod summary;
 mod value;
 
 use std::cell::RefCell;
@@ -37,6 +42,7 @@ use tree_sitter::Tree;
 
 use crate::category::Category;
 use crate::types::{Issue, Severity};
+pub use summary::{Summaries, summarize, with_summaries};
 pub use value::Kinds;
 use value::{CMD, CODE, DESER, LDAP, PATH, REDIRECT, SQL, TRUST, WEAKRAND, XPATH, XSS};
 
@@ -140,7 +146,13 @@ fn fingerprint(code: &str) -> u64 {
 }
 
 fn all_found(code: &str, tree: &Tree) -> Vec<Found> {
-    let key = fingerprint(code);
+    let ext = summary::current();
+    // Les résumés du projet et le module changent le résultat : ils font
+    // partie de la clé.
+    let key = fingerprint(code)
+        ^ ext
+            .as_ref()
+            .map_or(0, |c| fingerprint(&c.module) ^ c.sums.id().rotate_left(32));
     if let Some(found) = CACHE.with_borrow(|c| {
         c.as_ref()
             .filter(|(k, _)| *k == key)
@@ -148,7 +160,7 @@ fn all_found(code: &str, tree: &Tree) -> Vec<Found> {
     }) {
         return found;
     }
-    let found = interp::analyze(code, tree);
+    let found = interp::analyze(code, tree, ext);
     CACHE.with_borrow_mut(|c| *c = Some((key, found.clone())));
     found
 }

@@ -6,10 +6,15 @@ use tree_sitter::Node;
 use super::containers::string_method;
 use super::interp::{Env, Interp};
 use super::sinks::{HTML_SINKS, Site, is_weak_random};
+use super::summary::{Ret, Summary};
 use super::value::{CLEAN, CMD, Kinds, LDAP, PATH, Val, WEAKRAND, XSS, join_flow};
 
 /// Arguments évalués d'un appel.
 pub(super) struct Args<'t> {
+    /// Souillure des arguments sans l'objet requête passé tel quel : une
+    /// fonction de bibliothèque qui reçoit `request` (rendu, journalisation)
+    /// ne renvoie pas pour autant les données de la requête.
+    pub data: Val,
     pub pos: Vec<Val>,
     pub kw: Vec<(String, Val, Node<'t>)>,
 }
@@ -93,6 +98,9 @@ const NO_PROPAGATION: &[&str] = &[
     "get_list_or_404",
     "reverse",
     "url_for",
+    // Réponses JSON : le navigateur ne les interprète pas comme du HTML.
+    "jsonify",
+    "JsonResponse",
 ];
 
 /// Méthodes qui versent leurs arguments dans l'objet (tampon, ensemble…).
@@ -145,7 +153,7 @@ impl<'t> Interp<'t> {
             Some(r) if self.is_request_object(r, env) => request_member(&method),
             _ => recv.map_or(CLEAN, |r| r.flat()),
         };
-        join_flow(&base, &args.all())
+        join_flow(&base, &args.data)
     }
 
     /// Aléa faible, sinks, assainisseurs et constructeurs de conteneurs.
@@ -214,6 +222,9 @@ impl<'t> Interp<'t> {
         if let Some(v) = self.local_call(c.func, c.recv_node, c.method, c.args) {
             return Some(v);
         }
+        if let Some(v) = self.external_call(c, env) {
+            return Some(v);
+        }
         // Rendu de gabarit, recherche en base : le résultat n'est pas l'entrée
         // (le gabarit échappe ; un objet lu en base n'est pas la requête).
         NO_PROPAGATION.contains(&c.method).then_some(CLEAN)
@@ -221,6 +232,7 @@ impl<'t> Interp<'t> {
 
     fn eval_args(&mut self, n: Node<'t>, env: &mut Env) -> Args<'t> {
         let mut args = Args {
+            data: CLEAN,
             pos: Vec::new(),
             kw: Vec::new(),
         };
@@ -234,10 +246,16 @@ impl<'t> Interp<'t> {
                 let name = p.child_by_field_name("name").map_or("", |k| self.text(k));
                 if let Some(v) = p.child_by_field_name("value") {
                     let val = self.eval(v, env);
+                    if !self.is_request_object(v, env) {
+                        args.data = join_flow(&args.data, &val);
+                    }
                     args.kw.push((name.to_string(), val, v));
                 }
             } else if p.kind() != "comment" {
                 let v = self.eval(p, env);
+                if !self.is_request_object(p, env) {
+                    args.data = join_flow(&args.data, &v);
+                }
                 args.pos.push(v);
             }
         }
@@ -282,6 +300,62 @@ impl<'t> Interp<'t> {
         }
     }
 
+    /// Fonction d'un autre fichier, connue par son résumé.
+    fn external_call(&mut self, c: &Call<'_, 't>, env: &Env) -> Option<Val> {
+        if self.weak || self.funcs.contains_key(c.method) {
+            return None;
+        }
+        // Méthode de l'objet requête : décrite par `request_member`.
+        if c.recv_node.is_some_and(|r| self.is_request_object(r, env)) {
+            return None;
+        }
+        let ext = self.ext.as_ref()?;
+        let summary = ext.sums.lookup(c.full, c.method, &ext.module)?;
+        if summary.ctor {
+            // L'objet construit garde tout ce qu'on lui passe.
+            return Some(c.args.all());
+        }
+        let input = self.summary_input(c, &summary);
+        Some(match summary.ret {
+            Ret::Clean => CLEAN,
+            Ret::Source(m) => Val::Taint(m),
+            Ret::Propagate(m) => match input.flat() {
+                Val::Taint(x) => Val::Taint(x | m),
+                other => other,
+            },
+        })
+    }
+
+    /// Souillure qui atteint le retour d'une fonction résumée ; signale au
+    /// passage les flux que ses paramètres atteignent à l'intérieur.
+    fn summary_input(&mut self, c: &Call<'_, 't>, summary: &Summary) -> Val {
+        // `self` reçoit l'objet appelé ; les arguments viennent ensuite.
+        let shift = usize::from(
+            c.recv.is_some()
+                && summary
+                    .params
+                    .first()
+                    .is_some_and(|p| p == "self" || p == "cls"),
+        );
+        let mut input = CLEAN;
+        for (i, name) in summary.params.iter().enumerate() {
+            let v = match i.checked_sub(shift) {
+                None => c.recv.cloned().unwrap_or(CLEAN),
+                Some(k) => c.args.arg(k, name),
+            };
+            let kinds = summary.sinks.get(i).copied().unwrap_or(0);
+            for kind in (0..Kinds::BITS).map(|b| 1 << b).filter(|k| kinds & k != 0) {
+                if v.hits(kind) {
+                    self.report(kind, c.node);
+                }
+            }
+            if summary.deps & (1 << i.min(63)) != 0 {
+                input = join_flow(&input, &v);
+            }
+        }
+        input
+    }
+
     /// L'objet requête lui-même (nom `request` non réaffecté).
     pub fn is_request_object(&self, n: Node, env: &Env) -> bool {
         !self.weak
@@ -315,7 +389,11 @@ impl<'t> Interp<'t> {
         }
         let mut env = Env::new();
         for (i, p) in params.iter().enumerate() {
-            env.insert(p.clone(), args.arg(i, p));
+            // Un paramètre `request` reste l'objet requête (comme dans les
+            // résumés) : ses membres sont des sources.
+            if p != "request" {
+                env.insert(p.clone(), args.arg(i, p));
+            }
         }
         self.run_function(f, env)
     }

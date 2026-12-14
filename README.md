@@ -169,8 +169,9 @@ Soyez conscient de ces limites avant de vous fier à un rapport :
 - **Ce n'est pas un test d'intrusion** ni une revue de code humaine : la logique métier, les
   défauts de conception et les chaînes d'attaque ne sont pas évalués.
 - **Analyse statique heuristique** : faux positifs et faux négatifs existent ; le suivi de
-  données ne traverse pas les fichiers (Python : entre fonctions d'un même fichier ;
-  JavaScript/TypeScript : à l'intérieur d'une fonction). Mesure : `docs/benchmark/`.
+  données passe les fonctions et les fichiers en Python (résumés de fonctions) mais
+  limité en JavaScript/TypeScript (à l'intérieur d'une fonction). Mesure :
+  `docs/benchmark/`.
 - **Conformité ASVS non prouvée** : seule une partie des exigences est vérifiable
   automatiquement ; « aucun écart détecté » n'est pas « conforme ».
 - **Secrets** : leur validité n'est jamais vérifiée en ligne ; un secret absent des formats

@@ -444,3 +444,28 @@ fn redirect_target_fixed_by_the_code_is_safe() {
         1
     );
 }
+
+#[test]
+fn value_chosen_before_break_survives_the_loop() {
+    let code = "p = ''\nfor name in request.form.keys():\n    if 'x' in request.form.getlist(name):\n        p = name\n        break\nos.system('echo ' + p)";
+    assert_eq!(found(&route(code), &COMMAND), 1);
+}
+
+#[test]
+fn either_branch_of_a_failed_conjunction_is_safe() {
+    // `(n or …) and not valide(n)` faux : n vide, ou n validé.
+    let code = "n = request.POST.get('next')\nif (n or x) and not url_has_allowed_host_and_scheme(url=n, allowed_hosts=h):\n    n = '/'\nreturn HttpResponseRedirect(n)";
+    assert_eq!(found(&route(code), &OPEN_REDIRECT), 0);
+    let weak = "n = request.POST.get('next')\nif x and not url_has_allowed_host_and_scheme(url=n, allowed_hosts=h):\n    n = '/'\nreturn HttpResponseRedirect(n)";
+    assert_eq!(found(&route(weak), &OPEN_REDIRECT), 1);
+}
+
+#[test]
+fn explicit_validators_clean_their_argument() {
+    let code =
+        "c = request.POST.get('lang')\nif c and check_for_language(c):\n    os.system('set ' + c)";
+    assert_eq!(found(&route(code), &COMMAND), 0);
+    let email =
+        "e = request.POST['e']\nif not is_valid_email(e):\n    return 'no'\nos.system('mail ' + e)";
+    assert_eq!(found(&route(email), &COMMAND), 0);
+}

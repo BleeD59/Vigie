@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use tree_sitter::{Node, Tree};
 
 use super::Found;
+use super::summary::Context;
 use super::value::{Kinds, Val};
 
 /// Profondeur maximale d'analyse à l'appel (fonction appelant une fonction…).
@@ -28,9 +29,24 @@ pub(super) struct Interp<'t> {
     pub route: Vec<Option<Route>>,
     /// Passe « aléa faible » : la source est `random.*`, pas la requête.
     pub weak: bool,
+    /// Résumés des fonctions des autres fichiers du projet.
+    pub ext: Option<Context>,
 }
 
 impl<'t> Interp<'t> {
+    pub fn new(src: &'t [u8], all: &[Node<'t>], weak: bool) -> Self {
+        Interp {
+            src,
+            funcs: by_name(all, src),
+            found: Vec::new(),
+            stack: Vec::new(),
+            rets: vec![Vec::new()],
+            route: vec![None],
+            weak,
+            ext: None,
+        }
+    }
+
     pub fn text(&self, n: Node) -> &'t str {
         n.utf8_text(self.src).unwrap_or("")
     }
@@ -141,7 +157,7 @@ fn route_of(f: Node, src: &[u8]) -> Option<Route> {
     Some(Route { path })
 }
 
-fn collect_funcs<'t>(n: Node<'t>, out: &mut Vec<Node<'t>>) {
+pub(super) fn collect_funcs<'t>(n: Node<'t>, out: &mut Vec<Node<'t>>) {
     if n.kind() == "function_definition" {
         out.push(n);
     }
@@ -173,22 +189,15 @@ fn by_name<'t>(all: &[Node<'t>], src: &[u8]) -> HashMap<String, Node<'t>> {
 
 /// Analyse un fichier Python : le module, puis chaque fonction prise
 /// isolément (paramètres non souillés, sauf `request`).
-pub(super) fn analyze(code: &str, tree: &Tree) -> Vec<Found> {
+pub(super) fn analyze(code: &str, tree: &Tree, ext: Option<Context>) -> Vec<Found> {
     let src = code.as_bytes();
     let root = tree.root_node();
     let mut all = Vec::new();
     collect_funcs(root, &mut all);
     let mut found = Vec::new();
     for weak in [false, true] {
-        let mut it = Interp {
-            src,
-            funcs: by_name(&all, src),
-            found: Vec::new(),
-            stack: Vec::new(),
-            rets: vec![Vec::new()],
-            route: vec![None],
-            weak,
-        };
+        let mut it = Interp::new(src, &all, weak);
+        it.ext = ext.clone();
         let mut env = Env::new();
         it.exec_block(root, &mut env);
         for f in &all {

@@ -8,6 +8,15 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- Python : suivi des données d'un fichier à l'autre. Chaque fonction du projet est
+  résumée avant l'analyse (ce qu'elle renvoie, quels paramètres l'atteignent, quels
+  flux dangereux ses paramètres atteignent à l'intérieur) ; un appel depuis un autre
+  fichier utilise ce résumé. Entre homonymes, la fonction du paquet le plus proche
+  l'emporte ; les noms de méthode courants (`get`, `read`…) ne sont pas résolus.
+- Python : `jsonify`/`JsonResponse` ne sont plus des sorties HTML (XSS) ; validateurs
+  `is_valid*` et `check_for_language` reconnus comme gardes.
+- OWASP Benchmark for Python : 76,5 → 88,0 (TPR 100 %, FPR 12,0 %, aucun faux positif
+  des règles de flux).
 - Python : analyse de flux de données sur l'arbre syntaxique (`pyflow`). Ordre des
   instructions respecté, listes/dictionnaires/ConfigParser suivis élément par élément,
   branches mortes éliminées (`if` et `match` sur des constantes), gardes reconnues
