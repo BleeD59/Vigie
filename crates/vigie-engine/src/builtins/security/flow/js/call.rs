@@ -155,13 +155,28 @@ impl<'t> Interp<'t> {
         if NO_PROPAGATION.contains(&c.method) {
             return CLEAN;
         }
+        // `await res.text()` : le corps d'une réponse du serveur, pas l'entrée
+        // de l'utilisateur (même si l'adresse demandée en contenait).
+        let request = c.recv_node.is_some_and(|r| self.is_request_object(r, env));
+        if !request
+            && c.args.pos.is_empty()
+            && matches!(
+                c.method,
+                "text" | "json" | "arrayBuffer" | "blob" | "formData"
+            )
+        {
+            return CLEAN;
+        }
         let base = match c.recv_node {
             Some(r) if self.is_request_object(r, env) => super::sources::request_member(c.method),
             _ => c.recv.map_or(CLEAN, Val::flat),
         };
         // Recherche par clé (`cache.get(k)`) : on lit une donnée stockée, pas
         // la clé.
-        if c.recv_node.is_some() && LOOKUPS.contains(&c.method) {
+        if c.recv_node.is_some() && LOOKUPS.contains(&c.method)
+            || c.recv_node
+                .is_some_and(|r| crate::builtins::security::flow::is_fetch(c.method, self.text(r)))
+        {
             return base;
         }
         join_flow(&base, &c.args.data)

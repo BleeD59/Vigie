@@ -139,6 +139,11 @@ impl<'t> Interp<'t> {
         if let Some(v) = self.external_call(c) {
             return v;
         }
+        if c.recv_node.is_some()
+            && crate::builtins::security::flow::is_fetch(c.method, &c.recv_text)
+        {
+            return c.recv.map_or(CLEAN, Val::flat);
+        }
         let v = join_flow(&c.recv.map_or(CLEAN, Val::flat), &c.args.all());
         // `json.Unmarshal(data, &x)`, `dec.Decode(&x)` : la variable passée
         // par adresse reçoit la donnée.

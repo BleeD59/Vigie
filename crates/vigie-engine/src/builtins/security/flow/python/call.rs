@@ -155,6 +155,11 @@ impl<'t> Interp<'t> {
             Some(r) if self.is_request_object(r, env) => request_member(&method),
             _ => recv.map_or(CLEAN, |r| r.flat()),
         };
+        if recv_node
+            .is_some_and(|r| crate::builtins::security::flow::is_fetch(&method, self.text(r)))
+        {
+            return base;
+        }
         join_flow(&base, &args.data)
     }
 

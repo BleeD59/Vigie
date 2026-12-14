@@ -274,3 +274,18 @@ fn ldap_search_only_on_directory_contexts() {
     let code = servlet("service.search(user, request.getParameter(\"t\"));");
     assert_eq!(found(&code, &LDAP_INJECTION), 0);
 }
+
+#[test]
+fn service_reads_return_stored_data() {
+    let code = servlet(
+        "String id = request.getParameter(\"id\");\n\
+         User u = userRepository.findById(id);\n\
+         response.getWriter().println(u.getName());",
+    );
+    assert_eq!(found(&code, &XSS_FLOW), 0);
+    // Une classe utilitaire n'est pas un dépôt : `Paths.get(x)` garde la donnée.
+    let code = servlet(
+        "java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(request.getParameter(\"f\")));",
+    );
+    assert_eq!(found(&code, &PATH_TRAVERSAL), 1);
+}

@@ -388,3 +388,9 @@ fn typescript_and_weak_random() {
         1
     );
 }
+
+#[test]
+fn response_bodies_are_server_data() {
+    let code = "async function load() {\n  const res = await fetch('/api/items?q=' + location.hash);\n  el.innerHTML = await res.text();\n}\n";
+    assert_eq!(found(code, &XSS_FLOW), 0);
+}
