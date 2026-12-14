@@ -48,3 +48,9 @@ rule = "weak_crypto"
 path = "crates/vigie-engine/src/builtins/security/flow/php/builtins.rs"
 reason = "Noms des fonctions PHP md5/sha1 dont le résultat (une empreinte) ne porte pas la donnée : liste de l'analyse de flux, aucun usage cryptographique"
 expires = "2027-12-31"
+
+[[ignore]]
+rule = "weak_crypto"
+path = "crates/vigie-engine/src/builtins/security/flow/go/sinks.rs"
+reason = "Paquets de chiffrement faibles (crypto/des, crypto/rc4) que la règle weak-cipher détecte : noms en données, aucun usage cryptographique"
+expires = "2027-12-31"

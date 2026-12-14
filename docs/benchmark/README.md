@@ -79,7 +79,7 @@ Benchmark.
 
 ## Contrôle hors Benchmark
 
-Il n'existe pas d'OWASP Benchmark pour JavaScript ni pour PHP, et un Benchmark ne dit rien des
+Il n'existe pas d'OWASP Benchmark pour JavaScript, PHP ou Go, et un Benchmark ne dit rien des
 faux positifs sur du vrai code : le moteur est aussi contrôlé sur des applications
 connues, volontairement vulnérables ou non (constats des règles de flux, hors tests).
 
@@ -104,6 +104,10 @@ connues, volontairement vulnérables ou non (constats des règles de flux, hors 
 | Laravel (framework) | PHP | 2 | `Redirector` (adresse précédente, adresse « intended » en session) |
 | koel | PHP | 2 | ajout d'un podcast par son adresse (requête sortante voulue) |
 | DVWA | PHP | 48 | leçons (SQL, commandes, fichiers, cookies, XSS, ECB…) ; 2 faux positifs au niveau « impossible » (extension validée après la construction du chemin) |
+| Gogs | Go | 3 | cookies sans `Secure` (statut de connexion, langue) |
+| Gitea | Go | 22 | redirections et chemins dans son propre framework (validations internes non suivies), à trier |
+| RealWorld (Gin) | Go | 0 | application d'exemple GORM |
+| GoVWA | Go | 10 | leçons : XSS ×5, SQL ×2, cookies, session |
 | XVWA | PHP | 19 | leçons : XSS, SQL, commandes, fichiers, redirections, XPath, désérialisation |
 
 Le cœur de WordPress (`wp-admin`) donne encore beaucoup de constats peu fiables
