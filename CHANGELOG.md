@@ -7,6 +7,8 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+## [0.1.0-beta.6] — 2026-12-14
+
 ### Modifié
 - Note qualité : la CLI et l'app divisent par le même nombre de fichiers
   (fichiers dont le contenu est lu) ; la CLI ne compte plus les Markdown,
