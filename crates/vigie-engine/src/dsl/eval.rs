@@ -171,7 +171,11 @@ fn run_analyzer(key: &str, code: &str, tree: Option<&Tree>, lang: Language) -> V
 fn flow_only(code: &str, tree: Option<&Tree>, lang: Language, flow: &flow::Flow) -> Vec<Issue> {
     if matches!(
         lang,
-        Language::Python | Language::JavaScript | Language::TypeScript | Language::Java
+        Language::Python
+            | Language::JavaScript
+            | Language::TypeScript
+            | Language::Java
+            | Language::Php
     ) {
         flow::check(code, tree, lang, flow)
     } else {

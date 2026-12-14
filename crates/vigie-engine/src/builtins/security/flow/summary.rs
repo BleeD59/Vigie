@@ -13,6 +13,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Instant;
 
 use rayon::prelude::*;
 
@@ -242,11 +243,18 @@ pub(super) type FileSummaries = Vec<(String, String, Summary)>;
 
 /// Résumés de toutes les fonctions du projet (Python, JavaScript/TypeScript, Java).
 pub fn summarize(files: &[FileInput]) -> Option<Arc<Summaries>> {
+    summarize_until(files, None)
+}
+
+/// Comme [`summarize`], sans entamer de nouveau fichier après `deadline`.
+pub fn summarize_until(files: &[FileInput], deadline: Option<Instant>) -> Option<Arc<Summaries>> {
     let per_file: Vec<(&str, FileSummaries)> = files
         .par_iter()
+        .filter(|_| deadline.is_none_or(|d| Instant::now() < d))
         .filter_map(|f| match Language::from_path(&f.path)? {
             Language::Python => Some(("py", super::python::summarize_file(&f.path, &f.code))),
             Language::Java => Some(("java", super::java::summarize_file(&f.path, &f.code))),
+            Language::Php => Some(("php", super::php::summarize_file(&f.path, &f.code))),
             lang @ (Language::JavaScript | Language::TypeScript) => {
                 Some(("js", super::js::summarize_file(&f.path, &f.code, lang)))
             }

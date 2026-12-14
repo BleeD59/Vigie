@@ -25,6 +25,7 @@
 
 mod java;
 mod js;
+mod php;
 mod python;
 pub(crate) mod summary;
 pub(crate) mod value;
@@ -38,7 +39,7 @@ use tree_sitter::Tree;
 use crate::category::Category;
 use crate::language::Language;
 use crate::types::{Issue, Severity};
-pub use summary::{Summaries, summarize, with_summaries};
+pub use summary::{Summaries, summarize, summarize_until, with_summaries};
 pub use value::Kinds;
 use value::{
     CMD, CODE, COOKIE, DESER, LDAP, NOSQL, PATH, REDIRECT, SQL, SSRF, TRUST, WEAKCIPHER, WEAKHASH,
@@ -215,6 +216,7 @@ fn all_found(code: &str, tree: &Tree, lang: Language) -> Vec<Found> {
         Language::Python => python::analyze(code, tree, ext),
         Language::JavaScript | Language::TypeScript => js::analyze(code, tree, ext),
         Language::Java => java::analyze(code, tree, ext),
+        Language::Php => php::analyze(code, tree, ext),
         _ => Vec::new(),
     };
     CACHE.with_borrow_mut(|c| *c = Some((key, found.clone())));
