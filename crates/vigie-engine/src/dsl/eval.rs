@@ -160,15 +160,18 @@ fn run_analyzer(key: &str, code: &str, tree: Option<&Tree>, lang: Language) -> V
         "taint_deserialization" => flow_only(code, tree, lang, &flow::DESERIALIZATION),
         "taint_trust_boundary" => flow_only(code, tree, lang, &flow::TRUST_BOUNDARY),
         "taint_weak_random" => flow_only(code, tree, lang, &flow::WEAK_RANDOM),
+        "weak_cipher" => flow_only(code, tree, lang, &flow::WEAK_CIPHER),
+        "weak_hash" => flow_only(code, tree, lang, &flow::WEAK_HASH),
+        "cookie_not_secure" => flow_only(code, tree, lang, &flow::COOKIE_NOT_SECURE),
         _ => Vec::new(),
     }
 }
 
-/// Flux de données : Python, JavaScript et TypeScript.
+/// Flux de données : Python, JavaScript, TypeScript et Java.
 fn flow_only(code: &str, tree: Option<&Tree>, lang: Language, flow: &flow::Flow) -> Vec<Issue> {
     if matches!(
         lang,
-        Language::Python | Language::JavaScript | Language::TypeScript
+        Language::Python | Language::JavaScript | Language::TypeScript | Language::Java
     ) {
         flow::check(code, tree, lang, flow)
     } else {

@@ -52,6 +52,9 @@ pub(super) struct Summary {
 pub struct Summaries {
     id: u64,
     by_name: HashMap<String, Vec<(String, Summary)>>,
+    /// Valeurs des fichiers `.properties` du projet (configuration lue par
+    /// `getProperty`).
+    props: HashMap<String, String>,
 }
 
 /// Noms de méthodes partagés avec la bibliothèque standard et les frameworks
@@ -170,6 +173,11 @@ impl Summaries {
         self.id
     }
 
+    /// Valeur d'une clé des fichiers `.properties` du projet.
+    pub(super) fn property(&self, key: &str) -> Option<&str> {
+        self.props.get(key).map(String::as_str)
+    }
+
     /// Résumé d'un appel (`lang` : `py` ou `js`) : `full` est le nom tel qu'écrit (`helpers.m.f`,
     /// `obj.methode`, `f`), `caller` le module appelant. Parmi plusieurs
     /// candidats, les plus proches de l'appelant (même paquet) l'emportent ;
@@ -232,19 +240,21 @@ pub(super) fn module_name(path: &str) -> String {
 /// Résumés d'un fichier : (nom court, nom qualifié, résumé).
 pub(super) type FileSummaries = Vec<(String, String, Summary)>;
 
-/// Résumés de toutes les fonctions du projet (Python, JavaScript/TypeScript).
+/// Résumés de toutes les fonctions du projet (Python, JavaScript/TypeScript, Java).
 pub fn summarize(files: &[FileInput]) -> Option<Arc<Summaries>> {
     let per_file: Vec<(&str, FileSummaries)> = files
         .par_iter()
         .filter_map(|f| match Language::from_path(&f.path)? {
             Language::Python => Some(("py", super::python::summarize_file(&f.path, &f.code))),
+            Language::Java => Some(("java", super::java::summarize_file(&f.path, &f.code))),
             lang @ (Language::JavaScript | Language::TypeScript) => {
                 Some(("js", super::js::summarize_file(&f.path, &f.code, lang)))
             }
             _ => None,
         })
         .collect();
-    if per_file.is_empty() {
+    let props = properties(files);
+    if per_file.is_empty() && props.is_empty() {
         return None;
     }
     let mut by_name: HashMap<String, Vec<(String, Summary)>> = HashMap::new();
@@ -259,7 +269,25 @@ pub fn summarize(files: &[FileInput]) -> Option<Arc<Summaries>> {
     Some(Arc::new(Summaries {
         id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
         by_name,
+        props,
     }))
+}
+
+/// Clés et valeurs des fichiers `.properties` (`clé=valeur`, `clé: valeur`).
+fn properties(files: &[FileInput]) -> HashMap<String, String> {
+    let mut out = HashMap::new();
+    for f in files.iter().filter(|f| f.path.ends_with(".properties")) {
+        for line in f.code.lines().map(str::trim) {
+            if line.is_empty() || line.starts_with('#') || line.starts_with('!') {
+                continue;
+            }
+            if let Some((k, v)) = line.split_once(['=', ':']) {
+                out.entry(k.trim().to_string())
+                    .or_insert_with(|| v.trim().to_string());
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

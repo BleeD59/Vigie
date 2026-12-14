@@ -22,7 +22,7 @@ Vigie analyse un dépôt de code et produit un rapport d'audit de sécurité :
 | 0 — Cartographie | Langages, frameworks, services et SDK sensibles (BaaS, LLM, MCP, paiement), infrastructure ; matrice des points d'entrée HTTP avec la protection visible sur chacun |
 | 1 — Secrets | 24 formats de fournisseurs + entropie, fichiers cachés, sorties de build, sourcemaps, configurations MCP, **tout l'historique git** ; rappel « révoquer et remplacer » |
 | 2 — Dépendances | Vulnérabilités OSV (lockfiles, dépendances transitives), paquets inexistants (slopsquatting), noms trompeurs (typosquatting), scripts d'installation, dépendances git/URL, lockfile absent ; SBOM CycloneDX 1.7 |
-| 3 — Code et infrastructure | Plus de 120 règles `.herald` et des analyseurs intégrés (injections, XSS, eval, désérialisation, crypto faible, TLS, CORS, cookies, workflows CI, Dockerfile…) ; suivi des flux de données en Python, JavaScript et TypeScript (requête → commande, SQL, NoSQL, fichier, requête sortante, LDAP, XPath, redirection, session…) ; règles dédiées au code généré par IA |
+| 3 — Code et infrastructure | Plus de 120 règles `.herald` et des analyseurs intégrés (injections, XSS, eval, désérialisation, crypto faible (en Java : algorithme réellement utilisé, `.properties` compris), TLS, CORS, cookies, workflows CI, Dockerfile…) ; suivi des flux de données en Python, JavaScript, TypeScript et Java (requête → commande, SQL, NoSQL, fichier, requête sortante, LDAP, XPath, redirection, session…) ; règles dédiées au code généré par IA |
 | 4 — Contrôle d'accès | RLS Supabase (migrations), règles Firebase, autorisation côté client, JWT non vérifié, contrôle d'accès « fail-open » ; test actif Supabase en lecture seule (optionnel) |
 | 5 — Tests dynamiques | Nuclei, OWASP ZAP (outils tiers) et test IDOR/BOLA intégré, **uniquement** sur la machine locale ou une cible que vous avez autorisée, après confirmation |
 | 6 — LLM et MCP | Client LLM dans le navigateur, clé LLM exposée, injection de prompt dans le message système, réponse du modèle exécutée, outil MCP → shell, configurations MCP risquées |
@@ -169,7 +169,7 @@ Soyez conscient de ces limites avant de vous fier à un rapport :
 - **Ce n'est pas un test d'intrusion** ni une revue de code humaine : la logique métier, les
   défauts de conception et les chaînes d'attaque ne sont pas évalués.
 - **Analyse statique heuristique** : faux positifs et faux négatifs existent ; le suivi de
-  données passe les fonctions et les fichiers en Python, JavaScript et TypeScript
+  données passe les fonctions et les fichiers en Python, JavaScript, TypeScript et Java
   (résumés de fonctions) ; les autres langages n'ont que des règles par motif. Mesure :
   `docs/benchmark/`.
 - **Conformité ASVS non prouvée** : seule une partie des exigences est vérifiable

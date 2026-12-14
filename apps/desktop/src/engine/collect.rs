@@ -312,6 +312,8 @@ fn keep(path: &str, size: u64) -> bool {
     }
     Language::from_path(path).is_some()
         || manifest::is_manifest(path)
+        // Configuration Java : valeurs lues par `getProperty` (analyse de flux).
+        || path.ends_with(".properties")
         || is_sensitive(path)
         || is_web_asset(path)
         || devops::is_dockerfile(path)
@@ -433,6 +435,7 @@ mod tests {
         assert!(keep("package.json", 100));
         assert!(keep(".env", 10));
         assert!(keep("index.html", 10));
+        assert!(keep("src/main/resources/app.properties", 10));
         assert!(keep(".github/workflows/ci.yml", 10));
         assert!(!keep(".github/ISSUE_TEMPLATE/bug.md", 10));
         assert!(!keep("node_modules/pkg/index.js", 10));

@@ -1,5 +1,5 @@
 //! Analyse de flux de données (taint) sur l'arbre syntaxique : Python
-//! (`python`), JavaScript et TypeScript (`js`).
+//! (`python`), JavaScript et TypeScript (`js`), Java (`java`).
 //!
 //! Un interprète abstrait parcourt chaque fonction dans l'ordre des
 //! instructions : la dernière affectation l'emporte, les éléments des listes,
@@ -23,6 +23,7 @@
 //! (tous les paramètres sont souillés ou aucun) ; un nom de méthode partagé
 //! par des classes aux comportements différents n'est pas résolu.
 
+mod java;
 mod js;
 mod python;
 pub(crate) mod summary;
@@ -40,7 +41,8 @@ use crate::types::{Issue, Severity};
 pub use summary::{Summaries, summarize, with_summaries};
 pub use value::Kinds;
 use value::{
-    CMD, CODE, DESER, LDAP, NOSQL, PATH, REDIRECT, SQL, SSRF, TRUST, WEAKRAND, XPATH, XSS,
+    CMD, CODE, COOKIE, DESER, LDAP, NOSQL, PATH, REDIRECT, SQL, SSRF, TRUST, WEAKCIPHER, WEAKHASH,
+    WEAKRAND, XPATH, XSS,
 };
 
 /// Un flux et la règle qui le signale.
@@ -48,6 +50,7 @@ pub struct Flow {
     pub kind: Kinds,
     pub rule: &'static str,
     pub msg: &'static str,
+    pub severity: Severity,
 }
 
 pub const COMMAND: Flow = Flow {
@@ -56,6 +59,7 @@ pub const COMMAND: Flow = Flow {
     msg: "Injection de commande : une entrée non fiable atteint exec/spawn/os.system — un \
           attaquant peut exécuter des commandes arbitraires ; évite le shell, passe les arguments \
           en tableau et valide l'entrée",
+    severity: Severity::Error,
 };
 pub const CODE_INJECTION: Flow = Flow {
     kind: CODE,
@@ -63,18 +67,21 @@ pub const CODE_INJECTION: Flow = Flow {
     msg: "Injection de code : une entrée non fiable atteint eval/Function/exec — exécution de \
           code arbitraire ; n'évalue jamais d'entrée, utilise un parseur (JSON.parse) ou une \
           table de dispatch",
+    severity: Severity::Error,
 };
 pub const SQL_INJECTION: Flow = Flow {
     kind: SQL,
     rule: "taint-sql-injection",
     msg: "Injection SQL : une entrée non fiable est concaténée dans une requête puis exécutée — \
           utilise des requêtes paramétrées (placeholders), jamais de concaténation",
+    severity: Severity::Error,
 };
 pub const XSS_FLOW: Flow = Flow {
     kind: XSS,
     rule: "taint-xss",
     msg: "XSS : une entrée non fiable est renvoyée dans la page sans échappement — injection de \
           script ; échappe la valeur (html.escape, markupsafe) ou passe par un gabarit qui échappe",
+    severity: Severity::Error,
 };
 pub const PATH_TRAVERSAL: Flow = Flow {
     kind: PATH,
@@ -82,18 +89,21 @@ pub const PATH_TRAVERSAL: Flow = Flow {
     msg: "Path traversal : une entrée non fiable sert de chemin de fichier — un attaquant peut lire \
           ou écrire hors du dossier prévu ; résous le chemin et vérifie qu'il reste sous le dossier \
           de base (Path.resolve + is_relative_to), ou utilise os.path.basename",
+    severity: Severity::Error,
 };
 pub const LDAP_INJECTION: Flow = Flow {
     kind: LDAP,
     rule: "taint-ldap-injection",
     msg: "Injection LDAP : une entrée non fiable entre dans un filtre de recherche — échappe-la \
           (ldap3.utils.conv.escape_filter_chars) avant de construire le filtre",
+    severity: Severity::Error,
 };
 pub const XPATH_INJECTION: Flow = Flow {
     kind: XPATH,
     rule: "taint-xpath-injection",
     msg: "Injection XPath : une entrée non fiable entre dans une expression XPath — passe-la en \
           variable (root.xpath(expr, name=valeur)) au lieu de la concaténer",
+    severity: Severity::Error,
 };
 pub const OPEN_REDIRECT: Flow = Flow {
     kind: REDIRECT,
@@ -101,18 +111,21 @@ pub const OPEN_REDIRECT: Flow = Flow {
     msg: "Redirection ouverte : l'adresse de redirection vient d'une entrée non fiable — un \
           attaquant peut renvoyer l'utilisateur vers un site piégé ; n'accepte que des chemins \
           relatifs ou une liste de domaines autorisés",
+    severity: Severity::Error,
 };
 pub const DESERIALIZATION: Flow = Flow {
     kind: DESER,
     rule: "taint-deserialization",
     msg: "Désérialisation non sûre : une entrée non fiable est désérialisée (pickle, yaml.load, \
           marshal) — exécution de code possible ; utilise JSON ou yaml.safe_load",
+    severity: Severity::Error,
 };
 pub const TRUST_BOUNDARY: Flow = Flow {
     kind: TRUST,
     rule: "taint-trust-boundary",
     msg: "Violation de frontière de confiance : une entrée non fiable est stockée en session et \
           sera ensuite traitée comme sûre — valide-la avant de l'y placer",
+    severity: Severity::Error,
 };
 
 pub const WEAK_RANDOM: Flow = Flow {
@@ -121,6 +134,7 @@ pub const WEAK_RANDOM: Flow = Flow {
     msg: "Aléa faible : une valeur du module random (non cryptographique, prévisible) sert de \
           jeton, de cookie ou de valeur de session — utilise le module secrets (token_urlsafe, \
           token_hex) ou random.SystemRandom",
+    severity: Severity::Error,
 };
 
 pub const SSRF_FLOW: Flow = Flow {
@@ -129,6 +143,7 @@ pub const SSRF_FLOW: Flow = Flow {
     msg: "SSRF : une entrée non fiable choisit l'adresse d'une requête sortante (fetch, axios, \
           requests) — un attaquant peut viser le réseau interne ou les métadonnées du cloud ; \
           fixe l'hôte dans le code ou vérifie-le contre une liste autorisée",
+    severity: Severity::Error,
 };
 pub const NOSQL_INJECTION: Flow = Flow {
     kind: NOSQL,
@@ -136,6 +151,29 @@ pub const NOSQL_INJECTION: Flow = Flow {
     msg: "Injection NoSQL : un objet venu de la requête est passé tel quel à une requête MongoDB \
           — un attaquant peut envoyer {\"$ne\": null} et contourner le filtre ; convertis la \
           valeur (String(x)) ou valide son type avant la requête",
+    severity: Severity::Error,
+};
+
+pub const WEAK_CIPHER: Flow = Flow {
+    kind: WEAKCIPHER,
+    rule: "weak-cipher",
+    msg: "Chiffrement faible : algorithme cassé ou mode non sûr (DES, 3DES, RC2, RC4, Blowfish, \
+          ECB) — utilise AES-GCM ou ChaCha20-Poly1305",
+    severity: Severity::Error,
+};
+pub const WEAK_HASH: Flow = Flow {
+    kind: WEAKHASH,
+    rule: "weak-hash",
+    msg: "Hachage faible : MD2, MD4, MD5 ou SHA-1 permettent des collisions — utilise SHA-256 ou \
+          plus (et Argon2/bcrypt/PBKDF2 pour les mots de passe)",
+    severity: Severity::Error,
+};
+pub const COOKIE_NOT_SECURE: Flow = Flow {
+    kind: COOKIE,
+    rule: "cookie-not-secure",
+    msg: "Cookie envoyé sans l'attribut Secure (setSecure(true) absent ou désactivé) — il peut \
+          partir en clair sur HTTP",
+    severity: Severity::Warning,
 };
 
 /// Constat brut : flux, ligne et colonne (base 1).
@@ -176,6 +214,7 @@ fn all_found(code: &str, tree: &Tree, lang: Language) -> Vec<Found> {
     let found = match lang {
         Language::Python => python::analyze(code, tree, ext),
         Language::JavaScript | Language::TypeScript => js::analyze(code, tree, ext),
+        Language::Java => java::analyze(code, tree, ext),
         _ => Vec::new(),
     };
     CACHE.with_borrow_mut(|c| *c = Some((key, found.clone())));
@@ -193,7 +232,7 @@ pub fn check(code: &str, tree: Option<&Tree>, lang: Language, flow: &Flow) -> Ve
         .map(|f| Issue {
             rule: flow.rule.to_string(),
             category: Category::Security,
-            severity: Severity::Error,
+            severity: flow.severity.clone(),
             message: flow.msg.to_string(),
             line: f.line,
             column: f.column,

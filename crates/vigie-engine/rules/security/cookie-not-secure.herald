@@ -1,0 +1,8 @@
+rule cookie-not-secure {
+  meta {
+    type: security
+    severity: warning
+    message: "Cookie envoyé sans l'attribut Secure (setSecure(true) absent ou désactivé) — il peut partir en clair sur HTTP"
+  }
+  use cookie_not_secure
+}

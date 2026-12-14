@@ -1,0 +1,8 @@
+rule weak-hash {
+  meta {
+    type: security
+    severity: error
+    message: "Hachage faible : MD2, MD4, MD5 ou SHA-1 permettent des collisions — utilise SHA-256 ou plus (et Argon2/bcrypt/PBKDF2 pour les mots de passe)"
+  }
+  use weak_hash
+}

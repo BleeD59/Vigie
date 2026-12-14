@@ -8,6 +8,24 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- Java : analyse de flux de données sur l'arbre syntaxique (même moteur que Python et
+  JS). Servlets (`getParameter`, `getHeader`, cookies…), Spring et JAX-RS (paramètres
+  `@RequestParam`, `@PathVariable`, `@QueryParam`… sauf types numériques), `switch`
+  constant avec chute d'un `case` à l'autre, `?:` et branches mortes, `StringBuilder`,
+  listes et maps, encodeurs ESAPI/OWASP Encoder/Spring/Commons, gardes de chemin
+  (`normalize().startsWith(dir)`, `dir.equals(f.getParent())`), méthodes des autres
+  fichiers résumées. Sinks : `Runtime.exec`/`ProcessBuilder`, JDBC/JPA/`JdbcTemplate`,
+  fichiers, LDAP, XPath, sortie de la réponse, session, redirection, connexions
+  sortantes, `java.util.Random` vers une session ou un cookie.
+- Nouvelles règles : `weak-cipher` (DES, 3DES, RC2, RC4, Blowfish, mode ECB ou implicite)
+  et `weak-hash` (MD2/MD4/MD5/SHA-1, `DigestUtils`) sur la valeur réelle de
+  l'algorithme, constantes et fichiers `.properties` du projet compris ;
+  `cookie-not-secure` (cookie ajouté sans `setSecure(true)`). En Java, elles remplacent
+  la règle textuelle `weak_crypto`.
+- Les fichiers `.properties` sont lus (valeurs de `getProperty`).
+- OWASP Benchmark for Java v1.2 (2 740 cas) mesuré en CI : 6,3 → 100,0 (TPR 100 %,
+  FPR 0 %). Le Benchmark ne mesure que ses propres motifs : voir
+  `docs/benchmark/README.md` pour le contrôle sur des projets réels.
 - JavaScript/TypeScript : l'analyse de flux de données sur l'arbre syntaxique remplace
   l'ancien suivi ligne par ligne (même moteur que Python : ordre des instructions,
   objets et tableaux suivis, déstructuration, fonctions anonymes analysées avec les
