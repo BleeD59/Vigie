@@ -6,9 +6,7 @@ use std::collections::BTreeMap;
 use tree_sitter::Node;
 
 use super::interp::{Env, Interp};
-use crate::builtins::security::flow::value::{
-    CLEAN, Const, TRUST, Val, WEAKRAND, XSS, join, join_flow,
-};
+use crate::builtins::security::flow::value::{CLEAN, TRUST, Val, WEAKRAND, XSS, join, join_flow};
 
 /// Fusion d'environnements vivants (branches qui ne se sont pas arrêtées).
 pub(super) fn merge(envs: Vec<Env>) -> Option<Env> {
@@ -259,10 +257,7 @@ impl<'t> Interp<'t> {
 
     /// `$x .= y` : concaténation de chaînes constantes, sinon propagation.
     pub(super) fn compound(&self, old: &Val, rhs: &Val) -> Val {
-        match (old.str_const(), rhs.str_const()) {
-            (Some(a), Some(b)) => Val::konst(Const::Str(format!("{a}{b}"))),
-            _ => join_flow(old, rhs),
-        }
+        super::text::concat(&[old.clone(), rhs.clone()])
     }
 }
 

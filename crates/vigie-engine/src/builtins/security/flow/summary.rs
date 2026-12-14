@@ -255,6 +255,7 @@ pub fn summarize_until(files: &[FileInput], deadline: Option<Instant>) -> Option
             Language::Python => Some(("py", super::python::summarize_file(&f.path, &f.code))),
             Language::Java => Some(("java", super::java::summarize_file(&f.path, &f.code))),
             Language::Php => Some(("php", super::php::summarize_file(&f.path, &f.code))),
+            Language::Go => Some(("go", super::go::summarize_file(&f.path, &f.code))),
             lang @ (Language::JavaScript | Language::TypeScript) => {
                 Some(("js", super::js::summarize_file(&f.path, &f.code, lang)))
             }

@@ -8,6 +8,20 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- Go : analyse de flux de données. `net/http` (paramètres reconnus à leur type :
+  `*http.Request`, `http.ResponseWriter`), Gin, Echo, Fiber (`c.Query`, `c.Param`,
+  `c.ShouldBindJSON(&x)`…), gorilla/mux, chi. Affectations multiples, `switch` avec
+  `fallthrough`, `range`, structures et maps par champ, fonctions anonymes,
+  `fmt.Sprintf` vu comme une concaténation. Gardes : `regexp` ancré (même déclaré au
+  niveau du paquet), `strconv.Atoi` puis `err != nil`, `_, ok := allowed[x]`,
+  `strings.Contains(x, "..")`, `filepath.IsLocal`, validateurs `IsValid…`. Sinks :
+  `exec.Command` (interpréteur ou programme choisi), `database/sql`, sqlx, pgx, GORM
+  (texte SQL seulement, pas les structures), fichiers, `http.ServeFile`, écritures de
+  la réponse (sauf JSON ou `Content-Type` non HTML), `template.HTML`, redirections,
+  requêtes sortantes, LDAP, XPath, session ; aléa de `math/rand` ; cookies sans
+  `Secure` ; `crypto/des`, `crypto/rc4`.
+- PHP et Go : un morceau souillé placé après un `/` ou un `?` écrit dans le code
+  (`base . "/users/" . $id`) ne choisit plus l'hôte d'une redirection.
 - PHP : analyse de flux de données (même moteur que Python, JS et Java). Scripts
   (`$_GET`, `$_POST`, `$_COOKIE`, `$_FILES`, en-têtes de `$_SERVER`, `<?= ?>`), Laravel
   (`$request->input()`, `request()`, `DB::select`, `whereRaw`, `redirect()`), Symfony

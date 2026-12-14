@@ -7,61 +7,8 @@ use tree_sitter::Node;
 
 use super::interp::{Env, Interp};
 use super::stmt::{element, key_of, with_element};
-use crate::builtins::security::flow::value::{
-    CLEAN, CMD, Const, Kinds, PATH, REDIRECT, SSRF, Val, join, join_flow,
-};
-
-/// Valeur d'une séquence d'échappement courante.
-fn unescape(s: &str) -> String {
-    match s {
-        "\\'" => "'".into(),
-        "\\\"" => "\"".into(),
-        "\\\\" => "\\".into(),
-        "\\$" => "$".into(),
-        "\\n" => "\n".into(),
-        "\\t" => "\t".into(),
-        other => other.into(),
-    }
-}
-
-/// Flux neutralisés par un début de chaîne fixe : une adresse dont l'hôte
-/// est écrit dans le code (`https://api.site/…`) ou un chemin du site (`/…`).
-pub(super) fn prefix_kinds(prefix: &str) -> Kinds {
-    let p = prefix.trim_start();
-    let p = p
-        .get(..9)
-        .filter(|h| h.eq_ignore_ascii_case("location:"))
-        .map_or(p, |_| p[9..].trim_start());
-    if let Some((_, rest)) = p.split_once("://") {
-        return if rest.contains('/') {
-            REDIRECT | SSRF
-        } else {
-            0
-        };
-    }
-    if p.starts_with('/') && !p.starts_with("//") && !p.starts_with("/\\") {
-        return REDIRECT;
-    }
-    0
-}
-
-/// Concaténation : constante si tout est connu ; sinon souillée par les
-/// morceaux souillés, assainie par un début fixe.
-pub(super) fn concat(parts: &[Val]) -> Val {
-    let texts: Option<Vec<String>> = parts.iter().map(key_of).collect();
-    if let Some(t) = texts {
-        return Val::konst(Const::Str(t.concat()));
-    }
-    let joined = parts.iter().fold(CLEAN, |acc, v| join_flow(&acc, v));
-    let mut prefix = String::new();
-    for p in parts {
-        match key_of(p) {
-            Some(t) => prefix.push_str(&t),
-            None => break,
-        }
-    }
-    joined.sanitize(prefix_kinds(&prefix))
-}
+use super::text::{concat, unescape};
+use crate::builtins::security::flow::value::{CLEAN, CMD, Const, PATH, Val, join};
 
 impl<'t> Interp<'t> {
     pub fn eval(&mut self, n: Node<'t>, env: &mut Env) -> Val {
@@ -224,8 +171,30 @@ impl<'t> Interp<'t> {
         concat(&parts)
     }
 
+    /// Morceaux d'une chaîne de concaténations (`a . "/x/" . b`), de gauche
+    /// à droite.
+    fn concat_leaves(&self, n: Node<'t>, out: &mut Vec<Node<'t>>) {
+        if n.kind() == "binary_expression" && self.op(n) == "." {
+            for side in ["left", "right"] {
+                if let Some(x) = n.child_by_field_name(side) {
+                    self.concat_leaves(x, out);
+                }
+            }
+        } else {
+            out.push(n);
+        }
+    }
+
     fn eval_binary(&mut self, n: Node<'t>, env: &mut Env) -> Val {
         let op = self.op(n);
+        if op == "." {
+            let mut leaves = Vec::new();
+            self.concat_leaves(n, &mut leaves);
+            if leaves.len() > 2 {
+                let parts: Vec<Val> = leaves.into_iter().map(|l| self.eval(l, env)).collect();
+                return concat(&parts);
+            }
+        }
         if matches!(
             op.as_str(),
             "==" | "==="
