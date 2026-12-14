@@ -88,37 +88,7 @@ impl VigieApp {
     /// « Actualiser » : met une copie clonée par Vigie au niveau du dépôt
     /// distant (réseau, sur clic), puis relance l'audit.
     pub(super) fn refresh_clone(&mut self, cx: &mut Context<Self>) {
-        let Some(project) = self.project() else {
-            return;
-        };
-        if project.remote.is_none() || self.network_activity.is_some() {
-            return;
-        }
-        let path = project.path.clone();
-        let ix = self.selected_project;
-        self.network_activity = Some("Mise à jour du dépôt".into());
-        self.settings.message = None;
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_executor()
-                .spawn(async move { crate::engine::workspace::update_clone(&path) })
-                .await;
-            this.update(cx, |app, cx| {
-                app.network_activity = None;
-                match result {
-                    Ok(commit) => {
-                        app.last_refresh =
-                            Some(format!("Dépôt mis à jour : commit {commit}").into());
-                        app.analyze_project_at(ix, false, cx);
-                    }
-                    Err(e) => app.last_refresh = Some(e.into()),
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
+        self.refresh_clone_at(self.selected_project, false, cx);
     }
 
     pub(super) fn render_header(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -134,7 +104,8 @@ impl VigieApp {
                 Some(activity) => guarantee(
                     IconName::Globe,
                     format!("En ligne : {activity}"),
-                    "Opération réseau lancée par vous, seule exception au fonctionnement hors ligne.",
+                    "Opération réseau lancée par vous ou planifiée dans les réglages (bases \
+                     signées, dépôt cloné) : seule exception au fonctionnement hors ligne.",
                     theme.warning,
                     theme,
                 ),

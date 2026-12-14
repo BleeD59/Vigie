@@ -124,14 +124,38 @@ impl VigieApp {
         self.start_analysis(cx);
     }
 
-    /// Lance l'analyse du projet sélectionné.
+    /// Lance l'analyse du projet sélectionné (ou la met en file d'attente si
+    /// une autre analyse est en cours).
     pub(super) fn start_analysis(&mut self, cx: &mut Context<Self>) {
-        if self.analysis_run.as_ref().is_some_and(|run| !run.is_over()) {
+        let ix = self.selected_project;
+        if self.analysis_busy() {
+            self.queue_analysis(ix, cx);
             return;
         }
-        let Some(project) = self.project() else {
+        // Tests dynamiques demandés depuis l'écran « Tests dynamiques ».
+        let dast = self.pending_dast.take();
+        self.start_analysis_at(ix, dast, cx);
+    }
+
+    /// Vrai si une analyse est en cours.
+    pub(super) fn analysis_busy(&self) -> bool {
+        self.analysis_run.as_ref().is_some_and(|run| !run.is_over())
+    }
+
+    /// Lance l'analyse du projet `ix` sans changer le projet affiché.
+    pub(super) fn start_analysis_at(
+        &mut self,
+        ix: usize,
+        dast: Option<crate::engine::DastRun>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.analysis_busy() {
+            return;
+        }
+        let Some(project) = self.projects.get(ix) else {
             return;
         };
+        self.analysis_queue.retain(|queued| *queued != project.path);
         let path = project.path.clone();
         let remote = project.remote.clone();
         let previous_score = project.report.as_ref().map(|report| report.summary.score);
@@ -139,8 +163,6 @@ impl VigieApp {
 
         let engine_phase = Arc::clone(&phase);
         let engine_path = path.clone();
-        // Tests dynamiques demandés depuis l'écran « Tests dynamiques ».
-        let dast = self.pending_dast.take();
         let analysis = cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -284,6 +306,7 @@ impl VigieApp {
             }
             Err(RunError::Analysis(message)) => run.failure = Some(message.into()),
         }
+        self.run_next_queued(cx);
         cx.notify();
     }
 

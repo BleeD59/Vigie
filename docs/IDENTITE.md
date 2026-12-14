@@ -88,7 +88,8 @@ principaux 38 px ; lignes de menu 36 px ; menu latéral 248 px, 64 px réduit.
    LLM & MCP, OWASP / ASVS, Alertes CVE), *Configuration* (Bases locales,
    Règles, Plugins, Paramètres) ; badges réels ; version ; mode réduit.
 2. **En-tête** : garanties (« Hors ligne » remplacé par « En ligne : … »
-   pendant une opération réseau que vous avez lancée), sélecteur de projet,
+   pendant une opération réseau lancée par vous ou planifiée dans les réglages :
+   mise à jour des bases, actualisation d'un dépôt cloné), sélecteur de projet,
    « Actualiser » (dépôt cloné uniquement), « Lancer un audit ».
 3. **Contenu**.
 4. **Barre de statut** : dernier audit (terminé ou partiel, durée), fichiers
