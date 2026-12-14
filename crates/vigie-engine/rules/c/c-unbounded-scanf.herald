@@ -1,0 +1,19 @@
+rule c-unbounded-scanf {
+  meta {
+    type: security
+    severity: error
+    message: "scanf avec %s sans largeur : la saisie déborde du tampon (CWE-120) — indique une largeur (%15s pour char[16]) ou lis avec fgets"
+  }
+  match {
+    c, cpp: scanf($F, $A)
+    c, cpp: fscanf($S, $F, $A)
+    c, cpp: sscanf($I, $F, $A)
+  }
+  when $F matches /%s|%\[/
+  tests {
+    c {
+      "void f(void) { char b[16]; scanf(\"%s\", b); }" => fail
+      "void f(void) { char b[16]; scanf(\"%15s\", b); }" => pass
+    }
+  }
+}

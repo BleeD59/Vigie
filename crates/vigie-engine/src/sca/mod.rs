@@ -12,6 +12,7 @@ pub mod lockfile;
 #[cfg(feature = "online")]
 pub mod online;
 pub mod osv;
+pub mod reach;
 pub mod version;
 
 use std::collections::BTreeSet;
@@ -115,8 +116,9 @@ pub fn audit(
     let advisories = lookup
         .advisories
         .unwrap_or_else(|| vec![Vec::new(); deps.len()]);
+    let imports = reach::Imports::collect(files);
     for (dep, vulns) in deps.iter().zip(&advisories) {
-        if let Some(issue) = to_issue(dep, vulns) {
+        if let Some(issue) = to_issue(dep, vulns, imports.reach(dep)) {
             outcome.issues.push((dep.source.clone(), issue));
         }
     }
@@ -383,7 +385,7 @@ pub fn advisory_url(id: &str) -> String {
 
 /// Un relevé par dépendance vulnérable : la vulnérabilité la plus grave, le
 /// nombre d'autres, la plus petite version corrigée.
-fn to_issue(dep: &Dependency, vulns: &[Vuln]) -> Option<Issue> {
+fn to_issue(dep: &Dependency, vulns: &[Vuln], reach: reach::Reach) -> Option<Issue> {
     let worst = vulns.iter().max_by_key(|v| rank(&severity_of(v)))?;
     let extra = match vulns.len() - 1 {
         0 => String::new(),
@@ -405,9 +407,15 @@ fn to_issue(dep: &Dependency, vulns: &[Vuln]) -> Option<Issue> {
         worst.summary.trim().to_owned()
     };
     let malicious = if worst.is_malicious() {
-        "paquet malveillant, à retirer et à considérer comme compromis : "
+        let sources = worst.malicious_sources();
+        let by = if sources.is_empty() {
+            String::new()
+        } else {
+            format!(" (signalé par : {})", sources.join(", "))
+        };
+        format!("paquet malveillant{by}, à retirer et à considérer comme compromis : ")
     } else {
-        ""
+        String::new()
     };
     let unconfirmed = if dep.resolved {
         ""
@@ -419,10 +427,11 @@ fn to_issue(dep: &Dependency, vulns: &[Vuln]) -> Option<Issue> {
         category: Category::Dependencies,
         severity: severity_of(worst),
         message: format!(
-            "{} ({}): {malicious}{summary} [{}]{extra}{fix}{unconfirmed} · doc: {}",
+            "{} ({}): {malicious}{summary} [{}]{extra}{fix}{unconfirmed}{} · doc: {}",
             dep.name,
             dep.version,
             worst.display_id(),
+            reach.note(),
             advisory_url(&worst.id)
         ),
         line: 0,

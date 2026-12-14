@@ -8,6 +8,21 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- Dépendances vulnérables : atteignabilité au niveau de l'import. Pour une dépendance
+  directe (npm, PyPI, crates.io, Go), le relevé indique si le paquet est importé par le
+  code ou non (outil, reliquat, plugin : atteignabilité faible).
+- Paquets malveillants (`MAL-`) : la source du rapport OpenSSF est affichée
+  (`ossf-package-analysis`, `ghsa-malware`…).
+- C/C++ (CWE Top 25) : `c-gets`, `c-unbounded-copy` (strcpy, strcat, sprintf…),
+  `c-format-string` (format non constant), `c-command-injection` (system/popen
+  construits), `c-insecure-temp-file` (tmpnam, mktemp), `c-unbounded-scanf` (`%s` sans
+  largeur).
+- Défauts de code : `string-reference-equality` (Java, `==` sur des chaînes),
+  `is-literal` (Python, `is` avec un littéral), `mutable-default-argument` (Python),
+  `defer-in-loop` (Go), `rethrow-loses-stack` (C#, `throw ex;`), `self-assignment`
+  (JS/TS, Java, C#).
+- Règles `.herald` : dans une forme d'appel, les arguments sont comparés à leur place
+  (`printf($F)` désigne le premier argument, plus n'importe lequel).
 - Analyse de flux, tous langages : une méthode de lecture appelée sur un objet de
   service, de dépôt ou de cache (`repo.findById(id)`, `svc.GetUser(nom)`,
   `$this->cache->get($k)`) renvoie une donnée stockée, plus ses arguments ; une classe

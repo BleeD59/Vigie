@@ -1,0 +1,17 @@
+rule c-unbounded-copy {
+  meta {
+    type: security
+    severity: warning
+    message: "Copie ou formatage sans limite de taille (strcpy, strcat, sprintf…) : débordement de tampon si la source dépasse la destination (CWE-120/787) — utilise snprintf, strlcpy/strlcat ou une copie bornée vérifiée"
+  }
+  match {
+    c, cpp: /^(strcpy|strcat|sprintf|vsprintf|stpcpy|wcscpy|wcscat|lstrcpy[AW]?|lstrcat[AW]?|StrCpy|StrCat|_mbscpy|_mbscat)$/
+  }
+  tests {
+    c {
+      "void f(char *s) { char b[8]; strcpy(b, s); }" => fail
+      "void f(char *s, int n) { char b[8]; sprintf(b, \"%d\", n); }" => fail
+      "void f(char *s) { char b[8]; snprintf(b, sizeof b, \"%s\", s); }" => pass
+    }
+  }
+}

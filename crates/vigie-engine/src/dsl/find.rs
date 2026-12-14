@@ -288,10 +288,18 @@ fn compile_node(node: Node, code: &str, ctr: &mut usize) -> String {
 
     if parts.is_empty() {
         format!("({})", node.kind())
+    } else if ARGUMENT_LISTS.contains(&node.kind()) {
+        // Arguments : à leur place, à partir du premier (`printf($F)` capture
+        // le format, `snprintf($B, $N, $F)` le troisième) ; ceux d'après restent
+        // libres.
+        format!("({} . {})", node.kind(), parts.join(" . "))
     } else {
         format!("({} {})", node.kind(), parts.join(" "))
     }
 }
+
+/// Listes d'arguments d'appel, toutes grammaires.
+const ARGUMENT_LISTS: &[&str] = &["argument_list", "arguments"];
 
 /// Identifier- and string-bearing node kinds per grammar, for regex `find`.
 fn ident_string_kinds(lang: Language) -> &'static [&'static str] {

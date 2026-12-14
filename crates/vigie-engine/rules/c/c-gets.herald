@@ -1,0 +1,16 @@
+rule c-gets {
+  meta {
+    type: security
+    severity: error
+    message: "gets() lit sans limite de taille : débordement de tampon garanti sur une entrée trop longue (CWE-242/787) — utilise fgets(buf, sizeof buf, stdin)"
+  }
+  match {
+    c, cpp: /^gets$/
+  }
+  tests {
+    c {
+      "int main(void) { char b[16]; gets(b); return 0; }" => fail
+      "int main(void) { char b[16]; fgets(b, sizeof b, stdin); return 0; }" => pass
+    }
+  }
+}

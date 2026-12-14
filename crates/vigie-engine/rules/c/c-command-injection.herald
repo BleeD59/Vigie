@@ -1,0 +1,20 @@
+rule c-command-injection {
+  meta {
+    type: security
+    severity: error
+    message: "Commande shell construite à l'exécution (system, popen) : une entrée non filtrée y ajoute ses propres commandes (CWE-78) — utilise execve/posix_spawn avec un tableau d'arguments"
+  }
+  match {
+    c, cpp: system($C)
+    c, cpp: popen($C, $M)
+    c, cpp: _popen($C, $M)
+    c, cpp: _wsystem($C)
+  }
+  when not $C is constant
+  tests {
+    c {
+      "void f(char *cmd) { system(cmd); }" => fail
+      "void f(void) { system(\"clear\"); }" => pass
+    }
+  }
+}

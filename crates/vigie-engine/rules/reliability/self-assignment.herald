@@ -1,0 +1,22 @@
+rule self-assignment {
+  meta {
+    type: quality
+    severity: warning
+    message: "Variable affectée à elle-même : l'instruction ne fait rien, c'est souvent une faute de frappe (this.x = x oublié, mauvais nom)"
+  }
+  dedupe line
+  lang js, ts, java, cs {
+    pattern (assignment_expression left: (identifier) @a right: (identifier) @b (#eq? @a @b)) @match
+  }
+
+  tests {
+    js {
+      "function f(x) { x = x; }" => fail
+      "function f(x) { this.x = x; }" => pass
+    }
+    java {
+      "class A { int n; A(int n) { n = n; } }" => fail
+      "class A { int n; A(int n) { this.n = n; } }" => pass
+    }
+  }
+}

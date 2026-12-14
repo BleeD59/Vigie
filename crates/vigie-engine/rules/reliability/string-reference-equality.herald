@@ -1,0 +1,21 @@
+rule string-reference-equality {
+  meta {
+    type: quality
+    severity: error
+    message: "Chaîne comparée avec == ou != : Java compare les références, pas le texte, et le résultat dépend de l'internement — utilise equals() (ou Objects.equals)"
+  }
+  dedupe line
+  lang java {
+    pattern (binary_expression) @match
+    where @match ~ /("(?:[^"\\]|\\.)*"\s*[!=]=[^=]|[!=]=\s*")/
+  }
+
+  tests {
+    java {
+      "class A { boolean f(String s) { return s == \"admin\"; } }" => fail
+      "class A { boolean f(String s) { return \"x\" != s; } }" => fail
+      "class A { boolean f(String s) { return \"admin\".equals(s); } }" => pass
+      "class A { boolean f(int n) { return n == 3; } }" => pass
+    }
+  }
+}
