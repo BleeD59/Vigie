@@ -164,6 +164,12 @@ pub struct VigieApp {
     pub(super) pending_dast: Option<crate::engine::DastRun>,
     /// Formulaire de l'écran « Tests dynamiques ».
     pub(super) dast_form: Option<super::dast::DastForm>,
+    /// Audits en attente (tous les projets, audits automatiques).
+    pub(super) analysis_queue: std::collections::VecDeque<PathBuf>,
+    /// Prochaine vérification automatique des bases (`None` : au démarrage).
+    pub(super) next_bases_check: Option<std::time::Instant>,
+    /// Boucle des automatismes (bases, dépôts planifiés).
+    pub(super) automation: Option<gpui::Task<()>>,
 }
 
 impl VigieApp {
@@ -222,6 +228,9 @@ impl VigieApp {
             last_refresh: None,
             pending_dast: None,
             dast_form: None,
+            analysis_queue: Default::default(),
+            next_bases_check: None,
+            automation: None,
         };
         app.dashboards = app
             .projects
@@ -248,6 +257,7 @@ impl VigieApp {
         app.reset_selection();
         app.verify_bases(cx);
         app.refresh_alerts(cx);
+        app.automation = Some(Self::start_automation(cx));
         app.dev_autostart(cx);
         // `--open <dossier>` (extension VS Code) : ajoute et affiche ce projet.
         if let Some(path) = crate::headless::requested_open() {
@@ -335,7 +345,9 @@ impl VigieApp {
             None => {
                 self.projects.push(project);
                 store::save_projects(&self.projects);
-                self.projects.len() - 1
+                let ix = self.projects.len() - 1;
+                self.audit_if_enabled(ix, cx);
+                ix
             }
         };
         self.selected_project = ix;

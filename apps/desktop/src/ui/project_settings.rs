@@ -322,6 +322,7 @@ impl VigieApp {
             .flex_col()
             .gap(metrics::SPACE_4)
             .children(rerun)
+            .child(self.automation_section(theme, cx))
             .child(body)
             .child(self.add_bar(theme, cx))
             .children(self.settings_tab.error.clone().map(|err| {

@@ -161,6 +161,30 @@ impl VigieApp {
                 ),
             ))
             .child(row(
+                "Mettre à jour les bases automatiquement",
+                "Au lancement, puis toutes les heures tant que l'app est ouverte. Bases signées, \
+                 vérifiées avant installation ; aucune donnée de vos projets n'est envoyée.",
+                theme,
+                setting_switch(
+                    "settings-auto-bases",
+                    super::automation::AUTO_BASES,
+                    theme,
+                    cx,
+                ),
+            ))
+            .child(row(
+                "Auditer automatiquement",
+                "Après l'ajout d'un projet et après l'actualisation d'un dépôt cloné (planifiée : \
+                 seulement si de nouveaux commits sont arrivés).",
+                theme,
+                setting_switch(
+                    "settings-auto-audit",
+                    super::automation::AUTO_AUDIT,
+                    theme,
+                    cx,
+                ),
+            ))
+            .child(row(
                 "Fichiers analysés au maximum",
                 "Au-delà, les fichiers sont pris à tour de rôle dans chaque dossier du projet. \
                  Une limite haute demande plus de mémoire.",
@@ -354,6 +378,25 @@ fn settings_tabs(
         .child(tab("settings-tab-plugins", "Plugins", SettingsTab::Plugins))
         .child(tab("settings-tab-data", "Données", SettingsTab::Data))
         .child(tab("settings-tab-about", "À propos", SettingsTab::About))
+}
+
+/// Interrupteur d'un réglage booléen local (activé par défaut).
+fn setting_switch(
+    id: &'static str,
+    key: &'static str,
+    theme: Theme,
+    cx: &mut Context<VigieApp>,
+) -> impl IntoElement {
+    let on = store::setting(key, true);
+    rule_switch(
+        id.into(),
+        on,
+        theme,
+        cx.listener(move |_, _, _, cx| {
+            store::set_setting(key, !on);
+            cx.notify();
+        }),
+    )
 }
 
 /// Bloc de réglages avec son titre.

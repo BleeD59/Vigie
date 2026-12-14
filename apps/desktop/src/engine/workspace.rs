@@ -1,8 +1,9 @@
 //! Copies locales des projets distants (dépôt Git, démo) : l'analyse se fait
 //! toujours sur un dossier de la machine. Un projet distant est cloné dans le
 //! dossier de l'app ; il n'est mis à jour que sur demande explicite (bouton
-//! « Actualiser » de l'en-tête, [`update_clone`]) : une analyse ne contacte
-//! jamais le dépôt distant.
+//! « Actualiser » de l'en-tête) ou par l'actualisation planifiée choisie dans
+//! les réglages du projet ([`update_clone`]) : une analyse ne contacte jamais
+//! le dépôt distant.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -351,6 +352,19 @@ pub fn update_clone(path: &Path) -> Result<String, String> {
     run(&["fetch", "--quiet", "origin", "HEAD"])?;
     run(&["reset", "--hard", "--quiet", "FETCH_HEAD"])?;
     run(&["log", "-1", "--format=%h du %cs"])
+}
+
+/// Commit courant d'un dépôt (`None` hors dépôt git ou sans git).
+pub fn head_commit(path: &Path) -> Option<String> {
+    let out = git()
+        .arg("-C")
+        .arg(path)
+        .args(["rev-parse", "HEAD"])
+        .output()
+        .ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
 /// Branche et sujets des 20 derniers commits, comme `git_context` du CLI Vigie.

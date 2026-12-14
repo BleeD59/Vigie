@@ -222,7 +222,7 @@ impl VigieApp {
                                 "Pas encore analysé"
                             }),
                     )
-                    .when(!analyzing, |this| {
+                    .when(!analyzing && !self.is_queued(&project.path), |this| {
                         this.child(
                             Button::new(("card-analyze", ix), "Lancer l'analyse", theme)
                                 .variant(ButtonVariant::Primary)
@@ -236,6 +236,14 @@ impl VigieApp {
             );
         }
 
+        if self.is_queued(&project.path) {
+            card = card.child(
+                div()
+                    .text_size(metrics::TEXT_XS)
+                    .text_color(theme.accent_text)
+                    .child("En attente d'audit…"),
+            );
+        }
         if analyzing {
             // Bordure dorée qui « respire » pendant l'analyse.
             let accent = theme.accent;

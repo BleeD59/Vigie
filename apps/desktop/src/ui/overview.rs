@@ -286,10 +286,17 @@ impl VigieApp {
                             .child("Projets"),
                     )
                     .child(
-                        Button::new("overview-add-project", "Ajouter un projet", theme)
-                            .icon(IconName::Plus)
-                            .on_click(
-                                cx.listener(|app, _, window, cx| app.open_new_project(window, cx)),
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(metrics::SPACE_2)
+                            .child(self.analyze_all_button(theme, cx))
+                            .child(
+                                Button::new("overview-add-project", "Ajouter un projet", theme)
+                                    .icon(IconName::Plus)
+                                    .on_click(cx.listener(|app, _, window, cx| {
+                                        app.open_new_project(window, cx)
+                                    })),
                             ),
                     ),
             )

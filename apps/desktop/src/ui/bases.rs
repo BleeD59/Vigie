@@ -1,5 +1,6 @@
 //! Onglet « Bases & mises à jour » des réglages : version et date de chaque
-//! base, mise à jour signée (réseau, sur clic uniquement), retour arrière et
+//! base, mise à jour signée (réseau : sur clic, ou automatique au lancement
+//! puis toutes les heures si le réglage est actif), retour arrière et
 //! import d'un bundle air-gap.
 
 use gpui::{AnyElement, PathPromptOptions, div, prelude::*};
@@ -37,8 +38,14 @@ impl VigieApp {
                 // Bases changées : nouvelle vérification de la signature.
                 app.verify_bases(cx);
                 app.settings.message = Some(match result {
-                    Ok(text) => (text.into(), false),
-                    Err(e) => (e.into(), true),
+                    Ok(text) => {
+                        log::info!("bases : {text}");
+                        (text.into(), false)
+                    }
+                    Err(e) => {
+                        log::warn!("bases : {e}");
+                        (e.into(), true)
+                    }
                 });
                 cx.notify();
             })
@@ -47,7 +54,7 @@ impl VigieApp {
         .detach();
     }
 
-    fn update_bases(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn update_bases(&mut self, cx: &mut Context<Self>) {
         if !self.settings.busy {
             self.network_activity = Some("Mise à jour des bases".into());
         }
@@ -173,9 +180,10 @@ impl VigieApp {
             ))
             .child(row(
                 "Réseau et confidentialité",
-                "Le réseau n'est utilisé que par ces boutons (releases publiques de BleeD59/Vigie). \
-                 Un jeton GitHub facultatif (VIGIE_GITHUB_TOKEN ou fichier github-token du dossier \
-                 de données) évite la limite de débit. Toute mise à jour non signée est refusée.",
+                "Le réseau n'est utilisé que par ces boutons et par la mise à jour automatique \
+                 (Paramètres → Analyse) : releases publiques de BleeD59/Vigie. Un jeton GitHub \
+                 facultatif (VIGIE_GITHUB_TOKEN ou fichier github-token du dossier de données) \
+                 évite la limite de débit. Toute mise à jour non signée est refusée.",
                 theme,
                 div(),
             ))

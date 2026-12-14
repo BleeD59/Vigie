@@ -274,6 +274,8 @@ impl VigieApp {
                 match result {
                     Ok((dest, url)) => {
                         app.new_project = None;
+                        // Clone tout frais : l'actualisation planifiée part d'ici.
+                        super::automation::mark_refreshed(&dest, crate::engine::cve::unix_now());
                         app.add_existing_project(Project::cloned(dest, url), cx);
                     }
                     Err(error) => {

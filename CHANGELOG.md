@@ -7,6 +7,18 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Ajouté
+- App de bureau : mise à jour automatique des bases signées au lancement puis
+  toutes les heures (réglage, activé par défaut ; jamais pendant un audit).
+- Onglet Projets : « Tout auditer » relance l'audit de tous les projets, l'un
+  après l'autre (file d'attente visible sur les cartes ; un audit demandé
+  pendant un autre est mis en attente au lieu d'être ignoré).
+- Réglages du projet : actualisation automatique d'un dépôt cloné (désactivée,
+  toutes les heures, tous les jours).
+- Audit automatique après l'ajout d'un projet et après une actualisation
+  (planifiée : seulement si de nouveaux commits sont arrivés) ; réglage activé
+  par défaut.
+
 ## [0.1.0-beta.6] — 2026-12-14
 
 ### Modifié

@@ -6,6 +6,20 @@ envoyé sur le réseau.
 
 L'analyse est faite en local avec `vigie-engine` (`crates/vigie-engine` de ce dépôt), le même moteur que le
 service herald.codes de Herald. Les alertes CVE viennent de la base OSV et les analyses sont sauvegardées en local (SQLite).
+
+## Automatisation
+
+- **Bases signées** : mises à jour au lancement puis toutes les heures tant que
+  l'app tourne (Paramètres → Analyse, désactivable). Une mise à jour n'a jamais
+  lieu pendant un audit.
+- **Tout auditer** (onglet Projets) : les audits passent l'un après l'autre ;
+  les cartes en attente l'indiquent.
+- **Actualisation automatique d'un dépôt cloné** (Paramètres du projet →
+  Automatisation) : désactivée, toutes les heures ou tous les jours.
+- **Audit automatique** après l'ajout d'un projet et après une actualisation
+  (planifiée : seulement si de nouveaux commits sont arrivés ; désactivable).
+- Journal des automatismes et des erreurs : `vigie.log` dans le dossier de
+  données de l'app.
 L'app s'ouvre directement sur les projets : pas de compte, aucune donnée envoyée hors des requêtes OSV.
 
 L'app est un membre du workspace Cargo du dépôt : le moteur est pris dans `crates/vigie-engine`, et les binaires

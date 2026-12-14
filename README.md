@@ -6,7 +6,9 @@ Vigie analyse un dépôt de code et produit un rapport d'audit de sécurité :
 - **100 % hors ligne pendant l'analyse** : le réseau n'est utilisé que sur demande explicite
   (`vigie update`, `--online`, tests dynamiques sur une cible autorisée) ;
 - avec des **bases de connaissances signées** (vulnérabilités OSV, index des paquets
-  publiés) mises à jour par une commande explicite, ou importées sur une machine isolée ;
+  publiés) mises à jour par une commande explicite (l'app de bureau peut aussi les
+  mettre à jour automatiquement : au lancement puis toutes les heures, désactivable),
+  ou importées sur une machine isolée ;
 - **sans silence** : un contrôle qui n'a pas pu être fait (base absente ou datée, lockfile
   illisible, plugin manquant) apparaît toujours dans le rapport, et la note est marquée
   « partielle » ;
