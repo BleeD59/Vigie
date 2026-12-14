@@ -177,6 +177,7 @@ fn flow_only(code: &str, tree: Option<&Tree>, lang: Language, flow: &flow::Flow)
             | Language::Java
             | Language::Php
             | Language::Go
+            | Language::CSharp
     ) {
         flow::check(code, tree, lang, flow)
     } else {
