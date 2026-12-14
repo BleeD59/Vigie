@@ -7,6 +7,11 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Modifié
+- Publication : l'image Docker arm64 est construite sur un runner arm64 natif
+  au lieu d'être émulée par QEMU (~45 min → quelques minutes) ; les deux
+  architectures sont réunies en un manifeste unique, signé (cosign) et attesté.
+
 ## [0.1.0-beta.8] — 2026-12-14
 
 ### Corrigé
