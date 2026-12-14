@@ -1,0 +1,8 @@
+rule taint-path-traversal {
+  meta {
+    type: security
+    severity: error
+    message: "Path traversal : une entrée non fiable sert de chemin de fichier — un attaquant peut lire ou écrire hors du dossier prévu ; résous le chemin et vérifie qu'il reste sous le dossier de base (Path.resolve + is_relative_to), ou utilise os.path.basename"
+  }
+  use taint_path_traversal
+}

@@ -49,6 +49,13 @@ RULE_CWE: dict[str, int] = {
     "no_inner_html": 79,
     "document-write": 79,
     "xxe": 611,
+    "taint-path-traversal": 22,
+    "taint-ldap-injection": 90,
+    "taint-xpath-injection": 643,
+    "taint-open-redirect": 601,
+    "taint-deserialization": 502,
+    "taint-trust-boundary": 501,
+    "taint-weak-random": 330,
 }
 
 

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use streaming_iterator::StreamingIterator;
 use tree_sitter::{Node, QueryCursor, Tree};
 
+use crate::builtins::security::pyflow;
 use crate::builtins::{architecture, codesmell, git, performance, security};
 use crate::language::Language;
 use crate::types::Issue;
@@ -150,7 +151,23 @@ fn run_analyzer(key: &str, code: &str, tree: Option<&Tree>, lang: Language) -> V
         "taint_code_injection" => security::taint::check_code_injection(code, tree, lang),
         "taint_xss" => security::taint::check_xss(code, tree, lang),
         "taint_sql_injection" => security::taint::check_sql_injection(code, tree, lang),
+        "taint_path_traversal" => pyflow_only(code, tree, lang, &pyflow::PATH_TRAVERSAL),
+        "taint_ldap_injection" => pyflow_only(code, tree, lang, &pyflow::LDAP_INJECTION),
+        "taint_xpath_injection" => pyflow_only(code, tree, lang, &pyflow::XPATH_INJECTION),
+        "taint_open_redirect" => pyflow_only(code, tree, lang, &pyflow::OPEN_REDIRECT),
+        "taint_deserialization" => pyflow_only(code, tree, lang, &pyflow::DESERIALIZATION),
+        "taint_trust_boundary" => pyflow_only(code, tree, lang, &pyflow::TRUST_BOUNDARY),
+        "taint_weak_random" => pyflow_only(code, tree, lang, &pyflow::WEAK_RANDOM),
         _ => Vec::new(),
+    }
+}
+
+/// Flux suivis seulement par l'analyse Python sur l'arbre syntaxique.
+fn pyflow_only(code: &str, tree: Option<&Tree>, lang: Language, flow: &pyflow::Flow) -> Vec<Issue> {
+    if lang == Language::Python {
+        pyflow::check(code, tree, flow)
+    } else {
+        Vec::new()
     }
 }
 

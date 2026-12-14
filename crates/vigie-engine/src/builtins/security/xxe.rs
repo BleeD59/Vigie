@@ -37,9 +37,14 @@ static JAVA_HARDENED: LazyLock<Regex> = LazyLock::new(|| {
     .unwrap()
 });
 
-// Python: lxml/etree configured to resolve entities.
+// Python: lxml/etree configured to resolve entities, or a SAX parser with
+// external entities turned on (`setFeature(feature_external_ges, True)`).
 static PY_INSECURE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"resolve_entities\s*=\s*True|no_network\s*=\s*False|load_dtd\s*=\s*True").unwrap()
+    Regex::new(concat!(
+        r"resolve_entities\s*=\s*True|no_network\s*=\s*False|load_dtd\s*=\s*True|setFeatur",
+        r"e\s*\(\s*[\w.]*feature_external_[gp]es\s*,\s*(?:True|1)\s*\)",
+    ))
+    .unwrap()
 });
 
 pub fn check(code: &str, tree: Option<&Tree>, language: Language) -> Vec<Issue> {
@@ -100,4 +105,32 @@ pub fn check(code: &str, tree: Option<&Tree>, language: Language) -> Vec<Issue> 
     issues.sort_by_key(|i| (i.line, i.column));
     issues.dedup_by_key(|i| i.line);
     issues
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn n(code: &str) -> usize {
+        let mut p = tree_sitter::Parser::new();
+        p.set_language(&Language::Python.tree_sitter()).unwrap();
+        let t = p.parse(code, None).unwrap();
+        check(code, Some(&t), Language::Python).len()
+    }
+
+    #[test]
+    fn python_sax_external_entities() {
+        assert_eq!(
+            n(
+                "p = xml.sax.make_parser()\np.setFeature(xml.sax.handler.feature_external_ges, True)\n"
+            ),
+            1
+        );
+        assert_eq!(
+            n("p = xml.sax.make_parser()\np.setFeature(feature_external_ges, False)\n"),
+            0
+        );
+        assert_eq!(n("p = etree.XMLParser(resolve_entities=True)\n"), 1);
+        assert_eq!(n("p = etree.XMLParser(resolve_entities=False)\n"), 0);
+    }
 }

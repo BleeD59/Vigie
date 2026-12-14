@@ -1,0 +1,176 @@
+//! Analyse de flux de données (taint) pour Python, sur l'arbre syntaxique.
+//!
+//! Un interprète abstrait parcourt chaque fonction dans l'ordre des
+//! instructions : la dernière affectation l'emporte, les éléments des listes,
+//! des dictionnaires et des ConfigParser sont suivis un par un, les conditions
+//! constantes (`if 7 * 18 + num > 200`, `match` sur une constante) n'ouvrent
+//! que la branche réellement prise, et les fonctions du même fichier sont
+//! analysées à l'appel avec les valeurs réelles de leurs arguments.
+//!
+//! Un assainisseur ne vaut que pour son flux (`html.escape` protège du XSS,
+//! pas de l'injection SQL). Les résultats des dix flux sont calculés en une
+//! passe par fichier et mis en cache : chaque règle `.herald` lit le sien.
+//!
+//! Une seconde passe suit l'aléa non cryptographique (`random.*`) jusqu'aux
+//! cookies, aux sessions et aux variables nommées comme des secrets.
+//!
+//! Limites : pas de suivi entre fichiers (un appel à une fonction d'un autre
+//! module propage la souillure de ses arguments), pas d'alias d'objets, pas
+//! de gardes (`if '..' in p: abort()`).
+
+mod call;
+mod cond;
+mod containers;
+mod control;
+mod expr;
+mod guard;
+mod interp;
+mod sinks;
+mod stmt;
+mod value;
+
+use std::cell::RefCell;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+
+use tree_sitter::Tree;
+
+use crate::category::Category;
+use crate::types::{Issue, Severity};
+pub use value::Kinds;
+use value::{CMD, CODE, DESER, LDAP, PATH, REDIRECT, SQL, TRUST, WEAKRAND, XPATH, XSS};
+
+/// Un flux et la règle qui le signale.
+pub struct Flow {
+    pub kind: Kinds,
+    pub rule: &'static str,
+    pub msg: &'static str,
+}
+
+pub const COMMAND: Flow = Flow {
+    kind: CMD,
+    rule: "taint-command-injection",
+    msg: "Injection de commande : une entrée non fiable atteint exec/spawn/os.system — un \
+          attaquant peut exécuter des commandes arbitraires ; évite le shell, passe les arguments \
+          en tableau et valide l'entrée",
+};
+pub const CODE_INJECTION: Flow = Flow {
+    kind: CODE,
+    rule: "taint-code-injection",
+    msg: "Injection de code : une entrée non fiable atteint eval/Function/exec — exécution de \
+          code arbitraire ; n'évalue jamais d'entrée, utilise un parseur (JSON.parse) ou une \
+          table de dispatch",
+};
+pub const SQL_INJECTION: Flow = Flow {
+    kind: SQL,
+    rule: "taint-sql-injection",
+    msg: "Injection SQL : une entrée non fiable est concaténée dans une requête puis exécutée — \
+          utilise des requêtes paramétrées (placeholders), jamais de concaténation",
+};
+pub const XSS_FLOW: Flow = Flow {
+    kind: XSS,
+    rule: "taint-xss",
+    msg: "XSS : une entrée non fiable est renvoyée dans la page sans échappement — injection de \
+          script ; échappe la valeur (html.escape, markupsafe) ou passe par un gabarit qui échappe",
+};
+pub const PATH_TRAVERSAL: Flow = Flow {
+    kind: PATH,
+    rule: "taint-path-traversal",
+    msg: "Path traversal : une entrée non fiable sert de chemin de fichier — un attaquant peut lire \
+          ou écrire hors du dossier prévu ; résous le chemin et vérifie qu'il reste sous le dossier \
+          de base (Path.resolve + is_relative_to), ou utilise os.path.basename",
+};
+pub const LDAP_INJECTION: Flow = Flow {
+    kind: LDAP,
+    rule: "taint-ldap-injection",
+    msg: "Injection LDAP : une entrée non fiable entre dans un filtre de recherche — échappe-la \
+          (ldap3.utils.conv.escape_filter_chars) avant de construire le filtre",
+};
+pub const XPATH_INJECTION: Flow = Flow {
+    kind: XPATH,
+    rule: "taint-xpath-injection",
+    msg: "Injection XPath : une entrée non fiable entre dans une expression XPath — passe-la en \
+          variable (root.xpath(expr, name=valeur)) au lieu de la concaténer",
+};
+pub const OPEN_REDIRECT: Flow = Flow {
+    kind: REDIRECT,
+    rule: "taint-open-redirect",
+    msg: "Redirection ouverte : l'adresse de redirection vient d'une entrée non fiable — un \
+          attaquant peut renvoyer l'utilisateur vers un site piégé ; n'accepte que des chemins \
+          relatifs ou une liste de domaines autorisés",
+};
+pub const DESERIALIZATION: Flow = Flow {
+    kind: DESER,
+    rule: "taint-deserialization",
+    msg: "Désérialisation non sûre : une entrée non fiable est désérialisée (pickle, yaml.load, \
+          marshal) — exécution de code possible ; utilise JSON ou yaml.safe_load",
+};
+pub const TRUST_BOUNDARY: Flow = Flow {
+    kind: TRUST,
+    rule: "taint-trust-boundary",
+    msg: "Violation de frontière de confiance : une entrée non fiable est stockée en session et \
+          sera ensuite traitée comme sûre — valide-la avant de l'y placer",
+};
+
+pub const WEAK_RANDOM: Flow = Flow {
+    kind: WEAKRAND,
+    rule: "taint-weak-random",
+    msg: "Aléa faible : une valeur du module random (non cryptographique, prévisible) sert de \
+          jeton, de cookie ou de valeur de session — utilise le module secrets (token_urlsafe, \
+          token_hex) ou random.SystemRandom",
+};
+
+/// Constat brut : flux, ligne et colonne (base 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Found {
+    kind: Kinds,
+    line: usize,
+    column: usize,
+}
+
+thread_local! {
+    /// Dernier fichier analysé : empreinte du code et constats des dix flux.
+    static CACHE: RefCell<Option<(u64, Vec<Found>)>> = const { RefCell::new(None) };
+}
+
+fn fingerprint(code: &str) -> u64 {
+    let mut h = DefaultHasher::new();
+    code.hash(&mut h);
+    h.finish()
+}
+
+fn all_found(code: &str, tree: &Tree) -> Vec<Found> {
+    let key = fingerprint(code);
+    if let Some(found) = CACHE.with_borrow(|c| {
+        c.as_ref()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, f)| f.clone())
+    }) {
+        return found;
+    }
+    let found = interp::analyze(code, tree);
+    CACHE.with_borrow_mut(|c| *c = Some((key, found.clone())));
+    found
+}
+
+/// Constats Python d'un flux.
+pub fn check(code: &str, tree: Option<&Tree>, flow: &Flow) -> Vec<Issue> {
+    let Some(tree) = tree else {
+        return Vec::new();
+    };
+    all_found(code, tree)
+        .into_iter()
+        .filter(|f| f.kind == flow.kind)
+        .map(|f| Issue {
+            rule: flow.rule.to_string(),
+            category: Category::Security,
+            severity: Severity::Error,
+            message: flow.msg.to_string(),
+            line: f.line,
+            column: f.column,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

@@ -2,7 +2,7 @@ rule taint-xss {
   meta {
     type: security
     severity: error
-    message: "XSS : une entrée non fiable atteint innerHTML/document.write — injection de script dans la page ; utilise textContent ou échappe/assainis (DOMPurify)"
+    message: "XSS : une entrée non fiable atteint la page sans échappement (innerHTML, document.write, réponse HTTP) — injection de script ; utilise textContent ou échappe la valeur (DOMPurify, html.escape)"
   }
   use taint_xss
 }

@@ -40,7 +40,42 @@ fix = "N'évaluez jamais une entrée. Pour lire des données, utilisez un parseu
 ["taint-xss"]
 title = "Entrée utilisateur injectée dans la page (XSS)"
 why = "Une valeur reçue de l'extérieur est insérée dans le HTML de la page. Un script caché dans cette valeur s'exécuterait chez vos visiteurs et pourrait voler leur session."
-fix = "Insérez le texte avec textContent, ou nettoyez le HTML avec une bibliothèque comme DOMPurify."
+fix = "Insérez le texte avec textContent, échappez-le (html.escape, markupsafe) ou passez par un gabarit qui échappe ; pour du HTML voulu, nettoyez-le avec DOMPurify ou bleach."
+
+["taint-path-traversal"]
+title = "Entrée utilisateur dans un chemin de fichier"
+why = "Une valeur reçue de l'extérieur sert à construire un chemin de fichier. Avec des « ../ », un attaquant peut lire ou écrire des fichiers hors du dossier prévu."
+fix = "Résolvez le chemin (Path.resolve) et vérifiez qu'il reste sous le dossier de base (is_relative_to), ou ne gardez que le nom du fichier (os.path.basename)."
+
+["taint-ldap-injection"]
+title = "Entrée utilisateur dans un filtre LDAP"
+why = "Une valeur reçue de l'extérieur entre dans un filtre de recherche LDAP. Avec des caractères comme * ou ), un attaquant peut modifier la recherche et lire d'autres comptes."
+fix = "Échappez la valeur avant de construire le filtre (ldap3.utils.conv.escape_filter_chars)."
+
+["taint-xpath-injection"]
+title = "Entrée utilisateur dans une expression XPath"
+why = "Une valeur reçue de l'extérieur est collée dans une expression XPath. Une quote suffit pour changer la requête et lire d'autres nœuds du document."
+fix = "Passez la valeur en variable XPath (root.xpath('//e[@id=$id]', id=valeur)) au lieu de la concaténer."
+
+["taint-open-redirect"]
+title = "Redirection vers une adresse choisie par l'utilisateur"
+why = "L'adresse de redirection vient d'une valeur reçue de l'extérieur. Un lien piégé sur votre domaine peut alors renvoyer vos utilisateurs vers un faux site."
+fix = "N'acceptez que des chemins relatifs ou des domaines autorisés (url_has_allowed_host_and_scheme dans Django, contrôle de netloc sinon)."
+
+["taint-deserialization"]
+title = "Désérialisation d'une entrée utilisateur"
+why = "Une valeur reçue de l'extérieur est désérialisée avec pickle, marshal ou yaml.load. Une charge préparée peut exécuter du code sur le serveur."
+fix = "Échangez les données en JSON, ou utilisez yaml.safe_load."
+
+["taint-trust-boundary"]
+title = "Entrée utilisateur stockée en session sans contrôle"
+why = "Une valeur reçue de l'extérieur est placée en session. Le reste de l'application la croira sûre alors qu'elle n'a jamais été vérifiée."
+fix = "Validez la valeur (type, format, liste de valeurs permises) avant de la mettre en session."
+
+["taint-weak-random"]
+title = "Jeton ou cookie créé avec un aléa prévisible"
+why = "Une valeur du module random sert de jeton, de cookie ou de valeur de session. Ce générateur n'est pas cryptographique : ses sorties peuvent être devinées."
+fix = "Utilisez le module secrets (secrets.token_urlsafe, secrets.token_hex) ou random.SystemRandom."
 
 ["no_inner_html"]
 title = "Affectation directe de innerHTML"
@@ -123,9 +158,19 @@ why = "Un jeton sans expiration reste valable pour toujours : s'il est volé, il
 fix = "Donnez une durée de vie courte au jeton (expiresIn) et renouvelez-le avec un jeton de rafraîchissement."
 
 ["insecure_cookie"]
-title = "Cookie sans protections"
-why = "Un cookie sans HttpOnly, Secure ou SameSite peut être lu par un script, envoyé en clair ou utilisé depuis un autre site."
-fix = "Ajoutez HttpOnly, Secure et SameSite=Lax (ou Strict) aux cookies de session."
+title = "Cookie sans l'attribut Secure"
+why = "Sans Secure, le navigateur envoie aussi le cookie sur une connexion HTTP non chiffrée : quelqu'un sur le réseau peut le lire et voler la session."
+fix = "Ajoutez Secure (secure=True en Python, secure: true en JavaScript)."
+
+["cookie-missing-httponly"]
+title = "Cookie lisible par les scripts (sans HttpOnly)"
+why = "Sans HttpOnly, un script injecté dans la page (XSS) peut lire le cookie et voler la session."
+fix = "Ajoutez HttpOnly, sauf si le JavaScript de la page doit vraiment lire ce cookie."
+
+["cookie-missing-samesite"]
+title = "Cookie sans l'attribut SameSite"
+why = "Sans SameSite, le cookie part aussi avec les requêtes venues d'autres sites, ce qui facilite les attaques CSRF."
+fix = "Ajoutez SameSite=Lax (ou Strict pour les cookies de session sensibles)."
 
 ["insecure_transport"]
 title = "Adresse en HTTP non chiffré"

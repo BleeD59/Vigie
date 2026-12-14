@@ -1,0 +1,8 @@
+rule taint-weak-random {
+  meta {
+    type: security
+    severity: error
+    message: "Aléa faible : une valeur du module random (non cryptographique, prévisible) sert de jeton, de cookie ou de valeur de session — utilise le module secrets (token_urlsafe, token_hex) ou random.SystemRandom"
+  }
+  use taint_weak_random
+}

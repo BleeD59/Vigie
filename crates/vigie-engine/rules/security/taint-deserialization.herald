@@ -1,0 +1,8 @@
+rule taint-deserialization {
+  meta {
+    type: security
+    severity: error
+    message: "Désérialisation non sûre : une entrée non fiable est désérialisée (pickle, yaml.load, marshal) — exécution de code possible ; utilise JSON ou yaml.safe_load"
+  }
+  use taint_deserialization
+}

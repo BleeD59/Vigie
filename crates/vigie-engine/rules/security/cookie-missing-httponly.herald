@@ -1,0 +1,31 @@
+rule cookie-missing-httponly {
+  meta {
+    type: security
+    severity: warning
+    message: "Cookie sans l'attribut HttpOnly — un script injecté (XSS) peut le lire ; ajoute httponly=True sauf si le JavaScript doit y accéder"
+  }
+  lang js, ts {
+    pattern (call_expression
+      function: (member_expression property: (property_identifier) @m)
+      (#eq? @m "cookie")) @match
+    where not @match ~ /(?i)httponly\s*:\s*true/
+  }
+  lang py {
+    pattern (call
+      function: (attribute attribute: (identifier) @m)
+      (#eq? @m "set_cookie")) @match
+    where not @match ~ /(?i)\bhttponly\s*=\s*True\b/
+  }
+
+  tests {
+    js {
+      "res.cookie('s', v, { secure: true })" => fail
+      "res.cookie('s', v, { httpOnly: true })" => pass
+    }
+    py {
+      "resp.set_cookie('s', v, secure=True)" => fail
+      "resp.set_cookie('s', v, httponly=False)" => fail
+      "resp.set_cookie('s', v, httponly=True)" => pass
+    }
+  }
+}
