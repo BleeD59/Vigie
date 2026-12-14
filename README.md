@@ -170,7 +170,7 @@ Soyez conscient de ces limites avant de vous fier à un rapport :
   défauts de conception et les chaînes d'attaque ne sont pas évalués.
 - **Analyse statique heuristique** : faux positifs et faux négatifs existent ; le suivi de
   données passe les fonctions et les fichiers en Python (résumés de fonctions) mais
-  limité en JavaScript/TypeScript (à l'intérieur d'une fonction). Mesure :
+  reste limité en JavaScript/TypeScript (à l'intérieur d'une fonction). Mesure :
   `docs/benchmark/`.
 - **Conformité ASVS non prouvée** : seule une partie des exigences est vérifiable
   automatiquement ; « aucun écart détecté » n'est pas « conforme ».
