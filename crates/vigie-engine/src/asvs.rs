@@ -123,7 +123,7 @@ const MAPPING: &[(&str, &[&str], &[&str])] = &[
         ],
         &[],
     ),
-    ("V3.3.1", &["insecure_cookie"], &[]),
+    ("V3.3.1", &["insecure_cookie", "cookie-not-secure"], &[]),
     ("V3.3.4", &["cookie-missing-httponly"], &[]),
     (
         "V3.4.2",
@@ -173,7 +173,9 @@ const MAPPING: &[(&str, &[&str], &[&str])] = &[
         &[],
     ),
     // V11 Cryptography
-    ("V11.4.1", &["weak_crypto"], &[]),
+    ("V11.3.1", &["weak-cipher"], &[]),
+    ("V11.3.2", &["weak-cipher"], &[]),
+    ("V11.4.1", &["weak_crypto", "weak-hash"], &[]),
     ("V11.5.1", &["insecure-random"], &[]),
     // V12 Secure Communication
     (

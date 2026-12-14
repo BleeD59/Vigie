@@ -5,7 +5,7 @@ rule weak_crypto {
     message: "Crypto faible/obsolète (MD5, SHA-1, DES, RC4) — préfère SHA-256+/AES"
   }
   match {
-    : /(?i)\b(md[245]|sha-?1|rc[24]|3des|tripledes|blowfish)\b/
+    js, ts, py, go, php, cs, rb, kt, c, cpp, swift, rs, lua, dart, zig: /(?i)\b(md[245]|sha-?1|rc[24]|3des|tripledes|blowfish)\b/
   }
 
   tests {
@@ -16,6 +16,9 @@ rule weak_crypto {
     }
     py {
       "hashlib.sha1(data)" => fail
+    }
+    java {
+      "String note = \"md5\";" => pass
     }
   }
 }

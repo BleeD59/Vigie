@@ -87,6 +87,21 @@ title = "Jeton ou cookie créé avec un aléa prévisible"
 why = "Une valeur du module random sert de jeton, de cookie ou de valeur de session. Ce générateur n'est pas cryptographique : ses sorties peuvent être devinées."
 fix = "Utilisez le module secrets (secrets.token_urlsafe, secrets.token_hex) ou random.SystemRandom."
 
+["weak-cipher"]
+title = "Chiffrement faible"
+why = "Le code chiffre avec un algorithme cassé ou trop court (DES, 3DES, RC2, RC4, Blowfish) ou avec le mode ECB, qui laisse voir les blocs identiques. Un attaquant peut retrouver les données chiffrées."
+fix = "Utilisez AES en mode authentifié (AES/GCM/NoPadding) ou ChaCha20-Poly1305, avec une clé de 128 bits ou plus et un nonce unique par message."
+
+["weak-hash"]
+title = "Hachage faible"
+why = "Le code calcule un condensat MD2, MD4, MD5 ou SHA-1. On sait fabriquer des collisions pour ces algorithmes : ils ne garantissent plus l'intégrité ni l'authenticité."
+fix = "Utilisez SHA-256 ou plus (SHA-512, SHA-3). Pour stocker des mots de passe, utilisez Argon2id, bcrypt, scrypt ou PBKDF2."
+
+["cookie-not-secure"]
+title = "Cookie sans l'attribut Secure"
+why = "Le cookie est ajouté à la réponse sans setSecure(true), ou avec setSecure(false). Le navigateur peut alors l'envoyer en clair sur HTTP, où il peut être intercepté."
+fix = "Appelez cookie.setSecure(true) avant response.addCookie(cookie), et ajoutez aussi setHttpOnly(true) pour les cookies de session."
+
 ["no_inner_html"]
 title = "Affectation directe de innerHTML"
 why = "Écrire du HTML avec innerHTML ou outerHTML exécute les scripts qu'il contient. Avec une donnée externe, c'est une faille XSS."

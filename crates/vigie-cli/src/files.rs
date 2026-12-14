@@ -41,6 +41,7 @@ pub(super) fn collect_files(p: &Path, config: &Config) -> Vec<FileInput> {
             let display = path.display().to_string();
             let wanted = is_supported(path)
                 || is_manifest(path)
+                || display.ends_with(".properties")
                 || vigie_engine::builtins::devops::is_dockerfile(&display)
                 || vigie_engine::builtins::devops::is_ci_workflow(&display);
             let code = if wanted {

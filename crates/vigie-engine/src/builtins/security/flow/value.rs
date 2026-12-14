@@ -25,6 +25,12 @@ pub const SSRF: Kinds = 1 << 11;
 /// Objet de requête NoSQL (MongoDB) venu de l'entrée : opérateurs `$ne`,
 /// `$where`… Une conversion en chaîne neutralise.
 pub const NOSQL: Kinds = 1 << 12;
+/// Chiffrement faible (DES, RC4, mode ECB…) — constante, pas une souillure.
+pub const WEAKCIPHER: Kinds = 1 << 13;
+/// Hachage faible (MD5, SHA-1…) — constante, pas une souillure.
+pub const WEAKHASH: Kinds = 1 << 14;
+/// Cookie envoyé sans l'attribut Secure.
+pub const COOKIE: Kinds = 1 << 15;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Const {

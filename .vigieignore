@@ -24,3 +24,15 @@ rule = "no_debug_print"
 path = "crates/vigie-cli/src/**"
 reason = "Messages d'erreur de la CLI sur la sortie d'erreur (stderr), destinés à l'utilisateur : ce ne sont pas des traces de débogage"
 expires = "2027-12-31"
+
+[[ignore]]
+rule = "weak_crypto"
+path = "crates/vigie-engine/src/builtins/security/flow/java/config.rs"
+reason = "Listes des algorithmes faibles que les règles weak-cipher / weak-hash détectent : noms d'algorithmes en données, aucun usage cryptographique"
+expires = "2027-12-31"
+
+[[ignore]]
+rule = "weak_crypto"
+path = "crates/vigie-engine/src/builtins/security/flow/mod.rs"
+reason = "Messages des règles weak-cipher / weak-hash qui nomment les algorithmes à éviter : texte, aucun usage cryptographique"
+expires = "2027-12-31"

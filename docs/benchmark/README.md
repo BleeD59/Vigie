@@ -1,7 +1,8 @@
 # Mesure de la détection : OWASP Benchmark
 
 Vigie est noté à chaque PR sur l'[OWASP Benchmark for Python](https://github.com/OWASP-Benchmark/BenchmarkPython)
-(v0.1, 1 230 cas de test, 14 catégories CWE). Chaque cas contient une seule faille,
+(v0.1, 1 230 cas de test, 14 catégories CWE) et l'[OWASP Benchmark for Java](https://github.com/OWASP-Benchmark/BenchmarkJava)
+(v1.2, 2 740 cas, 11 catégories CWE). Chaque cas contient une seule faille,
 réelle ou non : un bon outil signale les vraies et ignore les fausses.
 
 - **TPR** (taux de vrais positifs) = TP / (TP + FN) : part des vraies failles trouvées.
@@ -9,7 +10,7 @@ réelle ou non : un bon outil signale les vraies et ignore les fausses.
 - **Score** = TPR − FPR (indice de Youden), de −100 à 100 ; 0 = pas mieux que le hasard.
 - **Moyenne** : moyenne des scores par catégorie, comme les scorecards officielles.
 
-La suite (GPLv3) n'est pas copiée dans le dépôt : la CI la récupère à un commit
+Les suites (GPLv3 pour Python, GPL-2.0 pour Java) ne sont pas copiées dans le dépôt : la CI la récupère à un commit
 épinglé et analyse tout le dépôt du Benchmark (ses fonctions d'aide comprises). Un cas est « signalé » si un constat Vigie du fichier porte le CWE de la
 catégorie (table `RULE_CWE` de `scripts/benchmark/owasp_benchmark.py`).
 
@@ -21,6 +22,11 @@ cargo run -q -p vigie-cli -- scan /tmp/bp --phases 3 --format json -o /tmp/bench
 python3 scripts/benchmark/owasp_benchmark.py --expected /tmp/bp/expectedresults-0.1.csv \
   --report /tmp/bench.json --baseline docs/benchmark/python-baseline.json
 ```
+
+Pour Java : même commande avec `BenchmarkJava`, `expectedresults-1.2.csv` et
+`docs/benchmark/java-baseline.json`. Supprimer d'abord le `.gitignore` de la copie :
+il exclut `src/main/resources/benchmark.properties`, pourtant versionné, d'où les cas
+« crypto » et « hash » lisent leur algorithme.
 
 `--write-baseline docs/benchmark/python-baseline.json` enregistre une nouvelle référence,
 à faire dans la PR qui améliore le score. La CI échoue si une catégorie perd plus de
@@ -34,7 +40,18 @@ python3 scripts/benchmark/owasp_benchmark.py --expected /tmp/bp/expectedresults-
 | 14/12/2026 | Analyse de flux Python sur l'arbre syntaxique, cookies, aléa faible, XXE SAX | 76,5 | 92,5 % | 15,9 % |
 | 14/12/2026 | Suivi entre fichiers (résumés de fonctions), `break` dans les boucles | 88,0 | 100 % | 12,0 % |
 
-## Détail actuel
+### Java
+
+| Date | Changement | Score moyen | TPR | FPR |
+|---|---|---|---|---|
+| 14/12/2026 | Référence (règles textuelles seules) | 6,3 | — | — |
+| 14/12/2026 | Analyse de flux Java, `weak-cipher`/`weak-hash` sur la valeur de l'algorithme, `cookie-not-secure` | 100,0 | 100 % | 0 % |
+
+Les 11 catégories sont à 100 (aucun faux positif ni faux négatif). C'est la mesure
+d'un jeu de test synthétique dont les motifs sont connus : elle garantit la
+non-régression, pas un taux de détection sur du code réel.
+
+## Détail actuel (Python)
 
 | Catégorie | CWE | TP | FN | TN | FP | TPR | FPR | Score |
 |---|---|---|---|---|---|---|---|---|
@@ -62,8 +79,9 @@ Benchmark.
 
 ## Contrôle hors Benchmark
 
-Il n'existe pas d'OWASP Benchmark pour JavaScript : le moteur est contrôlé sur des
-applications connues, volontairement vulnérables ou non (constats `taint-*`, hors tests).
+Il n'existe pas d'OWASP Benchmark pour JavaScript, et un Benchmark ne dit rien des
+faux positifs sur du vrai code : le moteur est aussi contrôlé sur des applications
+connues, volontairement vulnérables ou non (constats des règles de flux, hors tests).
 
 | Projet | Langage | Constats de flux | Commentaire |
 |---|---|---|---|
@@ -76,3 +94,8 @@ applications connues, volontairement vulnérables ou non (constats `taint-*`, ho
 | NodeGoat | JS | 7 | eval ×3, NoSQL, redirection, SSRF |
 | DVNA | JS | 4 | SQL, commande, redirection, désérialisation |
 | OWASP Juice Shop | TS | 15 | SQL (login, recherche), NoSQL (avis), SSRF, fichiers, XSS |
+| Spring PetClinic | Java | 0 | application d'exemple, pas de faille attendue |
+| Apache Shiro | Java | 0 | bibliothèque de sécurité |
+| mall (macrozheng) | Java | 0 | e-commerce Spring Boot/MyBatis |
+| Jenkins (core) | Java | 9 | MD5/SHA-1 ×5 et `new Random()` pour un mot de passe factice (annotés `@SuppressFBWarnings` par le projet), chemins venant d'un formulaire ×2, redirection côté navigateur (`loading.js`) |
+| WebGoat | Java | 21 | leçons : SQL ×15, cookies JWT sans Secure ×3, chemins ×2, MD5 |

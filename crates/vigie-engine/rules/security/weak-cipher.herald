@@ -1,0 +1,8 @@
+rule weak-cipher {
+  meta {
+    type: security
+    severity: error
+    message: "Chiffrement faible : algorithme cassé ou mode non sûr (DES, 3DES, RC2, RC4, Blowfish, ECB) — utilise AES-GCM ou ChaCha20-Poly1305"
+  }
+  use weak_cipher
+}

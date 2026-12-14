@@ -109,6 +109,23 @@ jobs:
           python3 scripts/benchmark/owasp_benchmark.py \
             --expected "$bench/expectedresults-0.1.csv" --report "$RUNNER_TEMP/bench.json" \
             --baseline docs/benchmark/python-baseline.json
+      - name: OWASP Benchmark for Java (non-régression de la détection)
+        # Suite GPL-2.0 récupérée au moment du test, épinglée par commit.
+        # Son .gitignore exclut benchmark.properties, pourtant versionné et lu
+        # par les cas « crypto »/« hash » : on le retire de la copie de test.
+        env:
+          BENCH_SHA: 6fa3c606634d3c3d7127c76782afcb5b01147713
+        run: |
+          bench="$RUNNER_TEMP/benchmarkjava"
+          git init -q "$bench"
+          git -C "$bench" fetch -q --depth 1 https://github.com/OWASP-Benchmark/BenchmarkJava "$BENCH_SHA"
+          git -C "$bench" checkout -q FETCH_HEAD
+          rm -f "$bench/.gitignore"
+          cargo run -q -p vigie-cli --locked -- scan "$bench" --phases 3 \
+            --format json -o "$RUNNER_TEMP/bench-java.json" --fail-on none
+          python3 scripts/benchmark/owasp_benchmark.py \
+            --expected "$bench/expectedresults-1.2.csv" --report "$RUNNER_TEMP/bench-java.json" \
+            --baseline docs/benchmark/java-baseline.json
       - name: Rapport SARIF (artefact)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
