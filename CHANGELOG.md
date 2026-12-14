@@ -7,6 +7,8 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+## [0.1.0-beta.7] — 2026-12-14
+
 ### Ajouté
 - App de bureau : mise à jour automatique des bases signées au lancement puis
   toutes les heures (réglage, activé par défaut ; jamais pendant un audit).
