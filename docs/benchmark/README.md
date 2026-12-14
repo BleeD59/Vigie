@@ -79,7 +79,7 @@ Benchmark.
 
 ## Contrôle hors Benchmark
 
-Il n'existe pas d'OWASP Benchmark pour JavaScript, PHP ou Go, et un Benchmark ne dit rien des
+Il n'existe pas d'OWASP Benchmark pour JavaScript, PHP, Go ou C#, et un Benchmark ne dit rien des
 faux positifs sur du vrai code : le moteur est aussi contrôlé sur des applications
 connues, volontairement vulnérables ou non (constats des règles de flux, hors tests).
 
@@ -107,6 +107,10 @@ connues, volontairement vulnérables ou non (constats des règles de flux, hors 
 | Gogs | Go | 3 | cookies sans `Secure` (statut de connexion, langue) |
 | Gitea | Go | 22 | redirections et chemins dans son propre framework (validations internes non suivies), à trier |
 | RealWorld (Gin) | Go | 0 | application d'exemple GORM |
+| eShopOnWeb | C# | 0 | application d'exemple ASP.NET Core |
+| Bitwarden server | C# | 0 | |
+| Jellyfin | C# | 11 | chemins et adresses de médias issus d'objets construits à partir de la requête, à trier |
+| DVCSharp API | C# | 3 | leçons : SQL (`FromSql`), SSRF, `XmlSerializer` sur un type choisi |
 | GoVWA | Go | 10 | leçons : XSS ×5, SQL ×2, cookies, session |
 | XVWA | PHP | 19 | leçons : XSS, SQL, commandes, fichiers, redirections, XPath, désérialisation |
 

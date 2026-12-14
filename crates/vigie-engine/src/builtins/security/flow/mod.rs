@@ -23,6 +23,7 @@
 //! (tous les paramètres sont souillés ou aucun) ; un nom de méthode partagé
 //! par des classes aux comportements différents n'est pas résolu.
 
+mod cs;
 mod go;
 mod java;
 mod js;
@@ -218,6 +219,7 @@ fn all_found(code: &str, tree: &Tree, lang: Language) -> Vec<Found> {
         Language::JavaScript | Language::TypeScript => js::analyze(code, tree, ext),
         Language::Java => java::analyze(code, tree, ext),
         Language::Go => go::analyze(code, tree, ext),
+        Language::CSharp => cs::analyze(code, tree, ext),
         Language::Php => php::analyze(code, tree, ext),
         _ => Vec::new(),
     };

@@ -54,3 +54,9 @@ rule = "weak_crypto"
 path = "crates/vigie-engine/src/builtins/security/flow/go/sinks.rs"
 reason = "Paquets de chiffrement faibles (crypto/des, crypto/rc4) que la règle weak-cipher détecte : noms en données, aucun usage cryptographique"
 expires = "2027-12-31"
+
+[[ignore]]
+rule = "weak_crypto"
+path = "crates/vigie-engine/src/builtins/security/flow/cs/sinks.rs"
+reason = "Types de chiffrement faibles (DES, TripleDES, RC2) que la règle weak-cipher détecte : noms en données, aucun usage cryptographique"
+expires = "2027-12-31"

@@ -8,6 +8,21 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ## [Non publié]
 
 ### Ajouté
+- C# : analyse de flux de données. ASP.NET Core (actions de contrôleur et pages Razor :
+  paramètres liés sauf types numériques et services, `[FromQuery]`/`[FromBody]`…,
+  `[BindProperty]`), API minimales (`app.MapGet(…, (string x) => …)`), `Request.Query`,
+  `Request.Form`, `Request.Headers`, `HttpContext.Request`, `Request["x"]` (classique).
+  Chaînes interpolées, `string.Format`, initialiseurs d'objets, `switch` d'instruction et
+  d'expression, lambdas, champs de la classe. Gardes : `int.TryParse`, `Regex.IsMatch`
+  ancré (champ `static readonly Regex` compris), `Contains`, `Url.IsLocalUrl`,
+  `Path.GetFullPath(…).StartsWith(racine)`, validateurs `IsValid…`. Sinks : ADO.NET
+  (`SqlCommand`, `CommandText`), Entity Framework (`FromSqlRaw`, `FromSql` sur une chaîne
+  déjà construite), Dapper, `Process.Start`/`ProcessStartInfo` (interpréteur ou programme
+  choisi), fichiers, `PhysicalFile`, `Content(…, "text/html")`, `HtmlString`, redirections
+  (hors `LocalRedirect`), `HttpClient`/`WebClient`, `DirectorySearcher`, XPath,
+  `BinaryFormatter`, `XmlSerializer` sur un type choisi, Json.NET avec `TypeNameHandling`,
+  session ; `System.Random` vers un cookie ou une session ; `Cookies.Append` sans
+  `Secure` ; `DES`, `TripleDES`, `RC2`, `CipherMode.ECB`.
 - Go : analyse de flux de données. `net/http` (paramètres reconnus à leur type :
   `*http.Request`, `http.ResponseWriter`), Gin, Echo, Fiber (`c.Query`, `c.Param`,
   `c.ShouldBindJSON(&x)`…), gorilla/mux, chi. Affectations multiples, `switch` avec
