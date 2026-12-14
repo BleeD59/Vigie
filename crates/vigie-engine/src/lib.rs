@@ -227,6 +227,8 @@ fn run(
     let over_budget = || deadline.is_some_and(|deadline| Instant::now() >= deadline);
 
     let (per_file, cross) = tokio::task::block_in_place(|| {
+        // Résumés des fonctions Python : suivi des données d'un fichier à l'autre.
+        let py = builtins::security::pyflow::summarize(&req.files);
         let computed: Vec<(Symbols, Vec<Issue>)> = req
             .files
             .par_iter()
@@ -236,7 +238,9 @@ fn run(
                 if over_budget() {
                     return (None, Vec::new());
                 }
-                analyze_file(f, compiled.as_ref(), config, on_file)
+                builtins::security::pyflow::with_summaries(py.clone(), &f.path, || {
+                    analyze_file(f, compiled.as_ref(), config, on_file)
+                })
             })
             .collect();
         let (symbols, per_file): (Vec<Symbols>, Vec<Vec<Issue>>) = computed.into_iter().unzip();

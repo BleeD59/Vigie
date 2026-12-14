@@ -68,7 +68,9 @@ impl<'t> Interp<'t> {
                 self.exec_return(s, env);
                 false
             }
-            "raise_statement" | "break_statement" | "continue_statement" => false,
+            "raise_statement" => false,
+            // Sortie de boucle : l'état de la branche continue après la boucle.
+            "break_statement" | "continue_statement" => true,
             "if_statement" => self.exec_if(s, env),
             "match_statement" => self.exec_match(s, env),
             "for_statement" | "while_statement" => {

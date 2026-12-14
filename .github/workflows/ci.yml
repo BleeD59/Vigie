@@ -104,7 +104,7 @@ jobs:
           git init -q "$bench"
           git -C "$bench" fetch -q --depth 1 https://github.com/OWASP-Benchmark/BenchmarkPython "$BENCH_SHA"
           git -C "$bench" checkout -q FETCH_HEAD
-          cargo run -q -p vigie-cli --locked -- scan "$bench/testcode" --phases 3 \
+          cargo run -q -p vigie-cli --locked -- scan "$bench" --phases 3 \
             --format json -o "$RUNNER_TEMP/bench.json" --fail-on none
           python3 scripts/benchmark/owasp_benchmark.py \
             --expected "$bench/expectedresults-0.1.csv" --report "$RUNNER_TEMP/bench.json" \
