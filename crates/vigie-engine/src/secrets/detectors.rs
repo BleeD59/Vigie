@@ -28,164 +28,174 @@ pub struct Detector {
     pub regex: Regex,
 }
 
-fn d(id: &'static str, label: &'static str, level: Level, pattern: &str) -> Detector {
-    Detector {
-        id,
-        label,
-        level,
-        regex: Regex::new(pattern).expect("motif de détecteur valide"),
-    }
-}
+use Level::{Critical, Probable};
 
-/// Détecteurs par fournisseur.
+/// (identifiant, libellé, niveau, motif) de chaque détecteur, par fournisseur.
+const SPECS: &[(&str, &str, Level, &str)] = &[
+    (
+        "aws-access-key",
+        "Clé d'accès AWS",
+        Critical,
+        r"\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b",
+    ),
+    (
+        "aws-secret-key",
+        "Clé secrète AWS",
+        Critical,
+        r#"(?i)aws_?secret_?access_?key\s*[:=]\s*["']?(?P<secret>[A-Za-z0-9/+=]{40})\b"#,
+    ),
+    (
+        "github-token",
+        "Jeton GitHub",
+        Critical,
+        r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,255}\b",
+    ),
+    (
+        "github-fine-grained",
+        "Jeton GitHub (fine-grained)",
+        Critical,
+        r"\bgithub_pat_[A-Za-z0-9_]{82}\b",
+    ),
+    (
+        "gitlab-token",
+        "Jeton GitLab",
+        Critical,
+        r"\bglpat-[A-Za-z0-9_\-]{20,}\b",
+    ),
+    (
+        "slack-token",
+        "Jeton Slack",
+        Critical,
+        r"\bxox[abposr]-[A-Za-z0-9-]{10,}\b",
+    ),
+    (
+        "slack-webhook",
+        "Webhook Slack",
+        Critical,
+        r"https://hooks\.slack\.com/services/T[A-Za-z0-9_]+/B[A-Za-z0-9_]+/[A-Za-z0-9_]{20,}",
+    ),
+    (
+        "stripe-secret-key",
+        "Clé secrète Stripe",
+        Critical,
+        r"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b",
+    ),
+    (
+        "google-api-key",
+        "Clé d'API Google / Firebase",
+        Critical,
+        r"\bAIza[0-9A-Za-z_\-]{35}\b",
+    ),
+    (
+        "gcp-service-account",
+        "Compte de service Google Cloud / Firebase Admin",
+        Critical,
+        r#""type"\s*:\s*"service_account""#,
+    ),
+    (
+        "azure-storage-key",
+        "Clé de compte de stockage Azure",
+        Critical,
+        r"AccountKey=(?P<secret>[A-Za-z0-9+/]{86}==)",
+    ),
+    (
+        "openai-api-key",
+        "Clé d'API OpenAI",
+        Critical,
+        r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_\-]{20,}T3BlbkFJ[A-Za-z0-9_\-]{20,}\b",
+    ),
+    (
+        "openai-project-key",
+        "Clé d'API OpenAI (projet)",
+        Critical,
+        r"\bsk-proj-[A-Za-z0-9_\-]{40,}\b",
+    ),
+    (
+        "anthropic-api-key",
+        "Clé d'API Anthropic",
+        Critical,
+        r"\bsk-ant-(?:api|admin)\d{2}-[A-Za-z0-9_\-]{80,}\b",
+    ),
+    (
+        "supabase-secret-key",
+        "Clé secrète Supabase",
+        Critical,
+        r"\bsb_secret_[A-Za-z0-9_\-]{20,}\b",
+    ),
+    (
+        "npm-token",
+        "Jeton npm",
+        Critical,
+        r"\bnpm_[A-Za-z0-9]{36}\b",
+    ),
+    (
+        "pypi-token",
+        "Jeton PyPI",
+        Critical,
+        r"\bpypi-AgEIcHlwaS5vcmc[A-Za-z0-9_\-]{50,}\b",
+    ),
+    (
+        "sendgrid-api-key",
+        "Clé d'API SendGrid",
+        Critical,
+        r"\bSG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}\b",
+    ),
+    (
+        "twilio-api-key",
+        "Clé d'API Twilio",
+        Critical,
+        r"\bSK[0-9a-f]{32}\b",
+    ),
+    (
+        "telegram-bot-token",
+        "Jeton de bot Telegram",
+        Critical,
+        r"\b\d{8,10}:AA[A-Za-z0-9_\-]{33}\b",
+    ),
+    (
+        "mailgun-api-key",
+        "Clé d'API Mailgun",
+        Critical,
+        r"\bkey-[0-9a-f]{32}\b",
+    ),
+    (
+        "shopify-token",
+        "Jeton Shopify",
+        Critical,
+        r"\bshp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}\b",
+    ),
+    (
+        "private-key",
+        "Clé privée",
+        Critical,
+        r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----",
+    ),
+    (
+        "url-credentials",
+        "Identifiants dans une URL",
+        Probable,
+        r"\b[a-z][a-z0-9+.\-]*://[^/\s:@'\x22]+:(?P<secret>[^/\s@'\x22]{6,})@[A-Za-z0-9.\-]+",
+    ),
+];
+
+/// Détecteurs par fournisseur. Un motif invalide (impossible : vérifié par un
+/// test) est écarté avec un avertissement plutôt que de faire paniquer l'analyse.
 pub static DETECTORS: LazyLock<Vec<Detector>> = LazyLock::new(|| {
-    use Level::*;
-    vec![
-        d(
-            "aws-access-key",
-            "Clé d'accès AWS",
-            Critical,
-            r"\b(?:AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}\b",
-        ),
-        d(
-            "aws-secret-key",
-            "Clé secrète AWS",
-            Critical,
-            r#"(?i)aws_?secret_?access_?key\s*[:=]\s*["']?(?P<secret>[A-Za-z0-9/+=]{40})\b"#,
-        ),
-        d(
-            "github-token",
-            "Jeton GitHub",
-            Critical,
-            r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36,255}\b",
-        ),
-        d(
-            "github-fine-grained",
-            "Jeton GitHub (fine-grained)",
-            Critical,
-            r"\bgithub_pat_[A-Za-z0-9_]{82}\b",
-        ),
-        d(
-            "gitlab-token",
-            "Jeton GitLab",
-            Critical,
-            r"\bglpat-[A-Za-z0-9_\-]{20,}\b",
-        ),
-        d(
-            "slack-token",
-            "Jeton Slack",
-            Critical,
-            r"\bxox[abposr]-[A-Za-z0-9-]{10,}\b",
-        ),
-        d(
-            "slack-webhook",
-            "Webhook Slack",
-            Critical,
-            r"https://hooks\.slack\.com/services/T[A-Za-z0-9_]+/B[A-Za-z0-9_]+/[A-Za-z0-9_]{20,}",
-        ),
-        d(
-            "stripe-secret-key",
-            "Clé secrète Stripe",
-            Critical,
-            r"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b",
-        ),
-        d(
-            "google-api-key",
-            "Clé d'API Google / Firebase",
-            Critical,
-            r"\bAIza[0-9A-Za-z_\-]{35}\b",
-        ),
-        d(
-            "gcp-service-account",
-            "Compte de service Google Cloud / Firebase Admin",
-            Critical,
-            r#""type"\s*:\s*"service_account""#,
-        ),
-        d(
-            "azure-storage-key",
-            "Clé de compte de stockage Azure",
-            Critical,
-            r"AccountKey=(?P<secret>[A-Za-z0-9+/]{86}==)",
-        ),
-        d(
-            "openai-api-key",
-            "Clé d'API OpenAI",
-            Critical,
-            r"\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_\-]{20,}T3BlbkFJ[A-Za-z0-9_\-]{20,}\b",
-        ),
-        d(
-            "openai-project-key",
-            "Clé d'API OpenAI (projet)",
-            Critical,
-            r"\bsk-proj-[A-Za-z0-9_\-]{40,}\b",
-        ),
-        d(
-            "anthropic-api-key",
-            "Clé d'API Anthropic",
-            Critical,
-            r"\bsk-ant-(?:api|admin)\d{2}-[A-Za-z0-9_\-]{80,}\b",
-        ),
-        d(
-            "supabase-secret-key",
-            "Clé secrète Supabase",
-            Critical,
-            r"\bsb_secret_[A-Za-z0-9_\-]{20,}\b",
-        ),
-        d(
-            "npm-token",
-            "Jeton npm",
-            Critical,
-            r"\bnpm_[A-Za-z0-9]{36}\b",
-        ),
-        d(
-            "pypi-token",
-            "Jeton PyPI",
-            Critical,
-            r"\bpypi-AgEIcHlwaS5vcmc[A-Za-z0-9_\-]{50,}\b",
-        ),
-        d(
-            "sendgrid-api-key",
-            "Clé d'API SendGrid",
-            Critical,
-            r"\bSG\.[A-Za-z0-9_\-]{22}\.[A-Za-z0-9_\-]{43}\b",
-        ),
-        d(
-            "twilio-api-key",
-            "Clé d'API Twilio",
-            Critical,
-            r"\bSK[0-9a-f]{32}\b",
-        ),
-        d(
-            "telegram-bot-token",
-            "Jeton de bot Telegram",
-            Critical,
-            r"\b\d{8,10}:AA[A-Za-z0-9_\-]{33}\b",
-        ),
-        d(
-            "mailgun-api-key",
-            "Clé d'API Mailgun",
-            Critical,
-            r"\bkey-[0-9a-f]{32}\b",
-        ),
-        d(
-            "shopify-token",
-            "Jeton Shopify",
-            Critical,
-            r"\bshp(?:at|ca|pa|ss)_[a-fA-F0-9]{32}\b",
-        ),
-        d(
-            "private-key",
-            "Clé privée",
-            Critical,
-            r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----",
-        ),
-        d(
-            "url-credentials",
-            "Identifiants dans une URL",
-            Probable,
-            r"\b[a-z][a-z0-9+.\-]*://[^/\s:@'\x22]+:(?P<secret>[^/\s@'\x22]{6,})@[A-Za-z0-9.\-]+",
-        ),
-    ]
+    SPECS
+        .iter()
+        .filter_map(|&(id, label, level, pattern)| match Regex::new(pattern) {
+            Ok(regex) => Some(Detector {
+                id,
+                label,
+                level,
+                regex,
+            }),
+            Err(e) => {
+                log::warn!("détecteur de secret {id} ignoré : {e}");
+                None
+            }
+        })
+        .collect()
 });
 
 /// JWT : `eyJ…` en trois segments.
@@ -329,6 +339,11 @@ pub fn mask(secret: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_detector_pattern_compiles() {
+        assert_eq!(DETECTORS.len(), SPECS.len());
+    }
 
     fn detect(text: &str) -> Vec<&'static str> {
         DETECTORS

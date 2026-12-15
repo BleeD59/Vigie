@@ -118,35 +118,40 @@ def load_findings(path: Path) -> tuple[dict[str, set[int]], dict[str, set[str]]]
     return cwes, rules
 
 
+def classify(real: bool, flagged: bool) -> str:
+    if real:
+        return "tp" if flagged else "fn"
+    return "fp" if flagged else "tn"
+
+
+def category_result(c: Counter, wrong: dict[str, list[str]]) -> dict:
+    p, n = c["tp"] + c["fn"], c["fp"] + c["tn"]
+    tpr = c["tp"] / p if p else 0.0
+    fpr = c["fp"] / n if n else 0.0
+    return {
+        "cwe": c["cwe"],
+        "tp": c["tp"], "fn": c["fn"], "tn": c["tn"], "fp": c["fp"],
+        "tpr": round(tpr * 100, 1),
+        "fpr": round(fpr * 100, 1),
+        "score": round((tpr - fpr) * 100, 1),
+        "fn_ids": sorted(wrong["fn"]),
+        "fp_ids": sorted(wrong["fp"]),
+    }
+
+
 def score(expected, cwes, rules) -> dict:
     cats: dict[str, Counter] = defaultdict(Counter)
     wrong: dict[str, dict[str, list[str]]] = defaultdict(lambda: {"fn": [], "fp": []})
     fp_rules: Counter = Counter()
     for name, category, real, cwe in expected:
-        flagged = cwe in cwes.get(name, set())
-        key = ("tp" if flagged else "fn") if real else ("fp" if flagged else "tn")
+        key = classify(real, cwe in cwes.get(name, set()))
         cats[category][key] += 1
         cats[category]["cwe"] = cwe
         if key in ("fn", "fp"):
             wrong[category][key].append(name)
         if key == "fp":
-            for rule in rules.get(name, ()):
-                if RULE_CWE.get(rule) == cwe:
-                    fp_rules[rule] += 1
-    out = {}
-    for category, c in sorted(cats.items()):
-        p, n = c["tp"] + c["fn"], c["fp"] + c["tn"]
-        tpr = c["tp"] / p if p else 0.0
-        fpr = c["fp"] / n if n else 0.0
-        out[category] = {
-            "cwe": c["cwe"],
-            "tp": c["tp"], "fn": c["fn"], "tn": c["tn"], "fp": c["fp"],
-            "tpr": round(tpr * 100, 1),
-            "fpr": round(fpr * 100, 1),
-            "score": round((tpr - fpr) * 100, 1),
-            "fn_ids": sorted(wrong[category]["fn"]),
-            "fp_ids": sorted(wrong[category]["fp"]),
-        }
+            fp_rules.update(r for r in rules.get(name, ()) if RULE_CWE.get(r) == cwe)
+    out = {category: category_result(c, wrong[category]) for category, c in sorted(cats.items())}
     overall = {
         k: round(sum(v[k] for v in out.values()) / len(out), 1)
         for k in ("tpr", "fpr", "score")
@@ -166,6 +171,14 @@ def undiscriminating(result: dict) -> list[str]:
     ]
 
 
+def delta(now: float, ref: dict | None) -> str:
+    """Écart au score de référence : « +1.5 », « = », ou vide sans référence."""
+    if not ref:
+        return ""
+    d = round(now - ref["score"], 1)
+    return f"{d:+.1f}" if d else "="
+
+
 def markdown(result: dict, baseline: dict | None) -> str:
     base = (baseline or {}).get("categories", {})
     lines = [
@@ -173,20 +186,13 @@ def markdown(result: dict, baseline: dict | None) -> str:
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for cat, v in result["categories"].items():
-        delta = ""
-        if cat in base:
-            d = round(v["score"] - base[cat]["score"], 1)
-            delta = f"{d:+.1f}" if d else "="
         lines.append(
             f"| {cat} | {v['cwe']} | {v['tp']} | {v['fn']} | {v['tn']} | {v['fp']} "
-            f"| {v['tpr']} % | {v['fpr']} % | **{v['score']}** | {delta} |"
+            f"| {v['tpr']} % | {v['fpr']} % | **{v['score']}** | {delta(v['score'], base.get(cat))} |"
         )
     o = result["overall"]
-    delta = ""
-    if baseline:
-        d = round(o["score"] - baseline["overall"]["score"], 1)
-        delta = f"{d:+.1f}" if d else "="
-    lines.append(f"| **Moyenne** | | | | | | {o['tpr']} % | {o['fpr']} % | **{o['score']}** | {delta} |")
+    delta_all = delta(o["score"], (baseline or {}).get("overall"))
+    lines.append(f"| **Moyenne** | | | | | | {o['tpr']} % | {o['fpr']} % | **{o['score']}** | {delta_all} |")
     lines.append("")
     lines.append(f"Précision globale (tous cas regroupés) : {o['precision']} %.")
     weak = undiscriminating(result)
@@ -203,6 +209,19 @@ def markdown(result: dict, baseline: dict | None) -> str:
     return "\n".join(lines)
 
 
+def new_errors(cat: str, kind: str, now: dict, ref: dict) -> list[str]:
+    """Nouveaux cas d'un type (fn ou fp) ; comptes bruts pour une ancienne référence."""
+    key = f"{kind}_ids"
+    if key not in ref:
+        bad = now[kind] > ref[kind]
+        return [f"{cat} : {kind.upper()} {ref[kind]} -> {now[kind]}"] if bad else []
+    new = sorted(set(now[key]) - set(ref[key]))
+    if not new:
+        return []
+    more = f" (+{len(new) - 3})" if len(new) > 3 else ""
+    return [f"{cat} : nouveau(x) {kind.upper()} {', '.join(new[:3])}{more}"]
+
+
 def regressions(result: dict, baseline: dict) -> list[str]:
     """Nouveaux cas mal classés par rapport à la référence, catégorie par catégorie.
 
@@ -215,14 +234,7 @@ def regressions(result: dict, baseline: dict) -> list[str]:
             out.append(f"{cat} : catégorie absente")
             continue
         for kind in ("fn", "fp"):
-            key = f"{kind}_ids"
-            if key in ref:
-                new = sorted(set(now[key]) - set(ref[key]))
-                if new:
-                    more = f" (+{len(new) - 3})" if len(new) > 3 else ""
-                    out.append(f"{cat} : nouveau(x) {kind.upper()} {', '.join(new[:3])}{more}")
-            elif now[kind] > ref[kind]:
-                out.append(f"{cat} : {kind.upper()} {ref[kind]} -> {now[kind]}")
+            out.extend(new_errors(cat, kind, now, ref))
     return out
 
 
@@ -233,6 +245,11 @@ def load_baseline(path: Path) -> dict:
     if not isinstance(baseline, dict) or not baseline.get("categories"):
         raise MeasureError(f"référence sans catégories : {path}")
     return baseline
+
+
+def emit(text: str, err: bool = False) -> None:
+    """Sortie du script (résultats sur stdout, diagnostics sur stderr)."""
+    (sys.stderr if err else sys.stdout).write(text + "\n")
 
 
 def main() -> int:
@@ -254,12 +271,12 @@ def main() -> int:
         cwes, rules = load_findings(args.report)
         baseline = load_baseline(args.baseline) if args.baseline else None
     except MeasureError as e:
-        print(f"Mesure invalide : {e}", file=sys.stderr)
+        emit(f"Mesure invalide : {e}", err=True)
         return 2
     result = score(expected, cwes, rules)
 
     table = markdown(result, baseline)
-    print(table)
+    emit(table)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as fh:
@@ -273,7 +290,7 @@ def main() -> int:
     if baseline:
         bad = regressions(result, baseline)
         if bad:
-            print("\nRégression par rapport à la référence :", *bad, sep="\n- ", file=sys.stderr)
+            emit("\nRégression par rapport à la référence :\n- " + "\n- ".join(bad), err=True)
             return 1
     return 0
 
