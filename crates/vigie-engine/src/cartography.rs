@@ -14,6 +14,7 @@ use regex::Regex;
 use serde::Serialize;
 
 use crate::language::Language;
+use crate::report::IgnoreFile;
 use crate::types::FileInput;
 
 mod routes;
@@ -204,7 +205,17 @@ fn infrastructure_of(path: &str, name: &str) -> Option<&'static str> {
 
 /// Service (BaaS, MCP) reconnu d'après un fichier du projet.
 fn service_of(path: &str, name: &str) -> Option<&'static str> {
-    if path.contains("supabase/") {
+    // Projet Supabase : `supabase/config.toml`, `supabase/migrations/…` ou
+    // `supabase/functions/…` (pas un module de code nommé supabase).
+    let segments: Vec<&str> = path.split('/').collect();
+    let supabase = segments.windows(2).any(|w| {
+        w[0] == "supabase"
+            && matches!(
+                w[1],
+                "config.toml" | "migrations" | "functions" | "seed.sql"
+            )
+    });
+    if supabase {
         Some("Supabase")
     } else if name == "firestore.rules" || name == "firebase.json" {
         Some("Firebase")
@@ -216,9 +227,14 @@ fn service_of(path: &str, name: &str) -> Option<&'static str> {
 }
 
 /// Frameworks, services et infrastructure d'après les fichiers du projet.
-fn detect_stack(root: &Path, c: &mut Cartography) {
+/// Les chemins exclus en bloc par `.vigieignore` (dépôt de test volontairement
+/// vulnérable, exemples) ne décrivent pas le projet : ils sont ignorés.
+fn detect_stack(root: &Path, c: &mut Cartography, ignore: Option<&IgnoreFile>) {
     use std::collections::BTreeSet;
-    let all = crate::baas::files(root);
+    let all: Vec<String> = crate::baas::files(root)
+        .into_iter()
+        .filter(|f| ignore.is_none_or(|i| i.excludes_path(f).is_none()))
+        .collect();
     let mut frameworks = BTreeSet::new();
     let mut services = BTreeSet::new();
     let manifests = all
@@ -244,21 +260,25 @@ fn detect_stack(root: &Path, c: &mut Cartography) {
     c.infrastructure = infra.into_iter().map(str::to_owned).collect();
 }
 
-/// Cartographie du projet.
-pub fn map(root: Option<&Path>, files: &[FileInput]) -> Cartography {
+/// Cartographie du projet, hors chemins exclus en bloc par `.vigieignore`.
+pub fn map(root: Option<&Path>, files: &[FileInput], ignore: Option<&IgnoreFile>) -> Cartography {
     let mut c = Cartography::default();
+    let excluded = |path: &str| ignore.is_some_and(|i| i.excludes_path(path).is_some());
     for f in files {
-        if let Some(lang) = Language::from_path(&f.path) {
-            *c.languages.entry(format!("{lang:?}")).or_default() += 1;
-        }
         let rel = root
             .and_then(|r| Path::new(&f.path).strip_prefix(r).ok())
             .map(|p| p.to_string_lossy().replace('\\', "/"))
             .unwrap_or_else(|| f.path.clone());
+        if excluded(&rel) {
+            continue;
+        }
+        if let Some(lang) = Language::from_path(&f.path) {
+            *c.languages.entry(format!("{lang:?}")).or_default() += 1;
+        }
         c.routes.extend(routes_of(&rel, &f.code));
     }
     if let Some(root) = root {
-        detect_stack(root, &mut c);
+        detect_stack(root, &mut c, ignore);
     }
     c.routes
         .sort_by(|a, b| a.file.cmp(&b.file).then(a.line.cmp(&b.line)));

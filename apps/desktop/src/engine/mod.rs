@@ -274,6 +274,9 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
     // Les exclusions justifiées de `.vigieignore` valent aussi pour la note,
     // la liste des problèmes et les exports de l'app.
     audit.remove_suppressed(&mut response, Some(request.path));
+    // Avant de libérer le code : un fichier vidé ne doit pas sortir du
+    // dénominateur des notes (sinon la note de l'app diffère de la CLI).
+    let counted = scoring::counted_files(&engine_request.files);
     release_unneeded_code(&mut engine_request.files, &response);
 
     set_phase(phase, Phase::Dependencies);
@@ -282,10 +285,13 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
     let report = build_report(
         &engine_request.files,
         &response,
-        request.previous_score,
-        duration,
-        candidate_count,
-        &packages,
+        &scoring::ReportContext {
+            previous_score: request.previous_score,
+            duration,
+            candidate_count,
+            packages: &packages,
+            counted: &counted,
+        },
     );
     Ok(Analysis {
         report,
@@ -340,7 +346,11 @@ fn security_audit(
             source: &source,
         },
     );
-    report.cartography = Some(vigie_engine::cartography::map(Some(root), &request.files));
+    report.cartography = Some(vigie_engine::cartography::map(
+        Some(root),
+        &request.files,
+        Some(&ignore),
+    ));
     report.with_asvs(2)
 }
 

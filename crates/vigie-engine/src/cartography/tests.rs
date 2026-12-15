@@ -58,3 +58,51 @@ fn spring_and_laravel() {
     assert_eq!(l[0].guard, Guard::Visible);
     assert_eq!(l[1].guard, Guard::Unknown);
 }
+
+#[test]
+fn excluded_fixtures_do_not_describe_the_project() {
+    // Rapport du 15/12 : « Frameworks : Express » venait du dépôt de test
+    // volontairement vulnérable, exclu par `.vigieignore`.
+    let root = std::env::temp_dir().join(format!("vigie-carto-{}", std::process::id()));
+    let web = root.join("tests/fixtures/app");
+    std::fs::create_dir_all(&web).unwrap();
+    std::fs::write(
+        web.join("package.json"),
+        r#"{"dependencies":{"express":"4"}}"#,
+    )
+    .unwrap();
+    std::fs::write(web.join("server.js"), "app.get('/x', h);\n").unwrap();
+    let files = vec![FileInput {
+        path: "tests/fixtures/app/server.js".into(),
+        code: "app.get('/x', h);\n".into(),
+    }];
+    let ignore = IgnoreFile::parse(
+        "[[ignore]]\nrule = \"*\"\npath = \"tests/fixtures/**\"\nreason = \"dépôt de test vulnérable\"\nexpires = \"2099-12-31\"\n",
+        0,
+    );
+    let all = map(Some(&root), &files, None);
+    assert_eq!(all.frameworks, vec!["Express".to_owned()]);
+    assert_eq!(all.routes.len(), 1);
+    let kept = map(Some(&root), &files, Some(&ignore));
+    std::fs::remove_dir_all(&root).ok();
+    assert!(kept.frameworks.is_empty());
+    assert!(kept.routes.is_empty());
+    assert!(kept.languages.is_empty());
+}
+
+#[test]
+fn supabase_needs_a_supabase_project_folder() {
+    assert_eq!(
+        service_of("supabase/migrations/1_init.sql", "1_init.sql"),
+        Some("Supabase")
+    );
+    assert_eq!(
+        service_of("app/supabase/config.toml", "config.toml"),
+        Some("Supabase")
+    );
+    // Module de code nommé supabase : pas un projet Supabase.
+    assert_eq!(
+        service_of("crates/x/src/baas/supabase/tests.rs", "tests.rs"),
+        None
+    );
+}
