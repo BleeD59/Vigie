@@ -24,6 +24,7 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   vérifié par un test) ni dans les détecteurs de secrets (table de motifs, motif invalide
   écarté avec un avertissement) ; atteignabilité, script OWASP Benchmark, script des
   index de paquets et collecte des fichiers du bureau découpés en fonctions simples.
+
 ### Dépendances
 - tree-sitter 0.25 → 0.27, grammaires Go 0.25, Python 0.25, JavaScript 0.25, Rust 0.24,
   PHP 0.25.2, C# 0.24, Dart 0.3. La règle `defer-in-loop` suit le nouvel arbre Go
