@@ -7,6 +7,8 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+## [0.1.0-beta.11] — 2026-12-15
+
 ### Ajouté
 - Projets : « Tout actualiser » met à jour tous les dépôts clonés, l'un après l'autre
   (une opération réseau à la fois) ; les projets modifiés ou jamais audités sont audités
