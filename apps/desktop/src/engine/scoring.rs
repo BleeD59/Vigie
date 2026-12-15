@@ -38,17 +38,42 @@ pub(super) fn breakdown<'a>(
     per_rule.into_values().collect()
 }
 
+/// Contexte d'une analyse pour construire le rapport.
+#[derive(Clone, Copy)]
+pub(super) struct ReportContext<'a> {
+    pub previous_score: Option<u8>,
+    pub duration: Duration,
+    pub candidate_count: usize,
+    pub packages: &'a [monorepo::Package],
+    /// Fichiers qui comptent dans le dénominateur des notes (contenu non
+    /// blanc), relevés avant que le code des fichiers sans constat soit libéré.
+    pub counted: &'a HashSet<String>,
+}
+
+/// Fichiers comptés dans les notes, à relever tant que le code est en mémoire.
+pub(super) fn counted_files(files: &[FileInput]) -> HashSet<String> {
+    files
+        .iter()
+        .filter(|f| vigie_engine::types::counts_for_score(f))
+        .map(|f| f.path.clone())
+        .collect()
+}
+
 /// Même regroupement que `grouped_response` du backend.
 pub(super) fn build_report(
     files: &[FileInput],
     response: &AnalyzeResponse,
-    previous_score: Option<u8>,
-    duration: Duration,
-    candidate_count: usize,
-    packages: &[monorepo::Package],
+    ctx: &ReportContext<'_>,
 ) -> AnalysisReport {
+    let ReportContext {
+        previous_score,
+        duration,
+        candidate_count,
+        packages,
+        counted,
+    } = *ctx;
     // Même dénominateur que la CLI : les sources vides ne diluent pas la note.
-    let total_files = vigie_engine::types::analyzed_files(files);
+    let total_files = counted.len();
     let code: HashMap<&str, &str> = files
         .iter()
         .map(|file| (file.path.as_str(), file.code.as_str()))
@@ -145,7 +170,7 @@ pub(super) fn build_report(
         .collect::<HashSet<_>>()
         .len();
 
-    let package_scores = package_scores(packages, files, &flat, &is_applicable);
+    let package_scores = package_scores(packages, counted, &flat, &is_applicable);
 
     let mut report = AnalysisReport::new(
         Summary {
@@ -195,7 +220,7 @@ pub(super) fn detect_packages(root: &Path, files: &[FileInput]) -> Vec<monorepo:
 /// note globale : catégories applicables, relevés « À revoir » exclus.
 pub(super) fn package_scores(
     packages: &[monorepo::Package],
-    files: &[FileInput],
+    counted: &HashSet<String>,
     flat: &[(&str, &EngineIssue)],
     is_applicable: &impl Fn(Category) -> bool,
 ) -> Vec<PackageScore> {
@@ -210,10 +235,7 @@ pub(super) fn package_scores(
     rows.push((None, "Hors paquets".to_owned()));
     rows.into_iter()
         .filter_map(|(path, name)| {
-            let file_count = files
-                .iter()
-                .filter(|f| key(&f.path) == path && vigie_engine::types::counts_for_score(f))
-                .count();
+            let file_count = counted.iter().filter(|f| key(f) == path).count();
             if file_count == 0 {
                 return None;
             }

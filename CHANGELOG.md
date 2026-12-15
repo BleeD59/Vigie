@@ -7,6 +7,17 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Corrigé
+- Bureau : la note globale et la note qualité comptaient seulement les fichiers ayant un
+  constat (le code des autres est libéré après l'analyse), d'où 91 au lieu de 97 et
+  « 107 fichiers » au lieu de 357 sur Vigie lui-même. Le dénominateur est relevé avant
+  la libération : même valeur que la CLI et que la carte du moteur dans le même PDF.
+  Régression introduite par la PR #49.
+- Cartographie : les chemins exclus en bloc par `.vigieignore` (dépôt de test
+  volontairement vulnérable) ne comptent plus dans les langages, routes, frameworks et
+  services (« Express » détecté à tort sur Vigie) ; Supabase n'est reconnu que sur un
+  dossier de projet Supabase (`supabase/config.toml`, `migrations`, `functions`).
+
 ## [0.1.0-beta.10] — 2026-12-15
 
 ### Ajouté

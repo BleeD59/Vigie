@@ -155,6 +155,7 @@ pub(super) fn build_report(
         report.cartography = Some(vigie_engine::cartography::map(
             request.root.as_deref(),
             &request.files,
+            Some(&ignore),
         ));
     }
     if let Some(level) = options.asvs {

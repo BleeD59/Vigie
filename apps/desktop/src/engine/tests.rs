@@ -52,6 +52,9 @@ fn analyzes_a_small_project_end_to_end() {
     std::fs::write(root.join("README.md"), "# test\n").unwrap();
     // Fichier d'environnement sans secret : relevé écarté (faux positif connu).
     std::fs::write(root.join(".env.production"), "MODE=\"production\"\n").unwrap();
+    // Fichier propre : son code est libéré après l'analyse, mais il compte
+    // toujours dans le dénominateur des notes (même valeur que la CLI).
+    std::fs::write(root.join("src/ok.js"), "// Module sans code.\n").unwrap();
 
     let phase = SharedPhase::default();
     let analysis = analyze_project(
@@ -68,8 +71,8 @@ fn analyzes_a_small_project_end_to_end() {
     std::fs::remove_dir_all(&root).ok();
 
     assert_eq!(
-        report.summary.file_count, 2,
-        "config.js et .env.production ; README.md n'est pas analysé"
+        report.summary.file_count, 3,
+        "config.js, ok.js et .env.production ; README.md n'est pas analysé"
     );
     // Revue externe, constat 21 : le total et la liste comptent la même
     // population ; les relevés écartés sont comptés à part.
@@ -92,7 +95,11 @@ fn analyzes_a_small_project_end_to_end() {
     assert_eq!(progress.by_severity.iter().sum::<usize>(), in_files);
     assert_eq!(
         progress.files,
-        vec![".env.production".to_owned(), "src/config.js".to_owned()]
+        vec![
+            ".env.production".to_owned(),
+            "src/config.js".to_owned(),
+            "src/ok.js".to_owned()
+        ]
     );
 }
 
