@@ -138,8 +138,13 @@ pub struct PhaseSummary {
 pub struct BaselineSummary {
     pub new: usize,
     pub known: usize,
-    /// Empreintes de la baseline qui ne sont plus relevées.
+    /// Empreintes de la baseline non retrouvées alors que leur phase a été
+    /// réévaluée entièrement (périmètre comparable).
     pub fixed: usize,
+    /// Empreintes absentes mais non réévaluées : phase non sélectionnée,
+    /// contrôle incomplet, ou baseline v1 sans contexte avec une analyse
+    /// restreinte. Ni corrigées ni présentes : on ne sait pas.
+    pub not_rechecked: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -277,7 +282,7 @@ impl Report {
         let by_phase = phase_summaries(&findings, options.phases.as_deref());
         let baseline = options
             .baseline
-            .map(|b| baseline_summary(b, &findings, &suppressed));
+            .map(|b| baseline_summary(b, &findings, &suppressed, &options, &checks));
 
         Report {
             tool: "Vigie",

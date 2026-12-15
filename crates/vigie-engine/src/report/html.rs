@@ -150,8 +150,8 @@ fn cards(h: &mut String, report: &Report) {
             *h,
             "<div class=\"card\"><div class=\"g\">Baseline</div><div class=\"v\">{} <span \
                 class=\"g\">nouveau(x)</span></div>\
-             <div class=\"meta\">{} déjà connu(s) · {} corrigé(s)</div></div>",
-            b.new, b.known, b.fixed
+             <div class=\"meta\">{} déjà connu(s) · {} non retrouvé(s) · {} non réévalué(s)</div></div>",
+            b.new, b.known, b.fixed, b.not_rechecked
         );
     }
     h.push_str("</div>");

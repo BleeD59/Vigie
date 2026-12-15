@@ -13,12 +13,12 @@
 //! Les relevés de qualité (lisibilité, complexité, tests, git) ne relèvent
 //! d'aucune phase de sécurité : ils sont rangés à part ([`Phase::Quality`]).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::category::Category;
 use crate::secrets::SECRET_RULES;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Phase {
     Cartography,
