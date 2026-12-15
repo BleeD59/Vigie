@@ -85,6 +85,9 @@ pub struct ScoreCard {
     /// écartée : aucune note n'est alors donnée (« non évaluée »), pour ne pas
     /// confondre « pas analysé » et « aucun constat ».
     pub evaluated: bool,
+    /// Note qu'aurait la famille sans les exclusions de `.vigieignore`, et le
+    /// nombre de constats exclus (`None` : aucune exclusion dans la famille).
+    pub without_exclusions: Option<(u32, usize)>,
 }
 
 impl ScoreCard {
@@ -94,6 +97,16 @@ impl ScoreCard {
             format!("{}/100 ({})", self.value, self.grade.label())
         } else {
             "non évaluée".to_owned()
+        }
+    }
+
+    /// « · 95 sans les 3 exclusions », ou rien.
+    pub fn exclusions_note(&self) -> String {
+        match self.without_exclusions {
+            Some((raw, n)) if self.evaluated => {
+                format!(" · {raw}/100 sans les {n} exclusion(s)")
+            }
+            _ => String::new(),
         }
     }
 
@@ -111,7 +124,7 @@ impl ScoreCard {
 impl Serialize for ScoreCard {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct;
-        let mut st = serializer.serialize_struct("ScoreCard", 8)?;
+        let mut st = serializer.serialize_struct("ScoreCard", 10)?;
         st.serialize_field("value", &self.evaluated.then_some(self.value))?;
         st.serialize_field("grade", &self.evaluated.then_some(&self.grade))?;
         st.serialize_field("errors", &self.errors)?;
@@ -120,6 +133,9 @@ impl Serialize for ScoreCard {
         st.serialize_field("caps", &self.caps)?;
         st.serialize_field("partial", &self.partial)?;
         st.serialize_field("evaluated", &self.evaluated)?;
+        let raw = self.without_exclusions.filter(|_| self.evaluated);
+        st.serialize_field("value_without_exclusions", &raw.map(|(v, _)| v))?;
+        st.serialize_field("excluded", &self.without_exclusions.map_or(0, |(_, n)| n))?;
         st.end()
     }
 }
@@ -267,7 +283,35 @@ fn card<'a>(
         caps: reasons,
         partial,
         evaluated,
+        without_exclusions: None,
     }
+}
+
+/// Note brute (exclusions comprises) d'une famille, si elle a des exclusions.
+fn with_raw(
+    mut card: ScoreCard,
+    findings: &[Finding],
+    suppressed: &[Suppressed],
+    files: usize,
+    quality: bool,
+) -> ScoreCard {
+    let excluded: Vec<Finding> = suppressed
+        .iter()
+        .map(|s| s.finding.clone())
+        .filter(|f| (f.phase == Phase::Quality) == quality)
+        .collect();
+    if excluded.is_empty() {
+        return card;
+    }
+    let all: Vec<Finding> = findings
+        .iter()
+        .cloned()
+        .chain(excluded.iter().cloned())
+        .collect();
+    let issues = scored_issues(&all, quality);
+    let raw = self::card(issues.iter(), files, card.partial, !quality, card.evaluated);
+    card.without_exclusions = Some((raw.value, excluded.len()));
+    card
 }
 
 impl Report {
@@ -291,8 +335,20 @@ impl Report {
             generated_at: options.generated_at,
             files_analyzed: files,
             phases: options.phases.unwrap_or_else(|| Phase::SECURITY.to_vec()),
-            security: card(security.iter(), files, partial, true, true),
-            quality: card(quality.iter(), files, false, false, quality_run),
+            security: with_raw(
+                card(security.iter(), files, partial, true, true),
+                &findings,
+                &suppressed,
+                files,
+                false,
+            ),
+            quality: with_raw(
+                card(quality.iter(), files, false, false, quality_run),
+                &findings,
+                &suppressed,
+                files,
+                true,
+            ),
             by_phase,
             findings,
             suppressed,

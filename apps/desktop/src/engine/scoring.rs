@@ -155,7 +155,14 @@ pub(super) fn build_report(
             candidate_count: candidate_count.max(total_files) as u32,
             language_count: language_count as u32,
             duration_ms: duration.as_millis().min(u128::from(u32::MAX)) as u32,
-            issue_count: response.total_issues as u32,
+            // Même population que la liste : les relevés écartés à part.
+            issue_count: flat.len() as u32,
+            dismissed_count: response
+                .files
+                .iter()
+                .map(|f| f.issues.len())
+                .sum::<usize>()
+                .saturating_sub(flat.len()) as u32,
             analyzed_at: "à l'instant".into(),
             analyzed_at_unix: cve::unix_now(),
         },

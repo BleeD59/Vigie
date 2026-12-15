@@ -82,7 +82,7 @@ fn card(out: &mut String, title: &str, s: &ScoreCard) {
         "<div class=\"card\"><div class=\"g\">{}</div><div class=\"v\">{}</div>\
          <div class=\"meta\">{} erreur(s) · {} avertissement(s) · {} info(s){}</div>",
         escape(title),
-        escape(&s.label()),
+        escape(&format!("{}{}", s.label(), s.exclusions_note())),
         s.errors,
         s.warnings,
         s.infos,

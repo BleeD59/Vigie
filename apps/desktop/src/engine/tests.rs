@@ -50,6 +50,8 @@ fn analyzes_a_small_project_end_to_end() {
     )
     .unwrap();
     std::fs::write(root.join("README.md"), "# test\n").unwrap();
+    // Fichier d'environnement sans secret : relevé écarté (faux positif connu).
+    std::fs::write(root.join(".env.production"), "MODE=\"production\"\n").unwrap();
 
     let phase = SharedPhase::default();
     let analysis = analyze_project(
@@ -65,7 +67,14 @@ fn analyzes_a_small_project_end_to_end() {
     let report = analysis.report;
     std::fs::remove_dir_all(&root).ok();
 
-    assert_eq!(report.summary.file_count, 1, "README.md n'est pas analysé");
+    assert_eq!(
+        report.summary.file_count, 2,
+        "config.js et .env.production ; README.md n'est pas analysé"
+    );
+    // Revue externe, constat 21 : le total et la liste comptent la même
+    // population ; les relevés écartés sont comptés à part.
+    assert_eq!(report.summary.issue_count as usize, report.issues.len());
+    assert!(report.summary.dismissed_count >= 1);
     assert!(
         !report.issues.is_empty(),
         "un secret et un eval sont relevés"
@@ -81,7 +90,10 @@ fn analyzes_a_small_project_end_to_end() {
         .filter(|issue| issue.file.as_ref() != GIT_PSEUDO_FILE)
         .count();
     assert_eq!(progress.by_severity.iter().sum::<usize>(), in_files);
-    assert_eq!(progress.files, vec!["src/config.js".to_owned()]);
+    assert_eq!(
+        progress.files,
+        vec![".env.production".to_owned(), "src/config.js".to_owned()]
+    );
 }
 
 #[test]

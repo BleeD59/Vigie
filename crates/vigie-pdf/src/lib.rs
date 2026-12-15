@@ -135,14 +135,21 @@ impl Face {
             .collect()
     }
 
+    /// La police a-t-elle un glyphe pour ce caractère ?
+    fn has(&self, c: char) -> bool {
+        FontRef::new(self.data).is_ok_and(|font| font.charmap().map(c).is_some())
+    }
+
     fn width(&self, text: &str, size: f32) -> f32 {
         self.glyphs(text).iter().map(|g| g.x_advance * size).sum()
     }
 }
 
 /// Caractères absents de la police (sous-ensemble latin d'Inter) remplacés
-/// par un équivalent lisible.
-fn printable(text: &str) -> String {
+/// par un équivalent lisible. Un caractère sans glyphe ni équivalent est
+/// écrit `[U+26A0]` : jamais supprimé, pour que deux noms de fichier
+/// différents (`lot⚠.rs`, `lot.rs`) restent distincts dans le PDF.
+fn printable(face: &Face, text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
@@ -151,10 +158,11 @@ fn printable(text: &str) -> String {
             '≤' => out.push_str("<="),
             '≥' => out.push_str(">="),
             '✓' | '✔' => out.push('v'),
-            '⚠' | '\u{FE0F}' => {}
-            c if (c as u32) >= 0x1F000 => {}
+            // Sélecteur de variante (emoji) : invisible, sans contenu propre.
+            '\u{FE0F}' => {}
             '\t' => out.push_str("    "),
-            c => out.push(c),
+            c if c.is_control() || face.has(c) => out.push(c),
+            c => out.push_str(&format!("[U+{:04X}]", c as u32)),
         }
     }
     out
@@ -229,7 +237,7 @@ fn layout(regular: &Face, bold: &Face, blocks: &[Block]) -> Vec<Vec<Op>> {
         let line_h = st.size * 1.45;
         let bullet = matches!(block, Block::Item(_));
         let width = PAGE_W - 2. * MARGIN - st.indent;
-        let lines = wrap(face, &printable(block.text()), st.size, width);
+        let lines = wrap(face, &printable(face, block.text()), st.size, width);
         y += st.before;
         // Un titre de section n'est jamais seul en bas de page.
         let keep = if matches!(block, Block::Heading(_) | Block::Subheading(_)) {
@@ -354,7 +362,7 @@ pub fn render(blocks: &[Block], title: &str) -> Result<Vec<u8>, String> {
                 }
             }
         }
-        let footer = printable(&format!("{title} · page {} / {total}", n + 1));
+        let footer = printable(&regular, &format!("{title} · page {} / {total}", n + 1));
         draw(
             &mut surface,
             &regular,
@@ -402,7 +410,13 @@ mod tests {
         assert!(!notdef(
             "Évaluée à 39/100 — corrigé · « non effectué » … ×3 •"
         ));
-        assert_eq!(printable("a → b ⚠️"), "a -> b ");
+        assert_eq!(printable(&regular, "a → b ⚠️"), "a -> b [U+26A0]");
+        // Revue externe, constat 23 : deux identifiants restent distincts.
+        assert_ne!(
+            printable(&regular, "lot⚠.rs"),
+            printable(&regular, "lot.rs")
+        );
+        assert_eq!(printable(&regular, "🔒"), "[U+1F512]");
     }
 
     #[test]

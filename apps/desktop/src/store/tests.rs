@@ -11,6 +11,7 @@ fn report(score: u8, at: u64) -> AnalysisReport {
             language_count: 1,
             duration_ms: 10,
             issue_count: 1,
+            dismissed_count: 0,
             analyzed_at: "à l'instant".into(),
             analyzed_at_unix: at,
         },

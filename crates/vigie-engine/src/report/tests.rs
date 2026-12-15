@@ -156,6 +156,14 @@ fn phases_filter_and_suppressions_and_baseline() {
     let r = build(None, Some(&ignore), None);
     assert_eq!(r.findings.len(), 3);
     assert_eq!(r.suppressed.len(), 1);
+    // Revue externe, constat 17 : note brute publiée à côté de la note nette.
+    let (raw, n) = r.security.without_exclusions.unwrap();
+    assert_eq!(n, 1);
+    assert!(raw <= r.security.value);
+    assert!(r.quality.without_exclusions.is_none());
+    let json = serde_json::to_value(&r).unwrap();
+    assert_eq!(json["security"]["excluded"], 1);
+    assert_eq!(json["security"]["value_without_exclusions"], raw);
     assert!(r.checks.iter().any(|c| c.id == "vigieignore"));
 
     let mut response = sample();
