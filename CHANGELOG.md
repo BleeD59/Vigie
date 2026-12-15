@@ -17,6 +17,7 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   volontairement vulnérable) ne comptent plus dans les langages, routes, frameworks et
   services (« Express » détecté à tort sur Vigie) ; Supabase n'est reconnu que sur un
   dossier de projet Supabase (`supabase/config.toml`, `migrations`, `functions`).
+
 ### Modifié
 - Auto-audit : les constats ciblés du rapport du 15/12 sont corrigés (14 avertissements
   de qualité en moins). Plus aucun `expect` dans le registre des langages (accès direct
