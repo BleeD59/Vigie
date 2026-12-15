@@ -208,6 +208,35 @@ pub(in crate::ui) fn human_date(rfc3339: &str) -> String {
     }
 }
 
+/// Note globale du projet (sécurité et qualité réunies), la même que celle
+/// du rapport et de l'onglet Projets.
+/// Pas de verdict de risque : elle n'est pas plafonnée par les failles graves,
+/// c'est la note sécurité qui fait foi pour elles.
+pub(in crate::ui) fn global_card(score: u8, snapshot: &Snapshot, theme: Theme) -> Div {
+    let grade = crate::model::Grade::from_score(score);
+    let color = score_color(u32::from(score), &theme);
+    let security_lower = snapshot.security.value + 10 < u32::from(score);
+    panel(theme)
+        .items_center()
+        .child(card_title(IconName::Sparkles, "Note globale", theme).w_full())
+        .child(score_gauge(u32::from(score), color, theme))
+        .child(verdict(
+            IconName::Layers,
+            format!("Note {}", grade.label()),
+            color,
+        ))
+        .child(note(
+            "Sécurité et qualité réunies, comme dans la liste des projets et le rapport.",
+            theme.ink_muted,
+        ))
+        .when(security_lower, |this| {
+            this.child(note(
+                "Sans plafond : pour les failles graves, la note sécurité fait foi.",
+                theme.warning,
+            ))
+        })
+}
+
 pub(in crate::ui) fn security_card(snapshot: &Snapshot, theme: Theme) -> Div {
     let s = &snapshot.security;
     let color = score_color(s.value, &theme);

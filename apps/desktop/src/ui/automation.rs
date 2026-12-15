@@ -8,13 +8,14 @@
 //! d'un clone de Vigie) et s'affichent dans l'en-tête pendant qu'elles
 //! tournent.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use gpui::{AnyElement, Context, FontWeight, Task, div, prelude::*, px};
 
 use super::app::VigieApp;
 use super::components::{Button, IconName};
+use super::refresh::RefreshTrigger;
 use super::settings::{row, section};
 use crate::store;
 use crate::theme::{Theme, metrics};
@@ -73,11 +74,11 @@ impl AutoRefresh {
     }
 }
 
-fn refresh_key(path: &Path) -> String {
+pub(super) fn refresh_key(path: &Path) -> String {
     format!("auto_refresh.{}", path.display())
 }
 
-fn last_refresh_key(path: &Path) -> String {
+pub(super) fn last_refresh_key(path: &Path) -> String {
     format!("last_refresh.{}", path.display())
 }
 
@@ -92,7 +93,7 @@ pub(super) fn set_auto_refresh(path: &Path, choice: AutoRefresh) {
 }
 
 /// Date (Unix) de la dernière actualisation du dépôt, manuelle ou planifiée.
-fn last_refresh_at(path: &Path) -> u64 {
+pub(super) fn last_refresh_at(path: &Path) -> u64 {
     store::text_setting(&last_refresh_key(path))
         .and_then(|value| value.parse().ok())
         .unwrap_or(0)
@@ -149,7 +150,7 @@ impl VigieApp {
                 "actualisation planifiée de {}",
                 self.projects[ix].path.display()
             );
-            self.refresh_clone_at(ix, true, cx);
+            self.refresh_clone_at(ix, RefreshTrigger::Scheduled, cx);
         }
     }
 
@@ -205,99 +206,6 @@ impl VigieApp {
         if store::setting(AUTO_AUDIT, true) {
             self.queue_analysis(ix, cx);
         }
-    }
-
-    /// Actualise le dépôt cloné du projet `ix`. Manuel : l'audit est toujours
-    /// relancé. Planifié : seulement si de nouveaux commits sont arrivés (ou
-    /// si le projet n'a jamais été audité) et si l'audit automatique est actif.
-    pub(super) fn refresh_clone_at(&mut self, ix: usize, scheduled: bool, cx: &mut Context<Self>) {
-        let Some(project) = self.projects.get(ix) else {
-            return;
-        };
-        let blocked = if project.remote.is_none() {
-            Some(
-                "Projet local : ses fichiers sont lus directement, il n'y a pas de dépôt à \
-                 actualiser. Lance un audit après tes modifications."
-                    .to_owned(),
-            )
-        } else {
-            self.network_activity
-                .as_ref()
-                .map(|activity| format!("Patiente : opération réseau en cours ({activity})."))
-        };
-        if let Some(reason) = blocked {
-            if !scheduled {
-                self.last_refresh = Some((project.path.clone(), reason.into()));
-                cx.notify();
-            }
-            return;
-        }
-        if self.is_analyzing(&project.path) {
-            if !scheduled {
-                self.last_refresh = Some((
-                    project.path.clone(),
-                    "Analyse en cours : actualisation à relancer ensuite.".into(),
-                ));
-                cx.notify();
-            }
-            return;
-        }
-        let path: PathBuf = project.path.clone();
-        let never_audited = project.report.is_none();
-        self.network_activity = Some(if scheduled {
-            "Actualisation planifiée du dépôt".into()
-        } else {
-            "Mise à jour du dépôt".into()
-        });
-        if !scheduled {
-            self.settings.message = None;
-            self.last_refresh = Some((path.clone(), "Actualisation du dépôt…".into()));
-        }
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let worker_path = path.clone();
-            let result = cx
-                .background_executor()
-                .spawn(async move {
-                    let before = crate::engine::workspace::head_commit(&worker_path);
-                    let label = crate::engine::workspace::update_clone(&worker_path)?;
-                    let changed = crate::engine::workspace::head_commit(&worker_path) != before;
-                    Ok::<_, String>((label, changed))
-                })
-                .await;
-            this.update(cx, |app, cx| {
-                app.network_activity = None;
-                mark_refreshed(&path, crate::engine::cve::unix_now());
-                let ix = app.projects.iter().position(|p| p.path == path);
-                match (result, ix) {
-                    (Ok((commit, changed)), Some(ix)) => {
-                        if !scheduled || ix == app.selected_project {
-                            let text = if changed {
-                                format!("Dépôt mis à jour : commit {commit}")
-                            } else {
-                                format!("Dépôt déjà à jour : commit {commit}")
-                            };
-                            app.last_refresh = Some((path.clone(), text.into()));
-                        }
-                        if !scheduled {
-                            app.queue_analysis(ix, cx);
-                        } else if changed || never_audited {
-                            app.audit_if_enabled(ix, cx);
-                        }
-                    }
-                    (Err(e), _) => {
-                        log::warn!("actualisation de {} : {e}", path.display());
-                        if !scheduled {
-                            app.last_refresh = Some((path.clone(), e.into()));
-                        }
-                    }
-                    (Ok(_), None) => {}
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
     }
 }
 
@@ -382,6 +290,21 @@ impl VigieApp {
                     }))
                     .child(choice.label())
             }));
+        let ix = self.selected_project;
+        let present = path.is_dir();
+        let clear = Button::new("project-clear-copy", "Effacer la copie locale", theme)
+            .icon(IconName::XCircle)
+            .disabled(!present)
+            .on_click(
+                cx.listener(move |app, _, window, cx| app.confirm_clear_local_copy(ix, window, cx)),
+            );
+        let copy_detail = if present {
+            "Supprime la copie du dépôt clonée par Vigie (fichier corrompu, place disque). \
+             Le projet et ses résultats restent ; la prochaine actualisation la reconstruit."
+        } else {
+            "Copie locale effacée : la prochaine actualisation ou le prochain audit la \
+             reconstruit (accès réseau)."
+        };
         section
             .child(row(
                 "Actualisation automatique du dépôt",
@@ -389,6 +312,7 @@ impl VigieApp {
                 theme,
                 choices,
             ))
+            .child(row("Copie locale du dépôt", copy_detail, theme, clear))
             .into_any_element()
     }
 }

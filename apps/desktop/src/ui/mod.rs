@@ -21,6 +21,7 @@ mod patterns;
 mod plan;
 mod plugins;
 mod project_settings;
+mod refresh;
 mod resource_monitor;
 mod rule_editor;
 mod rules;

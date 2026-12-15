@@ -88,7 +88,11 @@ impl VigieApp {
     /// « Actualiser » : met une copie clonée par Vigie au niveau du dépôt
     /// distant (réseau, sur clic), puis relance l'audit.
     pub(super) fn refresh_clone(&mut self, cx: &mut Context<Self>) {
-        self.refresh_clone_at(self.selected_project, false, cx);
+        self.refresh_clone_at(
+            self.selected_project,
+            super::refresh::RefreshTrigger::Manual,
+            cx,
+        );
     }
 
     pub(super) fn render_header(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {

@@ -233,15 +233,27 @@ impl VigieApp {
             return;
         };
         let path = project.path.clone();
-        let message = format!("Retirer « {} » de Vigie ?", project.name);
+        let cloned = project.remote.is_some();
+        let message = if cloned {
+            format!("Supprimer « {} » et sa copie locale ?", project.name)
+        } else {
+            format!("Retirer « {} » de Vigie ?", project.name)
+        };
+        let detail = if cloned {
+            "Le projet, ses résultats d'analyse et la copie locale du dépôt clonée par Vigie \
+             sont supprimés. Le dépôt distant n'est pas touché."
+        } else {
+            "Le dossier et ses fichiers restent sur votre disque. \
+             Seuls le projet et ses résultats d'analyse sont retirés de l'app."
+        };
         let answer = window.prompt(
             PromptLevel::Warning,
             &message,
-            Some(
-                "Le dossier et ses fichiers restent sur votre disque. \
-                 Seuls le projet et ses résultats d'analyse sont retirés de l'app.",
-            ),
-            &[PromptButton::ok("Retirer"), PromptButton::cancel("Annuler")],
+            Some(detail),
+            &[
+                PromptButton::ok(if cloned { "Supprimer" } else { "Retirer" }),
+                PromptButton::cancel("Annuler"),
+            ],
             cx,
         );
 
