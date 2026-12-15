@@ -36,6 +36,8 @@ fn classes(root: Node, src: &[u8], module: &str) -> FileSummaries {
                 deps: 0,
                 sinks: Vec::new(),
                 ctor: true,
+                validates: Vec::new(),
+                boolean: false,
             };
             out.push((
                 name.to_ascii_lowercase(),
@@ -59,6 +61,7 @@ pub(in crate::builtins::security::flow) fn summarize_file(path: &str, code: &str
     let mut all = Vec::new();
     collect_funcs(tree.root_node(), &mut all);
     let mut it = Interp::new(src, &all, false);
+    it.find_local_validators(&all);
     let mut out = classes(tree.root_node(), src, &module);
     for f in all
         .iter()
@@ -128,12 +131,17 @@ impl<'t> Interp<'t> {
             (_, Val::Taint(m)) => Ret::Propagate(m),
             _ => Ret::Clean,
         };
+        let (validates, boolean) = function_name(f, self.src)
+            .and_then(|n| self.local_validators.get(&n).cloned())
+            .unwrap_or_default();
         Summary {
             ret,
             params,
             deps,
             sinks,
             ctor: false,
+            validates,
+            boolean,
         }
     }
 }

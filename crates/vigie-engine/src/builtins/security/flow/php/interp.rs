@@ -45,6 +45,10 @@ pub(super) struct Interp<'t> {
     pub ext: Option<Context>,
     /// Expressions évaluées (voir `MAX_STEPS`).
     pub steps: usize,
+    /// Fonction sondée comme validateur : paramètre suivi et sorties vues.
+    pub exits: Option<(String, Vec<super::validators::Exit>)>,
+    /// Validateurs du fichier, connus avant les résumés du projet.
+    pub local_validators: HashMap<String, (Vec<Kinds>, bool)>,
     memo: Memo,
 }
 
@@ -59,6 +63,8 @@ impl<'t> Interp<'t> {
             weak,
             ext: None,
             steps: 0,
+            exits: None,
+            local_validators: HashMap::new(),
             memo: Memo::new(),
         }
     }
@@ -100,6 +106,10 @@ impl<'t> Interp<'t> {
         // Même fonction, mêmes arguments : même résultat (les gros fichiers
         // appellent souvent les mêmes méthodes avec des valeurs propres).
         let key = (f.id(), memo_key(&args));
+        // Sonde de validateur : chaque sortie doit être vue, pas de mémoire.
+        if self.exits.is_some() && self.stack.is_empty() {
+            return self.run_body(f, args);
+        }
         if let Some((ret, found)) = self.memo.get(&key) {
             let (ret, found) = (ret.clone(), found.clone());
             self.found.extend(found);
@@ -118,7 +128,9 @@ impl<'t> Interp<'t> {
         self.rets.push(Vec::new());
         let mut env = args;
         if body.kind() == "compound_statement" {
-            self.exec_block(body, &mut env);
+            if self.exec_block(body, &mut env) {
+                self.record_exit(false, &env);
+            }
         } else {
             // Fonction fléchée : `fn($x) => $x . $y`.
             let v = self.eval(body, &mut env);
@@ -199,6 +211,7 @@ pub(in crate::builtins::security::flow) fn analyze(
     for weak in [false, true] {
         let mut it = Interp::new(src, &all, weak);
         it.ext = ext.clone();
+        it.find_local_validators(&all);
         it.exec_block(tree.root_node(), &mut Env::new());
         for f in all
             .iter()

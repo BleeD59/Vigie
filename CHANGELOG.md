@@ -7,6 +7,18 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Ajouté
+- PHP : validateurs du projet suivis entre fonctions. Une fonction qui renvoie une
+  erreur (`false`, `new WP_Error(…)`, exception, `die()`) tant que son paramètre n'est
+  pas sûr est reconnue en l'exécutant avec un paramètre souillé ; l'appelant qui teste
+  `is_wp_error(validate_plugin($p))`, `$ok = validate_x($p); if (is_wp_error($ok))` ou
+  `if (!is_safe_name($n)) die();` voit `$p`/`$n` assainis pour les flux que la fonction
+  vérifie (une simple vérification de longueur ne compte pas). Validateurs du même
+  fichier connus avant les résumés du projet (WordPress : `activate_plugin` ne remonte
+  plus de constat de chemin).
+- Java et PHP : fonctions nommées `isValid…`, `isSafe…`, `isAllowed…` traitées comme
+  des validateurs (déjà le cas en JS, Go, C#).
+
 ## [0.1.0-beta.9] — 2026-12-15
 
 ### Ajouté

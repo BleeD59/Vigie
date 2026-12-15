@@ -96,13 +96,19 @@ impl<'t> Interp<'t> {
                 if self.after_short_echo(s) {
                     self.sink(XSS, &v, e);
                 }
-                !self.stops(e)
+                let stops = self.stops(e);
+                if stops {
+                    self.record_exit(true, env);
+                }
+                !stops
             }
             "echo_statement" => {
                 self.exec_echo(s, env);
                 true
             }
             "return_statement" => {
+                let failure = super::validators::is_failure(s.named_child(0), self.src);
+                self.record_exit(failure, env);
                 let v = s.named_child(0).map_or(CLEAN, |e| self.eval(e, env));
                 if let Some(frame) = self.rets.last_mut() {
                     frame.push(v);
@@ -110,6 +116,7 @@ impl<'t> Interp<'t> {
                 false
             }
             "exit_statement" => {
+                self.record_exit(true, env);
                 if let Some(e) = s.named_child(0) {
                     let v = self.eval(e, env);
                     self.sink(XSS, &v, e);

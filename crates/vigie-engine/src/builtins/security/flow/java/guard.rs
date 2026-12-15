@@ -153,6 +153,10 @@ impl<'t> Interp<'t> {
             ("equals" | "equalsIgnoreCase", true, _, Some(_)) => (var(arg), ALL),
             ("equals" | "equalsIgnoreCase", true, Some(_), None) => (var(obj), ALL),
             ("startsWith", true, None, _) => (self.path_root(obj), PATH),
+            // `if (!isValidName(name)) return;` : validateur du projet.
+            (m, true, _, _) if crate::builtins::security::flow::is_validator_name(m) => {
+                (var(arg), ALL)
+            }
             // `dir.equals(file.getParent())` : le fichier est dans `dir`.
             ("equals", true, None, None) => (
                 self.path_root(arg.filter(|a| self.calls(*a, "getParent"))),

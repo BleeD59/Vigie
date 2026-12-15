@@ -34,6 +34,8 @@ fn classes(root: Node, src: &[u8], module: &str) -> Vec<(String, String, Summary
                 deps: 0,
                 sinks: Vec::new(),
                 ctor: true,
+                validates: Vec::new(),
+                boolean: false,
             };
             out.push((name.to_string(), format!("{module}.{name}"), summary));
         }
@@ -125,6 +127,8 @@ impl<'t> Interp<'t> {
             deps,
             sinks,
             ctor: false,
+            validates: Vec::new(),
+            boolean: false,
         }
     }
 }

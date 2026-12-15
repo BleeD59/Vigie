@@ -307,3 +307,43 @@ fn cross_file_summaries() {
     let n = with_summaries(sums, "public/index.php", || found(&app, &SQL_INJECTION));
     assert_eq!(n, 1);
 }
+
+/// Analyse `app` avec les résumés de `lib` et `app`.
+fn with_lib(lib: &str, app: &str, flow: &Flow) -> usize {
+    let files = vec![
+        FileInput {
+            path: "inc/lib.php".into(),
+            code: lib.into(),
+        },
+        FileInput {
+            path: "admin/page.php".into(),
+            code: app.into(),
+        },
+    ];
+    let sums = summarize(&files);
+    with_summaries(sums, "admin/page.php", || found(app, flow))
+}
+
+#[test]
+fn validators_defined_in_the_project() {
+    // Renvoie une erreur tant que le chemin n'est pas sûr (WordPress).
+    let lib = "<?php\nfunction validate_plugin($plugin) {\n  if (validate_file($plugin)) { return new WP_Error('invalid'); }\n  return 0;\n}\n\
+               function is_safe_name($n) {\n  if (!preg_match('/^[a-z]+$/', $n)) { return false; }\n  return true;\n}\n\
+               function check_nothing($n) {\n  if (strlen($n) > 3) { return false; }\n  return true;\n}\n";
+    let error_style = php(
+        "$p = $_GET['p'];\nif (is_wp_error(validate_plugin($p))) { return; }\ninclude WP_PLUGIN_DIR . '/' . $p;",
+    );
+    assert_eq!(with_lib(lib, &error_style, &PATH_TRAVERSAL), 0);
+    let stored = php(
+        "$p = $_GET['p'];\n$valid = validate_plugin($p);\nif (is_wp_error($valid)) { return $valid; }\ninclude WP_PLUGIN_DIR . '/' . $p;",
+    );
+    assert_eq!(with_lib(lib, &stored, &PATH_TRAVERSAL), 0);
+    let boolean = php("$n = $_GET['n'];\nif (!is_safe_name($n)) { die(); }\nreadfile('/d/' . $n);");
+    assert_eq!(with_lib(lib, &boolean, &PATH_TRAVERSAL), 0);
+    // Un WP_Error est vrai : `if (validate_plugin($p))` ne prouve rien.
+    let truthy = php("$p = $_GET['p'];\nif (validate_plugin($p)) { include '/x/' . $p; }");
+    assert_eq!(with_lib(lib, &truthy, &PATH_TRAVERSAL), 1);
+    // Une vérification de longueur ne valide pas le contenu.
+    let weak = php("$n = $_GET['n'];\nif (!check_nothing($n)) { die(); }\nreadfile('/d/' . $n);");
+    assert_eq!(with_lib(lib, &weak, &PATH_TRAVERSAL), 1);
+}

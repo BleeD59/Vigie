@@ -392,6 +392,9 @@ impl<'t> Interp<'t> {
             .map_or(CLEAN, |r| self.eval(r, env));
         if let Some(l) = n.child_by_field_name("left") {
             self.assign(l, v.clone(), env);
+            if let Some(r) = n.child_by_field_name("right") {
+                self.note_validation(l, r, env);
+            }
         }
         v
     }

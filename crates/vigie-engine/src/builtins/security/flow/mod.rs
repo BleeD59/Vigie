@@ -199,6 +199,27 @@ pub(crate) fn is_fetch(method: &str, receiver: &str) -> bool {
     fetch && object && m != "getclass"
 }
 
+/// Nom de fonction de validation (`isValidName`, `is_safe_path`,
+/// `IsAllowedHost`) : vraie, la valeur testée est sûre.
+pub(crate) fn is_validator_name(name: &str) -> bool {
+    let n = name
+        .rsplit(['.', ':', '>'])
+        .next()
+        .unwrap_or(name)
+        .replace('_', "")
+        .to_ascii_lowercase();
+    [
+        "isvalid",
+        "issafe",
+        "isallowed",
+        "iswhitelisted",
+        "isallowlisted",
+        "ispermitted",
+    ]
+    .iter()
+    .any(|p| n.starts_with(p))
+}
+
 /// Constat brut : flux, ligne et colonne (base 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Found {
