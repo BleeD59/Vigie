@@ -239,6 +239,15 @@ pub(in crate::ui) fn security_card(snapshot: &Snapshot, theme: Theme) -> Div {
 
 pub(in crate::ui) fn quality_card(snapshot: &Snapshot, theme: Theme) -> Div {
     let s = &snapshot.quality;
+    if !s.evaluated {
+        return panel(theme)
+            .items_center()
+            .child(card_title(IconName::Code, "Note qualité", theme).w_full())
+            .child(note(
+                "Non évaluée : la qualité n'a pas été analysée avec cette sélection de phases.",
+                theme.ink_soft,
+            ));
+    }
     let color = score_color(s.value, &theme);
     panel(theme)
         .items_center()

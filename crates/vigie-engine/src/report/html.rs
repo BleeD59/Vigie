@@ -79,11 +79,10 @@ fn sev_class(s: &Severity) -> &'static str {
 fn card(out: &mut String, title: &str, s: &ScoreCard) {
     let _ = write!(
         out,
-        "<div class=\"card\"><div class=\"g\">{}</div><div class=\"v\">{}/100 <span class=\"g\">{}</span></div>\
+        "<div class=\"card\"><div class=\"g\">{}</div><div class=\"v\">{}</div>\
          <div class=\"meta\">{} erreur(s) · {} avertissement(s) · {} info(s){}</div>",
         escape(title),
-        s.value,
-        s.grade.label(),
+        escape(&s.label()),
         s.errors,
         s.warnings,
         s.infos,

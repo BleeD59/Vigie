@@ -47,7 +47,8 @@ pub(super) fn build_report(
     candidate_count: usize,
     packages: &[monorepo::Package],
 ) -> AnalysisReport {
-    let total_files = files.len();
+    // Même dénominateur que la CLI : les sources vides ne diluent pas la note.
+    let total_files = vigie_engine::types::analyzed_files(files);
     let code: HashMap<&str, &str> = files
         .iter()
         .map(|file| (file.path.as_str(), file.code.as_str()))
@@ -202,7 +203,10 @@ pub(super) fn package_scores(
     rows.push((None, "Hors paquets".to_owned()));
     rows.into_iter()
         .filter_map(|(path, name)| {
-            let file_count = files.iter().filter(|f| key(&f.path) == path).count();
+            let file_count = files
+                .iter()
+                .filter(|f| key(&f.path) == path && vigie_engine::types::counts_for_score(f))
+                .count();
             if file_count == 0 {
                 return None;
             }

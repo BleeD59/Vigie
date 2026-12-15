@@ -23,20 +23,14 @@ pub fn escape(text: &str) -> String {
 }
 
 fn score_line(name: &str, s: &ScoreCard) -> String {
-    let mut line = format!(
-        "| {name} | **{}/100 ({})** | {} | {} | {} |",
-        s.value,
-        s.grade.label(),
+    format!(
+        "| {name} | **{}** | {} | {} | {} | {} |",
+        s.label(),
         s.errors,
         s.warnings,
-        s.infos
-    );
-    if s.partial {
-        line.push_str(" partielle |");
-    } else {
-        line.push_str(" complète |");
-    }
-    line
+        s.infos,
+        s.coverage()
+    )
 }
 
 fn or_none(text: &str) -> String {

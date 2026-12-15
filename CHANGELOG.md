@@ -19,6 +19,17 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 - Java et PHP : fonctions nommées `isValid…`, `isSafe…`, `isAllowed…` traitées comme
   des validateurs (déjà le cas en JS, Go, C#).
 
+### Corrigé (revue externe)
+- Notes calculées en arithmétique entière : la même analyse donne toujours la même
+  note, quel que soit l'ordre des règles (avant, deux ordres pouvaient donner 39/F et
+  40/D−). Le bureau utilise le même calcul pour le gain estimé d'une correction.
+- Qualité écartée par `--phases` : « non évaluée » (JSON `value`/`grade` à `null`,
+  `evaluated: false`) au lieu de 100/A+ « complète ».
+- Même dénominateur dans la CLI et le bureau : les fichiers vides ou faits seulement
+  d'espaces ne diluent plus la note.
+- Documentation : le champ racine `score` (historique Herald) n'est pas la note de
+  décision ; lire `vigie.security` et `vigie.quality`.
+
 ## [0.1.0-beta.9] — 2026-12-15
 
 ### Ajouté
