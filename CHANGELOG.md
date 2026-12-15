@@ -32,6 +32,10 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 - Baseline format 2 (phase, règle et chemin par empreinte) : une analyse restreinte ne
   déclare plus « corrigés » les constats qu'elle n'a pas réévalués. Le rapport distingue
   « non retrouvés » (périmètre comparable) et « non réévalués ». Le format 1 reste lu.
+- OWASP Benchmark : non-régression stricte en CI (tout nouveau faux négatif ou faux
+  positif échoue, même à score arrondi égal), référence obligatoire, contrôle que chaque
+  cas attendu a un fichier unique, précision globale et catégories sans discrimination
+  (`codeinj` en Python) affichées à part. Le script a ses propres tests.
 
 ## [0.1.0-beta.9] — 2026-12-15
 

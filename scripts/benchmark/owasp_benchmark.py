@@ -11,9 +11,15 @@ TPR = TP / (TP + FN), FPR = FP / (FP + TN), score = TPR - FPR (indice de Youden)
 Le score global est la moyenne des scores par catégorie, comme dans l'OWASP
 Benchmark.
 
-Avec --baseline, le script échoue si une catégorie perd plus de --tolerance
-points par rapport à la référence (non-régression en CI). --write-baseline
-enregistre les résultats du jour comme nouvelle référence.
+Avec --baseline (fichier obligatoirement présent), le script échoue dès qu'un
+cas mal classé apparaît qui ne l'était pas dans la référence : nouveau faux
+négatif ou nouveau faux positif, même si une correction ailleurs garde le même
+score (non-régression stricte en CI). --write-baseline enregistre les résultats
+du jour, avec la liste des cas mal classés, comme nouvelle référence.
+
+Avec --root, chaque cas attendu doit correspondre à exactement un fichier du
+Benchmark : un cas manquant ou deux fichiers de même nom font échouer la mesure
+(sinon un cas absent compterait comme vrai négatif).
 
 Aucune dépendance hors bibliothèque standard ; aucun accès réseau.
 """
@@ -75,13 +81,35 @@ def load_expected(path: Path) -> list[tuple[str, str, bool, int]]:
     return rows
 
 
+class MeasureError(Exception):
+    """Mesure non fiable : elle ne doit pas produire de score."""
+
+
+def check_cases(expected, root: Path) -> None:
+    """Chaque cas attendu a exactement un fichier source sous `root`."""
+    names = {name for name, *_ in expected}
+    found: dict[str, list[Path]] = defaultdict(list)
+    for path in root.rglob("*"):
+        if path.suffix in (".py", ".java") and path.stem in names and path.is_file():
+            found[path.stem].append(path)
+    missing = sorted(names - found.keys())
+    double = sorted(n for n, paths in found.items() if len(paths) > 1)
+    if missing:
+        raise MeasureError(f"{len(missing)} cas sans fichier (ex. {missing[0]})")
+    if double:
+        raise MeasureError(f"{len(double)} cas à plusieurs fichiers (ex. {double[0]})")
+
+
 def load_findings(path: Path) -> tuple[dict[str, set[int]], dict[str, set[str]]]:
     """Nom du cas de test -> CWE signalés, et -> règles déclenchées."""
     report = json.loads(path.read_text(encoding="utf-8"))
     cwes: dict[str, set[int]] = defaultdict(set)
     rules: dict[str, set[str]] = defaultdict(set)
+    paths: dict[str, str] = {}
     for entry in report.get("files", []):
         test = Path(entry["path"]).stem
+        if paths.setdefault(test, entry["path"]) != entry["path"]:
+            raise MeasureError(f"deux fichiers rapportés pour {test} : {paths[test]}, {entry['path']}")
         for issue in entry.get("issues", []):
             rules[test].add(issue["rule"])
             cwe = RULE_CWE.get(issue["rule"])
@@ -92,12 +120,15 @@ def load_findings(path: Path) -> tuple[dict[str, set[int]], dict[str, set[str]]]
 
 def score(expected, cwes, rules) -> dict:
     cats: dict[str, Counter] = defaultdict(Counter)
+    wrong: dict[str, dict[str, list[str]]] = defaultdict(lambda: {"fn": [], "fp": []})
     fp_rules: Counter = Counter()
     for name, category, real, cwe in expected:
         flagged = cwe in cwes.get(name, set())
         key = ("tp" if flagged else "fn") if real else ("fp" if flagged else "tn")
         cats[category][key] += 1
         cats[category]["cwe"] = cwe
+        if key in ("fn", "fp"):
+            wrong[category][key].append(name)
         if key == "fp":
             for rule in rules.get(name, ()):
                 if RULE_CWE.get(rule) == cwe:
@@ -113,12 +144,26 @@ def score(expected, cwes, rules) -> dict:
             "tpr": round(tpr * 100, 1),
             "fpr": round(fpr * 100, 1),
             "score": round((tpr - fpr) * 100, 1),
+            "fn_ids": sorted(wrong[category]["fn"]),
+            "fp_ids": sorted(wrong[category]["fp"]),
         }
     overall = {
         k: round(sum(v[k] for v in out.values()) / len(out), 1)
         for k in ("tpr", "fpr", "score")
     }
+    tp = sum(v["tp"] for v in out.values())
+    fp = sum(v["fp"] for v in out.values())
+    overall["precision"] = round(tp / (tp + fp) * 100, 1) if tp + fp else 0.0
     return {"categories": out, "overall": overall, "fp_rules": dict(fp_rules.most_common())}
+
+
+def undiscriminating(result: dict) -> list[str]:
+    """Catégories où l'outil ne distingue pas vrai et faux (score ≤ 0 ou TN = 0)."""
+    return [
+        cat
+        for cat, v in result["categories"].items()
+        if v["score"] <= 0 or (v["fp"] + v["tn"] and v["tn"] == 0)
+    ]
 
 
 def markdown(result: dict, baseline: dict | None) -> str:
@@ -142,6 +187,15 @@ def markdown(result: dict, baseline: dict | None) -> str:
         d = round(o["score"] - baseline["overall"]["score"], 1)
         delta = f"{d:+.1f}" if d else "="
     lines.append(f"| **Moyenne** | | | | | | {o['tpr']} % | {o['fpr']} % | **{o['score']}** | {delta} |")
+    lines.append("")
+    lines.append(f"Précision globale (tous cas regroupés) : {o['precision']} %.")
+    weak = undiscriminating(result)
+    if weak:
+        lines.append(
+            "Catégories sans discrimination (aucun vrai négatif ou score nul) : "
+            + ", ".join(f"`{c}`" for c in weak)
+            + ". La moyenne les masque : les lire à part."
+        )
     if result["fp_rules"]:
         lines.append("")
         lines.append("Faux positifs par règle : " + ", ".join(
@@ -149,15 +203,36 @@ def markdown(result: dict, baseline: dict | None) -> str:
     return "\n".join(lines)
 
 
-def regressions(result: dict, baseline: dict, tolerance: float) -> list[str]:
+def regressions(result: dict, baseline: dict) -> list[str]:
+    """Nouveaux cas mal classés par rapport à la référence, catégorie par catégorie.
+
+    Une référence sans listes (ancien format) est comparée sur les comptes bruts
+    de FN et de FP, sans tolérance."""
     out = []
-    for cat, ref in baseline.get("categories", {}).items():
+    for cat, ref in baseline["categories"].items():
         now = result["categories"].get(cat)
         if now is None:
             out.append(f"{cat} : catégorie absente")
-        elif now["score"] < ref["score"] - tolerance:
-            out.append(f"{cat} : {ref['score']} -> {now['score']}")
+            continue
+        for kind in ("fn", "fp"):
+            key = f"{kind}_ids"
+            if key in ref:
+                new = sorted(set(now[key]) - set(ref[key]))
+                if new:
+                    more = f" (+{len(new) - 3})" if len(new) > 3 else ""
+                    out.append(f"{cat} : nouveau(x) {kind.upper()} {', '.join(new[:3])}{more}")
+            elif now[kind] > ref[kind]:
+                out.append(f"{cat} : {kind.upper()} {ref[kind]} -> {now[kind]}")
     return out
+
+
+def load_baseline(path: Path) -> dict:
+    if not path.is_file():
+        raise MeasureError(f"référence introuvable : {path}")
+    baseline = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(baseline, dict) or not baseline.get("categories"):
+        raise MeasureError(f"référence sans catégories : {path}")
+    return baseline
 
 
 def main() -> int:
@@ -165,17 +240,23 @@ def main() -> int:
     ap.add_argument("--expected", type=Path, required=True)
     ap.add_argument("--report", type=Path, required=True)
     ap.add_argument("--baseline", type=Path)
-    ap.add_argument("--tolerance", type=float, default=0.5)
+    ap.add_argument("--root", type=Path, help="dossier du Benchmark : vérifie que chaque cas existe")
     ap.add_argument("--write-baseline", type=Path)
     ap.add_argument("--json-out", type=Path)
     args = ap.parse_args()
 
-    expected = load_expected(args.expected)
-    cwes, rules = load_findings(args.report)
+    try:
+        expected = load_expected(args.expected)
+        if not expected:
+            raise MeasureError(f"aucun cas attendu dans {args.expected}")
+        if args.root:
+            check_cases(expected, args.root)
+        cwes, rules = load_findings(args.report)
+        baseline = load_baseline(args.baseline) if args.baseline else None
+    except MeasureError as e:
+        print(f"Mesure invalide : {e}", file=sys.stderr)
+        return 2
     result = score(expected, cwes, rules)
-    baseline = None
-    if args.baseline and args.baseline.exists():
-        baseline = json.loads(args.baseline.read_text(encoding="utf-8"))
 
     table = markdown(result, baseline)
     print(table)
@@ -190,7 +271,7 @@ def main() -> int:
         args.write_baseline.write_text(json.dumps(keep, indent=2) + "\n", encoding="utf-8")
 
     if baseline:
-        bad = regressions(result, baseline, args.tolerance)
+        bad = regressions(result, baseline)
         if bad:
             print("\nRégression par rapport à la référence :", *bad, sep="\n- ", file=sys.stderr)
             return 1

@@ -8,7 +8,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "codeinj": {
       "cwe": 94,
@@ -18,7 +20,43 @@
       "fp": 33,
       "tpr": 100.0,
       "fpr": 100.0,
-      "score": 0.0
+      "score": 0.0,
+      "fn_ids": [],
+      "fp_ids": [
+        "BenchmarkTest00073",
+        "BenchmarkTest00075",
+        "BenchmarkTest00156",
+        "BenchmarkTest00157",
+        "BenchmarkTest00158",
+        "BenchmarkTest00162",
+        "BenchmarkTest00163",
+        "BenchmarkTest00263",
+        "BenchmarkTest00264",
+        "BenchmarkTest00344",
+        "BenchmarkTest00345",
+        "BenchmarkTest00346",
+        "BenchmarkTest00347",
+        "BenchmarkTest00423",
+        "BenchmarkTest00424",
+        "BenchmarkTest00426",
+        "BenchmarkTest00504",
+        "BenchmarkTest00600",
+        "BenchmarkTest00602",
+        "BenchmarkTest00603",
+        "BenchmarkTest00730",
+        "BenchmarkTest00818",
+        "BenchmarkTest00821",
+        "BenchmarkTest00822",
+        "BenchmarkTest00892",
+        "BenchmarkTest00893",
+        "BenchmarkTest00987",
+        "BenchmarkTest00988",
+        "BenchmarkTest00989",
+        "BenchmarkTest01164",
+        "BenchmarkTest01165",
+        "BenchmarkTest01166",
+        "BenchmarkTest01167"
+      ]
     },
     "deserialization": {
       "cwe": 502,
@@ -28,7 +66,22 @@
       "fp": 12,
       "tpr": 100.0,
       "fpr": 33.3,
-      "score": 66.7
+      "score": 66.7,
+      "fn_ids": [],
+      "fp_ids": [
+        "BenchmarkTest00349",
+        "BenchmarkTest00508",
+        "BenchmarkTest00509",
+        "BenchmarkTest00513",
+        "BenchmarkTest00608",
+        "BenchmarkTest00658",
+        "BenchmarkTest00826",
+        "BenchmarkTest00995",
+        "BenchmarkTest01096",
+        "BenchmarkTest01099",
+        "BenchmarkTest01172",
+        "BenchmarkTest01230"
+      ]
     },
     "hash": {
       "cwe": 328,
@@ -38,7 +91,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "ldapi": {
       "cwe": 90,
@@ -48,7 +103,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "pathtraver": {
       "cwe": 22,
@@ -58,7 +115,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "redirect": {
       "cwe": 601,
@@ -68,7 +127,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "securecookie": {
       "cwe": 614,
@@ -78,7 +139,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "sqli": {
       "cwe": 89,
@@ -88,7 +151,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "trustbound": {
       "cwe": 501,
@@ -98,7 +163,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "weakrand": {
       "cwe": 330,
@@ -108,7 +175,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "xpathi": {
       "cwe": 643,
@@ -118,7 +187,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "xss": {
       "cwe": 79,
@@ -128,7 +199,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "xxe": {
       "cwe": 611,
@@ -138,12 +211,23 @@
       "fp": 7,
       "tpr": 100.0,
       "fpr": 35.0,
-      "score": 65.0
+      "score": 65.0,
+      "fn_ids": [],
+      "fp_ids": [
+        "BenchmarkTest00206",
+        "BenchmarkTest00461",
+        "BenchmarkTest00540",
+        "BenchmarkTest00679",
+        "BenchmarkTest00759",
+        "BenchmarkTest00851",
+        "BenchmarkTest01025"
+      ]
     }
   },
   "overall": {
     "tpr": 100.0,
     "fpr": 12.0,
-    "score": 88.0
+    "score": 88.0,
+    "precision": 89.7
   }
 }
