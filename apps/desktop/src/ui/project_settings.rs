@@ -331,6 +331,7 @@ impl VigieApp {
                     .text_color(theme.danger)
                     .child(err)
             }))
+            .child(self.remove_project_section(theme, cx))
             .into_any_element()
     }
 }

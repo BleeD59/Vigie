@@ -354,6 +354,70 @@ pub fn update_clone(path: &Path) -> Result<String, String> {
     run(&["log", "-1", "--format=%h du %cs"])
 }
 
+/// Vrai si `path` désigne un emplacement du dossier des clones de Vigie, que
+/// la copie existe encore ou non (copie effacée à reconstruire).
+pub fn is_clone_location(path: &Path) -> bool {
+    let Some(root) = crate::paths::data_dir().map(|d| d.join(CLONES_DIR)) else {
+        return false;
+    };
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+        return false;
+    };
+    let name_ok = !name.is_empty() && name != ".." && name != ".";
+    match (parent.canonicalize(), root.canonicalize()) {
+        (Ok(parent), Ok(root)) => name_ok && parent.starts_with(&root),
+        _ => false,
+    }
+}
+
+/// Efface la copie clonée par Vigie (cache local reconstruit à la prochaine
+/// actualisation ou au prochain audit). Refuse tout autre dossier : un
+/// dossier de l'utilisateur n'est jamais supprimé.
+pub fn remove_clone(path: &Path) -> Result<(), String> {
+    if !is_managed_clone(path) {
+        return Err(
+            "Ce dossier n'est pas une copie clonée par Vigie : rien n'est supprimé.".into(),
+        );
+    }
+    // Windows : les objets Git sont en lecture seule, ce qui bloque la
+    // suppression ; on lève l'attribut avant d'effacer.
+    for entry in ignore::WalkBuilder::new(path)
+        .standard_filters(false)
+        .follow_links(false)
+        .build()
+        .flatten()
+    {
+        let entry_path = entry.path();
+        if let Ok(meta) = std::fs::symlink_metadata(entry_path)
+            && meta.is_file()
+            && meta.permissions().readonly()
+        {
+            let mut perms = meta.permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            perms.set_readonly(false);
+            let _ = std::fs::set_permissions(entry_path, perms);
+        }
+    }
+    std::fs::remove_dir_all(path)
+        .map_err(|e| format!("Suppression de la copie locale impossible : {e}"))
+}
+
+/// Reconstruit une copie effacée (ou disparue) à son emplacement d'origine,
+/// puis rend le commit obtenu, comme [`update_clone`].
+pub fn restore_clone(url: &str, path: &Path) -> Result<String, String> {
+    if path.exists() || !is_clone_location(path) {
+        return Err("Emplacement de copie invalide : rien n'est cloné.".into());
+    }
+    git_clone(url, path, |_| {}).map_err(|err| err.message)?;
+    let out = git()
+        .arg("-C")
+        .arg(path)
+        .args(["log", "-1", "--format=%h du %cs"])
+        .output()
+        .map_err(|_| git_missing())?;
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
 /// Commit courant d'un dépôt (`None` hors dépôt git ou sans git).
 pub fn head_commit(path: &Path) -> Option<String> {
     let out = git()
@@ -406,93 +470,4 @@ fn git_missing() -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{CloneError, CloneFailure, parse_clone_progress, repository_name};
-
-    #[test]
-    fn only_vigie_clones_can_be_updated() {
-        let dir = std::env::temp_dir();
-        assert!(!super::is_managed_clone(&dir));
-        assert!(super::update_clone(&dir).is_err());
-    }
-
-    #[test]
-    fn clone_progress_is_read_from_git_output() {
-        let received =
-            parse_clone_progress("Receiving objects:  50% (500/1000), 1.20 MiB | 2.00 MiB/s")
-                .unwrap();
-        assert_eq!(received.percent, 50);
-        assert_eq!(received.step, "Réception des fichiers");
-        assert_eq!(received.detail, "1.20 MiB | 2.00 MiB/s");
-        let counting =
-            parse_clone_progress("remote: Counting objects: 100% (42/42), done.").unwrap();
-        assert_eq!(counting.percent, 6);
-        assert_eq!(
-            parse_clone_progress("Resolving deltas: 100% (3/3), done.")
-                .unwrap()
-                .percent,
-            100
-        );
-        assert!(parse_clone_progress("Cloning into 'x'...").is_none());
-    }
-
-    #[test]
-    fn clone_errors_are_explained() {
-        let url = "https://github.com/org/prive";
-        let private = CloneError::from_stderr(
-            url,
-            "fatal: could not read Username for 'https://github.com': terminal prompts disabled\n",
-        );
-        assert_eq!(private.failure, CloneFailure::Private);
-        assert!(private.message.contains("github.com"));
-        assert_eq!(
-            private.command.as_deref(),
-            Some("git clone https://github.com/org/prive")
-        );
-        assert!(!private.help_steps().is_empty());
-
-        let refused = CloneError::from_stderr(
-            url,
-            "remote: Invalid username or token.\nfatal: Authentication failed for 'https://github.com/org/prive/'\n",
-        );
-        assert_eq!(refused.failure, CloneFailure::BadCredentials);
-        assert_eq!(refused.help_steps().len(), 4);
-
-        let missing = CloneError::from_stderr(
-            url,
-            "remote: Repository not found.\nfatal: repository 'https://github.com/org/prive/' not found\n",
-        );
-        assert_eq!(missing.failure, CloneFailure::NoAccess);
-
-        let offline = CloneError::from_stderr(
-            url,
-            "fatal: unable to access 'https://github.com/org/prive/': Could not resolve host: github.com\n",
-        );
-        assert_eq!(offline.failure, CloneFailure::Network);
-        assert!(offline.command.is_none());
-
-        let odd = CloneError::from_stderr(url, "fatal: something unexpected\n");
-        assert_eq!(odd.failure, CloneFailure::Other);
-        assert_eq!(odd.detail.as_deref(), Some("something unexpected"));
-    }
-
-    #[test]
-    fn repository_name_from_https_urls() {
-        assert_eq!(
-            repository_name("https://github.com/async-herald/vigie-engine").as_deref(),
-            Some("vigie-engine")
-        );
-        assert_eq!(
-            repository_name("https://gitlab.com/groupe/sous/projet.git/").as_deref(),
-            Some("projet")
-        );
-        assert_eq!(repository_name("git@github.com:org/depot.git"), None);
-        assert_eq!(repository_name("http://github.com/org/depot"), None);
-        assert_eq!(repository_name("https://github.com/org"), None);
-        assert_eq!(
-            repository_name("https://user:pass@github.com/org/depot"),
-            None
-        );
-        assert_eq!(repository_name("https://github.com/org/.."), None);
-    }
-}
+mod tests;

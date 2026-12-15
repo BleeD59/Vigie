@@ -121,23 +121,34 @@ impl VigieApp {
             return div().into_any_element();
         };
         let report = project.report.as_ref();
-        let subline = match report {
-            Some(report) => {
-                let open = report
-                    .issues
-                    .iter()
-                    .enumerate()
-                    .filter(|(ix, issue)| !issue.review && !report.is_resolved(*ix))
-                    .count() as u32;
-                format!(
-                    "Analysé {} · {} · {}",
-                    report.summary.analyzed_at,
-                    count_label(report.summary.file_count, "fichier", "fichiers"),
-                    count_label(open, "problème ouvert", "problèmes ouverts")
-                )
-            }
+        let now = crate::engine::cve::unix_now();
+        let mut parts = vec![match report {
+            // Libellé recalculé à chaque affichage (« à l'instant » vieillit).
+            Some(report) if report.summary.analyzed_at_unix > 0 => format!(
+                "Analysé {}",
+                crate::time::relative_label(report.summary.analyzed_at_unix, now)
+            ),
+            Some(report) => format!("Analysé {}", report.summary.analyzed_at),
             None => "Pas encore analysé".to_owned(),
-        };
+        }];
+        if project.remote.is_some() {
+            parts.push(refresh_label(&project.path, now));
+        }
+        if let Some(report) = report {
+            let open = report
+                .issues
+                .iter()
+                .enumerate()
+                .filter(|(ix, issue)| !issue.review && !report.is_resolved(*ix))
+                .count() as u32;
+            parts.push(count_label(
+                report.summary.file_count,
+                "fichier",
+                "fichiers",
+            ));
+            parts.push(count_label(open, "problème ouvert", "problèmes ouverts"));
+        }
+        let subline = parts.join(" · ");
 
         let title = div()
             .flex_1()
@@ -385,4 +396,16 @@ fn view_switch(
             WorkspaceView::Versioning,
         ))
         .child(item("view-settings", "Paramètres", WorkspaceView::Settings))
+}
+
+/// « Dépôt actualisé il y a 2 h » (date de la dernière actualisation du
+/// clone, manuelle ou planifiée), ou « copie locale effacée ».
+fn refresh_label(path: &std::path::Path, now: u64) -> String {
+    if !path.is_dir() {
+        return "copie locale effacée".to_owned();
+    }
+    match super::automation::last_refresh_at(path) {
+        0 => "dépôt jamais actualisé".to_owned(),
+        at => format!("dépôt actualisé {}", crate::time::relative_label(at, now)),
+    }
 }

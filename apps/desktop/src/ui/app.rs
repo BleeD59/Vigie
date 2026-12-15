@@ -166,6 +166,9 @@ pub struct VigieApp {
     pub(super) dast_form: Option<super::dast::DastForm>,
     /// Audits en attente (tous les projets, audits automatiques).
     pub(super) analysis_queue: std::collections::VecDeque<PathBuf>,
+    /// Actualisations en attente (« Tout actualiser »), une opération réseau
+    /// à la fois.
+    pub(super) refresh_queue: std::collections::VecDeque<PathBuf>,
     /// Prochaine vérification automatique des bases (`None` : au démarrage).
     pub(super) next_bases_check: Option<std::time::Instant>,
     /// Boucle des automatismes (bases, dépôts planifiés).
@@ -229,6 +232,7 @@ impl VigieApp {
             pending_dast: None,
             dast_form: None,
             analysis_queue: Default::default(),
+            refresh_queue: Default::default(),
             next_bases_check: None,
             automation: None,
         };
@@ -273,7 +277,8 @@ impl VigieApp {
         app
     }
 
-    /// Retire un projet de la liste (sans toucher au dossier sur le disque).
+    /// Retire un projet de la liste. Un dossier local reste sur le disque ;
+    /// la copie d'un dépôt clonée par Vigie (cache local) est supprimée.
     fn remove_project(&mut self, path: &Path, cx: &mut Context<Self>) {
         let Some(ix) = self
             .projects
@@ -283,6 +288,12 @@ impl VigieApp {
             return;
         };
         let removed = self.projects.remove(ix);
+        self.refresh_queue.retain(|queued| queued != &removed.path);
+        self.analysis_queue.retain(|queued| queued != &removed.path);
+        let copy = removed.path.clone();
+        cx.background_executor()
+            .spawn(async move { super::refresh::forget_local_copy(&copy) })
+            .detach();
         self.forget_ide(&removed.path);
         self.dashboards.remove(&removed.path);
         store::save_projects(&self.projects);

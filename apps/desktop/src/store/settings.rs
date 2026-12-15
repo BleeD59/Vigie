@@ -86,6 +86,18 @@ pub fn set_text_setting(key: &str, value: &str) {
     );
 }
 
+/// Oublie un réglage texte (projet retiré, copie locale effacée).
+pub fn remove_text_setting(key: &str) {
+    let Some(conn) = db() else { return };
+    log(
+        "réglage",
+        conn.execute(
+            "DELETE FROM meta WHERE key = ?1",
+            params![format!("setting.{key}")],
+        ),
+    );
+}
+
 /// Dossier des données de l'app (base, dépôts clonés, session de développement).
 pub fn data_dir() -> Option<PathBuf> {
     crate::paths::data_dir()

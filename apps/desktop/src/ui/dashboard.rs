@@ -24,6 +24,8 @@ pub(in crate::ui) use widgets::*;
 
 /// Fenêtre plus étroite : les cartes passent les unes sous les autres.
 const NARROW: f32 = 1180.;
+/// Fenêtre assez large pour les quatre cartes de notes sur une ligne.
+const WIDE: f32 = 1700.;
 
 impl VigieApp {
     pub(super) fn render_dashboard(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
@@ -73,18 +75,22 @@ impl VigieApp {
 
         let narrow = f32::from(self.viewport_width) < NARROW;
         let row = |gap| div().flex().gap(gap).when(narrow, |this| this.flex_col());
+        let global = self.report().map_or(0, |r| r.summary.score);
 
         div()
             .flex()
             .flex_col()
             .gap(metrics::SPACE_5)
-            .child(page_title(theme, Some(snapshot)))
             .child(
-                row(metrics::SPACE_4)
-                    .child(security_card(snapshot, theme).flex_1().min_w_0())
-                    .child(quality_card(snapshot, theme).flex_1().min_w_0())
-                    .child(coverage_card(snapshot, theme).flex_1().min_w_0()),
+                div()
+                    .flex()
+                    .items_start()
+                    .justify_between()
+                    .gap(metrics::SPACE_4)
+                    .child(page_title(theme, Some(snapshot)))
+                    .child(self.export_buttons(theme, cx)),
             )
+            .child(self.score_cards(global, snapshot, narrow, theme))
             .child(self.severity_strip(snapshot, narrow, theme, cx))
             .child(
                 row(metrics::SPACE_4)
@@ -108,6 +114,67 @@ impl VigieApp {
                     }))
             }))
             .into_any_element()
+    }
+
+    /// Notes globale, sécurité, qualité et couverture : sur une ligne en
+    /// fenêtre large, sur deux lignes sinon (la couverture a besoin de place),
+    /// en colonne en fenêtre étroite.
+    fn score_cards(&self, global: u8, snapshot: &Snapshot, narrow: bool, theme: Theme) -> Div {
+        let card = |d: Div| d.flex_1().min_w_0();
+        let cards = [
+            card(global_card(global, snapshot, theme)),
+            card(security_card(snapshot, theme)),
+            card(quality_card(snapshot, theme)),
+            card(coverage_card(snapshot, theme)),
+        ];
+        if narrow {
+            return div()
+                .flex()
+                .flex_col()
+                .gap(metrics::SPACE_4)
+                .children(cards);
+        }
+        if f32::from(self.viewport_width) >= WIDE {
+            return div().flex().gap(metrics::SPACE_4).children(cards);
+        }
+        let [a, b, c, d] = cards;
+        let pair = |x: Div, y: Div| div().flex().gap(metrics::SPACE_4).child(x).child(y);
+        div()
+            .flex()
+            .flex_col()
+            .gap(metrics::SPACE_4)
+            .child(pair(a, b))
+            .child(pair(c, d))
+    }
+
+    /// Exports du rapport : HTML (audit de la session) et PDF.
+    fn export_buttons(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let has_audit = self
+            .project()
+            .is_some_and(|p| self.audits.contains_key(&p.path));
+        div()
+            .flex_none()
+            .flex()
+            .gap(metrics::SPACE_2)
+            .child(
+                Button::new("dashboard-export-html", "Rapport HTML", theme)
+                    .icon(IconName::FileText)
+                    .disabled(!has_audit)
+                    .tooltip(if has_audit {
+                        "Exporter le rapport d'audit en HTML autonome (hors ligne)"
+                    } else {
+                        "Lancez un audit dans cette session pour exporter le rapport HTML"
+                    })
+                    .on_click(cx.listener(|app, _, _, cx| app.export_audit_html(cx))),
+            )
+            .child(
+                Button::new("dashboard-export-pdf", "Rapport PDF", theme)
+                    .icon(IconName::Export)
+                    .tooltip("Exporter le rapport complet en PDF")
+                    .on_click(cx.listener(|app, _, _, cx| {
+                        app.export_report(crate::export::Format::Pdf, cx)
+                    })),
+            )
     }
 
     fn severity_strip(

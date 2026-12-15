@@ -20,6 +20,7 @@ impl VigieApp {
         let rows = self.projects.iter().enumerate().map(|(ix, project)| {
             let selected = ix == self.selected_project;
             let group = SharedString::from(format!("menu-project-{ix}"));
+            let cloned = project.remote.is_some();
             div()
                 .id(("menu-project", ix))
                 .group(group.clone())
@@ -85,8 +86,15 @@ impl VigieApp {
                             app.project_menu_open = false;
                             app.confirm_remove_project(ix, window, cx);
                         }))
-                        .tooltip(|_, cx| {
-                            Tooltip::view("Retirer de Vigie (le dossier reste sur le disque)", cx)
+                        .tooltip(move |_, cx| {
+                            Tooltip::view(
+                                if cloned {
+                                    "Supprimer le projet et sa copie locale"
+                                } else {
+                                    "Retirer de Vigie (le dossier reste sur le disque)"
+                                },
+                                cx,
+                            )
                         })
                         .child(Icon::new(IconName::Close, theme.ink_soft).size(metrics::ICON_SM)),
                 )

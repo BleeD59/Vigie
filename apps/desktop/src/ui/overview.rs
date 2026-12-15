@@ -290,6 +290,7 @@ impl VigieApp {
                             .flex()
                             .items_center()
                             .gap(metrics::SPACE_2)
+                            .child(self.refresh_all_button(theme, cx))
                             .child(self.analyze_all_button(theme, cx))
                             .child(
                                 Button::new("overview-add-project", "Ajouter un projet", theme)

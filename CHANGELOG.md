@@ -7,6 +7,21 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Ajouté
+- Projets : « Tout actualiser » met à jour tous les dépôts clonés, l'un après l'autre
+  (une opération réseau à la fois) ; les projets modifiés ou jamais audités sont audités
+  ensuite.
+- Analyse : la date de la dernière actualisation du dépôt s'affiche à côté de la date
+  d'analyse (« Analysé à l'instant · dépôt actualisé il y a 2 h ») ; la date d'analyse
+  est recalculée à chaque affichage.
+- Vue d'ensemble : carte « Note globale » (la note de la liste des projets et du rapport,
+  avec un avertissement quand la note sécurité plafonnée est plus basse) et boutons
+  « Rapport HTML » et « Rapport PDF ».
+- Paramètres du projet : « Effacer la copie locale » supprime le clone du dépôt fait par
+  Vigie (fichier corrompu, place disque) ; la prochaine actualisation ou le prochain audit
+  le reconstruit. « Supprimer le projet » le retire de la liste et supprime aussi sa copie
+  locale (un dossier local de l'utilisateur n'est jamais supprimé).
+
 ### Corrigé
 - Bureau : la note globale et la note qualité comptaient seulement les fichiers ayant un
   constat (le code des autres est libéré après l'analyse), d'où 91 au lieu de 97 et
