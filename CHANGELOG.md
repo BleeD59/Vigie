@@ -7,6 +7,8 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+## [0.1.0-beta.10] — 2026-12-15
+
 ### Ajouté
 - PHP : validateurs du projet suivis entre fonctions. Une fonction qui renvoie une
   erreur (`false`, `new WP_Error(…)`, exception, `die()`) tant que son paramètre n'est

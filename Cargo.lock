@@ -6706,7 +6706,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vigie-cli"
-version = "0.1.0-beta.9"
+version = "0.1.0-beta.10"
 dependencies = [
  "clap",
  "ignore",
@@ -6724,7 +6724,7 @@ dependencies = [
 
 [[package]]
 name = "vigie-desktop"
-version = "0.1.0-beta.9"
+version = "0.1.0-beta.10"
 dependencies = [
  "anyhow",
  "directories",
@@ -6749,7 +6749,7 @@ dependencies = [
 
 [[package]]
 name = "vigie-engine"
-version = "0.1.0-beta.9"
+version = "0.1.0-beta.10"
 dependencies = [
  "csv",
  "directories",
@@ -6794,7 +6794,7 @@ dependencies = [
 
 [[package]]
 name = "vigie-pdf"
-version = "0.1.0-beta.9"
+version = "0.1.0-beta.10"
 dependencies = [
  "krilla",
  "skrifa 0.42.1",
@@ -6803,7 +6803,7 @@ dependencies = [
 
 [[package]]
 name = "vigie-update"
-version = "0.1.0-beta.9"
+version = "0.1.0-beta.10"
 dependencies = [
  "flate2",
  "minisign",
