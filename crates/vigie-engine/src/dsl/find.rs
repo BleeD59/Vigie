@@ -71,6 +71,7 @@ pub fn compile_regex(
     rule_id: &str,
 ) -> Result<Variant, String> {
     let mut queries = Vec::new();
+    let mut errors = Vec::new();
     let escaped = regex.replace('\\', "\\\\").replace('"', "\\\"");
     for &lang in languages {
         let alt = ident_string_kinds(lang)
@@ -80,11 +81,18 @@ pub fn compile_regex(
             .join(" ");
         let query_src = format!("([{alt}] @match (#match? @match \"{escaped}\"))");
         let ts = lang.tree_sitter();
-        // Skip a grammar whose node kinds don't exist (best-effort coverage):
-        // the regex rule still applies to every language that does compile.
-        if let Ok(q) = Query::new(&ts, &query_src) {
-            queries.push((lang, q));
+        // Every declared language must compile: a silently dropped grammar
+        // would shrink the rule's coverage without any diagnostic.
+        match Query::new(&ts, &query_src) {
+            Ok(q) => queries.push((lang, q)),
+            Err(e) => errors.push(format!("{lang:?} : {e}")),
         }
+    }
+    if !errors.is_empty() {
+        return Err(format!(
+            "regex find does not compile in rule '{rule_id}' for {}",
+            errors.join(" ; ")
+        ));
     }
     if queries.is_empty() {
         return Err(format!("regex find produced no query in rule '{rule_id}'"));

@@ -83,3 +83,16 @@ fn analyzes_a_small_project_end_to_end() {
     assert_eq!(progress.by_severity.iter().sum::<usize>(), in_files);
     assert_eq!(progress.files, vec!["src/config.js".to_owned()]);
 }
+
+#[test]
+fn runtime_failure_is_an_error_then_can_be_retried() {
+    // Revue externe, constat 22 : plus de panique si Tokio ne démarre pas.
+    static CELL: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    let err = super::runtime_in(&CELL, || Err(std::io::Error::other("épuisé"))).unwrap_err();
+    assert!(err.contains("épuisé"), "{err}");
+    assert!(CELL.get().is_none());
+    let ok = super::runtime_in(&CELL, || {
+        tokio::runtime::Builder::new_current_thread().build()
+    });
+    assert!(ok.is_ok());
+}

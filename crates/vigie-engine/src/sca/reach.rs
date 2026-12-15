@@ -27,7 +27,8 @@ impl Reach {
         match self {
             Reach::Imported => " · importé par le code",
             Reach::NotImported => {
-                " · non importé par le code (atteignabilité faible : outil, reliquat ou plugin)"
+                " · aucun import statique reconnu (atteignabilité faible, sauf chargement \
+                 dynamique, plugin ou configuration)"
             }
             Reach::Unknown => "",
         }
@@ -44,8 +45,14 @@ static PY_IMPORT: LazyLock<Regex> = LazyLock::new(|| {
 static RUST_PATH: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:extern\s+crate\s+([A-Za-z_]\w*)|([A-Za-z_]\w*)::)").expect("regex Rust")
 });
-static GO_IMPORT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#""([a-zA-Z0-9][\w.\-]*\.[a-z]{2,}/[^"\s]+)""#).expect("regex Go")
+/// Déclarations d'import Go : `import "x"`, `import alias "x"` et blocs
+/// `import ( … )`. Une chaîne de données ailleurs dans le code ne compte pas.
+static GO_IMPORT_DECL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?ms)^\s*import\s*(?:\((.*?)\)|((?:[\w.]+\s+)?"[^"\n]+"))"#).expect("regex Go")
+});
+static GO_IMPORT_PATH: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^\s*(?:[\w.]+\s+)?"([a-zA-Z0-9][\w.\-]*\.[a-z]{2,}/[^"\s]+)""#)
+        .expect("regex Go")
 });
 
 /// Distributions PyPI dont le module importé porte un autre nom.
@@ -141,8 +148,11 @@ impl Imports {
                 }
                 "go" => {
                     out.has_go = true;
-                    out.go
-                        .extend(GO_IMPORT.captures_iter(&f.code).map(|c| c[1].to_string()));
+                    for decl in GO_IMPORT_DECL.captures_iter(&f.code) {
+                        let body = decl.get(1).or(decl.get(2)).map_or("", |m| m.as_str());
+                        out.go
+                            .extend(GO_IMPORT_PATH.captures_iter(body).map(|c| c[1].to_string()));
+                    }
                 }
                 _ => {}
             }
@@ -247,6 +257,21 @@ mod tests {
         assert_eq!(
             im.reach(&dep("Packagist", "laravel/framework")),
             Reach::Unknown
+        );
+        // Revue externe, constat 14 : une chaîne de données n'est pas un import.
+        let only_string = vec![file(
+            "e.go",
+            "package main\n\nimport \"fmt\"\nimport lib2 \"example.com/demo/other\"\n\
+             const aide = \"example.com/demo/lib\"\nfunc main() { fmt.Println(aide) }",
+        )];
+        let im2 = Imports::collect(&only_string);
+        assert_eq!(
+            im2.reach(&dep("Go", "example.com/demo/lib")),
+            Reach::NotImported
+        );
+        assert_eq!(
+            im2.reach(&dep("Go", "example.com/demo/other")),
+            Reach::Imported
         );
         let mut transitive = dep("npm", "lodash");
         transitive.direct = false;

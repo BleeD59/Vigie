@@ -41,7 +41,7 @@ use tree_sitter::Tree;
 use crate::category::Category;
 use crate::language::Language;
 use crate::types::{Issue, Severity};
-pub use summary::{Summaries, summarize, summarize_until, with_summaries};
+pub use summary::{Summaries, summarize, summarize_until, take_truncated, with_summaries};
 pub use value::Kinds;
 use value::{
     CMD, CODE, COOKIE, DESER, LDAP, NOSQL, PATH, REDIRECT, SQL, SSRF, TRUST, WEAKCIPHER, WEAKHASH,

@@ -421,6 +421,17 @@ rule demo-eval {
 mod embedded_rule_examples {
     /// Chaque règle `.herald` embarquée passe ses propres cas `fail`/`pass`.
     #[test]
+    fn every_embedded_rule_compiles_for_all_its_languages() {
+        // Revue externe, constat 16 : une grammaire refusée ne doit plus
+        // réduire en silence la couverture d'une règle.
+        let errors: Vec<String> = super::builtin_sources()
+            .into_iter()
+            .filter_map(|src| super::parser::parse_rule(src).err().map(|e| e.to_string()))
+            .collect();
+        assert!(errors.is_empty(), "{errors:#?}");
+    }
+
+    #[test]
     fn every_embedded_rule_passes_its_examples() {
         let failures: Vec<String> = super::run_examples()
             .into_iter()

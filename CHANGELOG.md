@@ -29,6 +29,22 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   d'espaces ne diluent plus la note.
 - Documentation : le champ racine `score` (historique Herald) n'est pas la note de
   décision ; lire `vigie.security` et `vigie.quality`.
+- `#[cfg(not(test))]` n'est plus pris pour du code de test : la condition `cfg` est
+  évaluée (`test` faux, autres options inconnues) ; seul un code forcément exclu hors
+  test est écarté.
+- Dépendances obsolètes : comptes séparés (comparées, absentes du registre, versions non
+  comparables) au lieu d'un total qui comptait les paquets introuvables.
+- Atteignabilité Go : seules les déclarations `import` comptent (plus une chaîne de
+  données) ; « non importé » devient « aucun import statique reconnu ».
+- Budget de temps : nombre exact de fichiers non analysés. Nouvel état « Analyse de flux
+  complète » quand l'interprète (PHP, Go, C#) s'arrête faute d'étapes, avec la liste des
+  fichiers : la phase 3 est alors partielle.
+- Règles `.herald` : une regex qui ne compile pas pour une des langues déclarées est une
+  erreur (plus de couverture réduite en silence) ; test sur tout le catalogue.
+- Fusion des branches de l'analyse de flux factorisée pour les six langages, chaque nom
+  joint une seule fois.
+- Bureau : un échec de démarrage du moteur (runtime Tokio) est une erreur affichée, plus
+  une panique, et l'analyse peut être relancée.
 - Baseline format 2 (phase, règle et chemin par empreinte) : une analyse restreinte ne
   déclare plus « corrigés » les constats qu'elle n'a pas réévalués. Le rapport distingue
   « non retrouvés » (périmètre comparable) et « non réévalués ». Le format 1 reste lu.

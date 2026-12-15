@@ -149,6 +149,19 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 thread_local! {
     static CURRENT: RefCell<Option<Context>> = const { RefCell::new(None) };
+    /// L'analyse du fichier en cours a épuisé son budget d'étapes.
+    static TRUNCATED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Note que l'interprète a arrêté l'analyse du fichier en cours avant la fin
+/// (budget d'étapes) : ses constats peuvent être incomplets.
+pub(super) fn mark_truncated() {
+    TRUNCATED.with(|t| t.set(true));
+}
+
+/// Lit et remet à zéro l'indicateur de troncature du fichier en cours.
+pub fn take_truncated() -> bool {
+    TRUNCATED.with(|t| t.replace(false))
 }
 
 /// Résumés du projet et module du fichier en cours d'analyse.
@@ -327,6 +340,14 @@ fn properties(files: &[FileInput]) -> HashMap<String, Vec<(String, String)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn truncation_flag_is_read_once() {
+        assert!(!take_truncated());
+        mark_truncated();
+        assert!(take_truncated());
+        assert!(!take_truncated());
+    }
     use crate::builtins::security::flow::{COMMAND, XSS_FLOW, check};
 
     fn file(path: &str, code: &str) -> FileInput {

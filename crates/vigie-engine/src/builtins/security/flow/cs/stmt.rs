@@ -11,17 +11,7 @@ use crate::builtins::security::flow::value::{
 };
 
 pub(super) fn merge(envs: Vec<Env>) -> Option<Env> {
-    let mut it = envs.into_iter();
-    let mut acc = it.next()?;
-    for env in it {
-        let keys: Vec<String> = acc.keys().chain(env.keys()).cloned().collect();
-        for k in keys {
-            let a = acc.get(&k).cloned().unwrap_or(CLEAN);
-            let b = env.get(&k).cloned().unwrap_or(CLEAN);
-            acc.insert(k, join(&a, &b));
-        }
-    }
-    Some(acc)
+    crate::builtins::security::flow::value::merge_envs(envs)
 }
 
 pub(super) fn sensitive(name: &str) -> bool {
