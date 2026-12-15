@@ -28,9 +28,19 @@ Pour Java : même commande avec `BenchmarkJava`, `expectedresults-1.2.csv` et
 il exclut `src/main/resources/benchmark.properties`, pourtant versionné, d'où les cas
 « crypto » et « hash » lisent leur algorithme.
 
-`--write-baseline docs/benchmark/python-baseline.json` enregistre une nouvelle référence,
-à faire dans la PR qui améliore le score. La CI échoue si une catégorie perd plus de
-0,5 point.
+`--write-baseline docs/benchmark/python-baseline.json` enregistre une nouvelle référence
+(avec la liste des cas mal classés), à faire dans la PR qui améliore le score.
+
+**Non-régression stricte.** La CI échoue dès qu'un cas devient faux négatif ou faux
+positif alors qu'il était bien classé dans la référence, même si le score arrondi ne
+bouge pas ou si une correction ailleurs compense. `--root` vérifie que chaque cas attendu
+a exactement un fichier dans le Benchmark (un cas absent compterait sinon comme vrai
+négatif). Une référence absente ou vide fait échouer la mesure.
+
+**Lire la moyenne avec prudence.** Elle donne le même poids à chaque catégorie. Le
+script affiche aussi la précision globale et liste les catégories sans discrimination
+(aucun vrai négatif ou score nul) : en Python, `codeinj` (CWE-94) signale tous les cas,
+vrais comme faux ; son 0 est inclus dans le 88.
 
 ## Historique
 

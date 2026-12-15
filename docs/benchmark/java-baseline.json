@@ -8,7 +8,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "crypto": {
       "cwe": 327,
@@ -18,7 +20,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "hash": {
       "cwe": 328,
@@ -28,7 +32,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "ldapi": {
       "cwe": 90,
@@ -38,7 +44,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "pathtraver": {
       "cwe": 22,
@@ -48,7 +56,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "securecookie": {
       "cwe": 614,
@@ -58,7 +68,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "sqli": {
       "cwe": 89,
@@ -68,7 +80,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "trustbound": {
       "cwe": 501,
@@ -78,7 +92,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "weakrand": {
       "cwe": 330,
@@ -88,7 +104,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "xpathi": {
       "cwe": 643,
@@ -98,7 +116,9 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     },
     "xss": {
       "cwe": 79,
@@ -108,12 +128,15 @@
       "fp": 0,
       "tpr": 100.0,
       "fpr": 0.0,
-      "score": 100.0
+      "score": 100.0,
+      "fn_ids": [],
+      "fp_ids": []
     }
   },
   "overall": {
     "tpr": 100.0,
     "fpr": 0.0,
-    "score": 100.0
+    "score": 100.0,
+    "precision": 100.0
   }
 }
