@@ -53,8 +53,31 @@ pub(super) fn print_summary(report: &Report) {
     }
 }
 
-pub(super) fn print_human(report: &Report) {
-    println!();
+/// Ligne de titre de section, complétée par des `=` jusqu'à `WIDTH`.
+fn section(prefix: &str) -> String {
+    let dashes = "=".repeat(WIDTH.saturating_sub(prefix.chars().count()));
+    format!("{prefix}{dashes}\n")
+}
+
+fn finding_line(f: &report::Finding) -> String {
+    let icon = match f.severity {
+        Severity::Error => "x",
+        Severity::Warning => "!",
+        Severity::Info => "i",
+    };
+    let new = if f.novelty == Some(report::Novelty::New) {
+        " [nouveau]"
+    } else {
+        ""
+    };
+    let location = format!("{}:{}:{}", f.path, f.line, f.column);
+    format!(
+        "  {icon} {location:<40}  {:<40}  {}{new}",
+        f.message, f.rule
+    )
+}
+
+fn print_phases(report: &Report) {
     for phase in report.by_phase.iter().map(|p| p.phase) {
         let items: Vec<_> = report
             .findings
@@ -64,45 +87,41 @@ pub(super) fn print_human(report: &Report) {
         if items.is_empty() {
             continue;
         }
-        let prefix = format!("== {} ({}) ", phase.label().to_uppercase(), items.len());
-        let dashes = "=".repeat(WIDTH.saturating_sub(prefix.chars().count()));
-        println!("{prefix}{dashes}\n");
-        for f in items {
-            let icon = match f.severity {
-                Severity::Error => "x",
-                Severity::Warning => "!",
-                Severity::Info => "i",
-            };
-            let new = if f.novelty == Some(report::Novelty::New) {
-                " [nouveau]"
-            } else {
-                ""
-            };
-            let location = format!("{}:{}:{}", f.path, f.line, f.column);
-            println!(
-                "  {icon} {location:<40}  {:<40}  {}{new}",
-                f.message, f.rule
-            );
-        }
-        println!();
-    }
-
-    let incomplete: Vec<_> = report.incomplete_checks().collect();
-    if !incomplete.is_empty() {
-        let prefix = "== CONTRÔLES NON EFFECTUÉS OU PARTIELS ";
         println!(
-            "{prefix}{}\n",
-            "=".repeat(WIDTH.saturating_sub(prefix.chars().count()))
+            "{}",
+            section(&format!(
+                "== {} ({}) ",
+                phase.label().to_uppercase(),
+                items.len()
+            ))
         );
-        for check in incomplete {
-            let mark = match check.status {
-                CheckStatus::Skipped => "x non effectué",
-                _ => "! partiel",
-            };
-            println!("  {mark} — {} : {}", check.label, check.detail);
+        for f in items {
+            println!("{}", finding_line(f));
         }
         println!();
     }
+}
+
+fn print_incomplete(report: &Report) {
+    let incomplete: Vec<_> = report.incomplete_checks().collect();
+    if incomplete.is_empty() {
+        return;
+    }
+    println!("{}", section("== CONTRÔLES NON EFFECTUÉS OU PARTIELS "));
+    for check in incomplete {
+        let mark = match check.status {
+            CheckStatus::Skipped => "x non effectué",
+            _ => "! partiel",
+        };
+        println!("  {mark} — {} : {}", check.label, check.detail);
+    }
+    println!();
+}
+
+pub(super) fn print_human(report: &Report) {
+    println!();
+    print_phases(report);
+    print_incomplete(report);
     print_summary(report);
     println!();
 }

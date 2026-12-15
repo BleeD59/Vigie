@@ -26,15 +26,12 @@ pub fn run(
             let mut out = Vec::new();
             for variant in variants {
                 if variant.languages.contains(&language) {
-                    run_variant(
-                        rule,
-                        shared.as_ref(),
-                        variant,
+                    let src = Source {
                         code,
                         tree,
                         language,
-                        &mut out,
-                    );
+                    };
+                    run_variant(rule, shared.as_ref(), variant, &src, &mut out);
                 }
             }
             out
@@ -124,46 +121,63 @@ fn run_metric(
     }
 }
 
+type Analyzer = fn(&str, Option<&Tree>, Language) -> Vec<Issue>;
+
+/// Analyseurs intégrés (parcours, fréquences, sur mesure), par clé.
+static ANALYZERS: &[(&str, Analyzer)] = &[
+    // code-smell
+    ("todo_fixme", codesmell::todo_fixme::check),
+    ("no_unused_vars", codesmell::no_unused_vars::check),
+    ("unused_import", codesmell::unused_import::check),
+    ("commented_out_code", codesmell::commented_out_code::check),
+    ("naming_conventions", codesmell::naming_conventions::check),
+    ("unreachable_code", codesmell::unreachable_code::check),
+    ("empty_catch", codesmell::empty_catch::check),
+    ("unused_parameter", codesmell::unused_parameter::check),
+    // architecture
+    ("high_coupling", architecture::high_coupling::check),
+    (
+        "deep_relative_import",
+        architecture::deep_relative_import::check,
+    ),
+    // git
+    ("merge_conflict", git::merge_conflict::check),
+    // performance
+    ("io_in_loop", performance::io_in_loop::check),
+    ("quadratic_loop", performance::quadratic_loop::check),
+    // security
+    ("nosql_injection", security::nosql_injection::check),
+    ("xxe", security::xxe::check),
+];
+
+/// Règles de l'analyse de flux, par clé.
+static FLOW_RULES: &[(&str, &flow::Flow)] = &[
+    ("taint_command_injection", &flow::COMMAND),
+    ("taint_code_injection", &flow::CODE_INJECTION),
+    ("taint_xss", &flow::XSS_FLOW),
+    ("taint_sql_injection", &flow::SQL_INJECTION),
+    ("taint_ssrf", &flow::SSRF_FLOW),
+    ("taint_nosql_injection", &flow::NOSQL_INJECTION),
+    ("taint_path_traversal", &flow::PATH_TRAVERSAL),
+    ("taint_ldap_injection", &flow::LDAP_INJECTION),
+    ("taint_xpath_injection", &flow::XPATH_INJECTION),
+    ("taint_open_redirect", &flow::OPEN_REDIRECT),
+    ("taint_deserialization", &flow::DESERIALIZATION),
+    ("taint_trust_boundary", &flow::TRUST_BOUNDARY),
+    ("taint_weak_random", &flow::WEAK_RANDOM),
+    ("weak_cipher", &flow::WEAK_CIPHER),
+    ("weak_hash", &flow::WEAK_HASH),
+    ("cookie_not_secure", &flow::COOKIE_NOT_SECURE),
+];
+
 /// Built-in analyzers (traversal / freq-map / custom), routed by key.
 fn run_analyzer(key: &str, code: &str, tree: Option<&Tree>, lang: Language) -> Vec<Issue> {
-    match key {
-        // code-smell
-        "todo_fixme" => codesmell::todo_fixme::check(code, tree, lang),
-        "no_unused_vars" => codesmell::no_unused_vars::check(code, tree, lang),
-        "unused_import" => codesmell::unused_import::check(code, tree, lang),
-        "commented_out_code" => codesmell::commented_out_code::check(code, tree, lang),
-        "naming_conventions" => codesmell::naming_conventions::check(code, tree, lang),
-        "unreachable_code" => codesmell::unreachable_code::check(code, tree, lang),
-        "empty_catch" => codesmell::empty_catch::check(code, tree, lang),
-        "unused_parameter" => codesmell::unused_parameter::check(code, tree, lang),
-        // architecture
-        "high_coupling" => architecture::high_coupling::check(code, tree, lang),
-        "deep_relative_import" => architecture::deep_relative_import::check(code, tree, lang),
-        // git
-        "merge_conflict" => git::merge_conflict::check(code, tree, lang),
-        // performance
-        "io_in_loop" => performance::io_in_loop::check(code, tree, lang),
-        "quadratic_loop" => performance::quadratic_loop::check(code, tree, lang),
-        // security
-        "nosql_injection" => security::nosql_injection::check(code, tree, lang),
-        "xxe" => security::xxe::check(code, tree, lang),
-        "taint_command_injection" => flow_only(code, tree, lang, &flow::COMMAND),
-        "taint_code_injection" => flow_only(code, tree, lang, &flow::CODE_INJECTION),
-        "taint_xss" => flow_only(code, tree, lang, &flow::XSS_FLOW),
-        "taint_sql_injection" => flow_only(code, tree, lang, &flow::SQL_INJECTION),
-        "taint_ssrf" => flow_only(code, tree, lang, &flow::SSRF_FLOW),
-        "taint_nosql_injection" => flow_only(code, tree, lang, &flow::NOSQL_INJECTION),
-        "taint_path_traversal" => flow_only(code, tree, lang, &flow::PATH_TRAVERSAL),
-        "taint_ldap_injection" => flow_only(code, tree, lang, &flow::LDAP_INJECTION),
-        "taint_xpath_injection" => flow_only(code, tree, lang, &flow::XPATH_INJECTION),
-        "taint_open_redirect" => flow_only(code, tree, lang, &flow::OPEN_REDIRECT),
-        "taint_deserialization" => flow_only(code, tree, lang, &flow::DESERIALIZATION),
-        "taint_trust_boundary" => flow_only(code, tree, lang, &flow::TRUST_BOUNDARY),
-        "taint_weak_random" => flow_only(code, tree, lang, &flow::WEAK_RANDOM),
-        "weak_cipher" => flow_only(code, tree, lang, &flow::WEAK_CIPHER),
-        "weak_hash" => flow_only(code, tree, lang, &flow::WEAK_HASH),
-        "cookie_not_secure" => flow_only(code, tree, lang, &flow::COOKIE_NOT_SECURE),
-        _ => Vec::new(),
+    if let Some((_, check)) = ANALYZERS.iter().find(|(k, _)| *k == key) {
+        return check(code, tree, lang);
+    }
+    match FLOW_RULES.iter().find(|(k, _)| *k == key) {
+        Some((_, flow)) => flow_only(code, tree, lang, flow),
+        None => Vec::new(),
     }
 }
 
@@ -185,16 +199,26 @@ fn flow_only(code: &str, tree: Option<&Tree>, lang: Language, flow: &flow::Flow)
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+/// Fichier analysé par une variante de requête.
+#[derive(Clone, Copy)]
+struct Source<'a> {
+    code: &'a str,
+    tree: &'a Tree,
+    language: Language,
+}
+
 fn run_variant(
     rule: &RuleDef,
     shared: Option<&super::model::Pred>,
     variant: &Variant,
-    code: &str,
-    tree: &Tree,
-    language: Language,
+    src: &Source<'_>,
     out: &mut Vec<Issue>,
 ) {
+    let Source {
+        code,
+        tree,
+        language,
+    } = *src;
     let Some((_, query)) = variant.queries.iter().find(|(l, _)| *l == language) else {
         return;
     };

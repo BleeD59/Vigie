@@ -76,69 +76,16 @@ impl Found {
     }
 }
 
+/// Candidat d'une ligne : (détecteur, libellé, critique, secret).
+type Candidate = (&'static str, &'static str, bool, String);
+
 /// Secrets d'un texte.
 pub fn scan_text(text: &str) -> Vec<Found> {
     let mut out = Vec::new();
     let mut seen: HashSet<(usize, String)> = HashSet::new();
     for (index, line) in text.lines().enumerate() {
-        // Lignes minifiées géantes : bornées pour garder un temps linéaire.
-        let line = if line.len() > 20_000 {
-            &line[..line.floor_char_boundary(20_000)]
-        } else {
-            line
-        };
         let number = index + 1;
-        // Candidats de la ligne : (détecteur, libellé, critique, secret).
-        let mut candidates: Vec<(&'static str, &'static str, bool, String)> = Vec::new();
-        for detector in DETECTORS.iter() {
-            for caps in detector.regex.captures_iter(line) {
-                let secret = caps
-                    .name("secret")
-                    .or_else(|| caps.get(0))
-                    .map(|m| m.as_str())
-                    .unwrap_or_default();
-                candidates.push((
-                    detector.id,
-                    detector.label,
-                    detector.level == Level::Critical,
-                    secret.to_owned(),
-                ));
-            }
-        }
-        for m in JWT.find_iter(line) {
-            match jwt_role(m.as_str()).as_deref() {
-                Some("service_role") => candidates.push((
-                    "supabase-service-role",
-                    "Clé service_role Supabase (contourne la RLS)",
-                    true,
-                    m.as_str().to_owned(),
-                )),
-                // Clé `anon` Supabase : publique par conception.
-                Some("anon") => {}
-                _ => candidates.push(("jwt", "Jeton JWT", false, m.as_str().to_owned())),
-            }
-        }
-        candidates.retain(|c| !is_placeholder(&c.3));
-        // Détection générique seulement si aucun détecteur de fournisseur
-        // n'a reconnu la ligne.
-        if candidates.is_empty() {
-            for caps in ASSIGNMENT.captures_iter(line) {
-                let value = &caps["value"];
-                if looks_benign(value)
-                    || is_placeholder(value)
-                    || entropy(value) < ENTROPY_THRESHOLD
-                {
-                    continue;
-                }
-                candidates.push((
-                    "entropy",
-                    "Secret probable (valeur à forte entropie)",
-                    false,
-                    value.to_owned(),
-                ));
-            }
-        }
-        for (detector, label, critical, secret) in candidates {
+        for (detector, label, critical, secret) in line_candidates(bounded(line)) {
             if seen.insert((number, secret.clone())) {
                 out.push(Found {
                     detector,
@@ -151,6 +98,81 @@ pub fn scan_text(text: &str) -> Vec<Found> {
         }
     }
     out
+}
+
+/// Lignes minifiées géantes : bornées pour garder un temps linéaire.
+fn bounded(line: &str) -> &str {
+    if line.len() > 20_000 {
+        &line[..line.floor_char_boundary(20_000)]
+    } else {
+        line
+    }
+}
+
+/// Candidats d'une ligne : détecteurs de fournisseurs et JWT, sinon (aucun
+/// fournisseur reconnu) détection générique par entropie.
+fn line_candidates(line: &str) -> Vec<Candidate> {
+    let mut candidates = provider_candidates(line);
+    candidates.extend(jwt_candidates(line));
+    candidates.retain(|c| !is_placeholder(&c.3));
+    if candidates.is_empty() {
+        candidates = entropy_candidates(line);
+    }
+    candidates
+}
+
+fn provider_candidates(line: &str) -> Vec<Candidate> {
+    let mut out = Vec::new();
+    for detector in DETECTORS.iter() {
+        for caps in detector.regex.captures_iter(line) {
+            let secret = caps
+                .name("secret")
+                .or_else(|| caps.get(0))
+                .map(|m| m.as_str())
+                .unwrap_or_default();
+            out.push((
+                detector.id,
+                detector.label,
+                detector.level == Level::Critical,
+                secret.to_owned(),
+            ));
+        }
+    }
+    out
+}
+
+fn jwt_candidates(line: &str) -> Vec<Candidate> {
+    JWT.find_iter(line)
+        .filter_map(|m| match jwt_role(m.as_str()).as_deref() {
+            Some("service_role") => Some((
+                "supabase-service-role",
+                "Clé service_role Supabase (contourne la RLS)",
+                true,
+                m.as_str().to_owned(),
+            )),
+            // Clé `anon` Supabase : publique par conception.
+            Some("anon") => None,
+            _ => Some(("jwt", "Jeton JWT", false, m.as_str().to_owned())),
+        })
+        .collect()
+}
+
+fn entropy_candidates(line: &str) -> Vec<Candidate> {
+    ASSIGNMENT
+        .captures_iter(line)
+        .map(|caps| caps["value"].to_owned())
+        .filter(|value| {
+            !looks_benign(value) && !is_placeholder(value) && entropy(value) >= ENTROPY_THRESHOLD
+        })
+        .map(|value| {
+            (
+                "entropy",
+                "Secret probable (valeur à forte entropie)",
+                false,
+                value,
+            )
+        })
+        .collect()
 }
 
 /// Message d'un constat.

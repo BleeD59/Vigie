@@ -19,6 +19,12 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   dossier de projet Supabase (`supabase/config.toml`, `migrations`, `functions`).
 
 ### Modifié
+- Dette de structure du moteur, de la CLI et du PDF réduite : 14 fonctions trop longues,
+  trop complexes ou à trop de paramètres découpées (secrets, inventaire des
+  dépendances, test IDOR, analyseur des règles `.herald`, routage des analyseurs,
+  CVSS, complexité cyclomatique, mise en page PDF, boucles, paramètres inutilisés,
+  fichiers de test, phases, sortie de la CLI). Comportement identique sur 6 projets
+  réels ; auto-audit qualité 97 → 98.
 - Auto-audit : les constats ciblés du rapport du 15/12 sont corrigés (14 avertissements
   de qualité en moins). Plus aucun `expect` dans le registre des langages (accès direct
   vérifié par un test) ni dans les détecteurs de secrets (table de motifs, motif invalide
