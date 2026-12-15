@@ -29,6 +29,9 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   d'espaces ne diluent plus la note.
 - Documentation : le champ racine `score` (historique Herald) n'est pas la note de
   décision ; lire `vigie.security` et `vigie.quality`.
+- Baseline format 2 (phase, règle et chemin par empreinte) : une analyse restreinte ne
+  déclare plus « corrigés » les constats qu'elle n'a pas réévalués. Le rapport distingue
+  « non retrouvés » (périmètre comparable) et « non réévalués ». Le format 1 reste lu.
 
 ## [0.1.0-beta.9] — 2026-12-15
 

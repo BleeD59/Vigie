@@ -34,8 +34,8 @@ pub(super) fn print_summary(report: &Report) {
     }
     if let Some(b) = &report.baseline {
         println!(
-            "    baseline : {} nouveau(x), {} déjà connu(s), {} corrigé(s)",
-            b.new, b.known, b.fixed
+            "    baseline : {} nouveau(x), {} déjà connu(s), {} non retrouvé(s), {} non réévalué(s)",
+            b.new, b.known, b.fixed, b.not_rechecked
         );
     }
     if let Some(a) = &report.asvs {

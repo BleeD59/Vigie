@@ -178,6 +178,41 @@ fn phases_filter_and_suppressions_and_baseline() {
 }
 
 #[test]
+fn baseline_compares_only_rechecked_scope() {
+    // Revue externe, constat 02 : une analyse restreinte annonçait 3 corrections.
+    let full = build(None, None, None);
+    let base = Baseline::from_findings(full.findings.iter(), "x");
+    let r = build(Some(vec![Phase::Secrets]), None, Some(&base));
+    let s = r.baseline.as_ref().unwrap();
+    assert_eq!((s.known, s.new, s.fixed, s.not_rechecked), (1, 0, 0, 3));
+
+    // Même périmètre, un constat de qualité disparu : une seule correction.
+    let mut response = sample();
+    response.files[0].issues.retain(|i| i.rule != "long-line");
+    let options = Options {
+        root: Some(Path::new("/p")),
+        target: "/p".into(),
+        generated_at: String::new(),
+        files_analyzed: 10,
+        phases: None,
+        ignore: None,
+        baseline: Some(&base),
+        source: &source,
+    };
+    let r = Report::build(&response, options);
+    let s = r.baseline.as_ref().unwrap();
+    assert_eq!((s.known, s.fixed, s.not_rechecked), (3, 1, 0));
+
+    // Baseline v1 (sans contexte) et analyse restreinte : rien n'est « corrigé ».
+    let mut v1 = Baseline::from_findings(full.findings.iter(), "x");
+    v1.entries.clear();
+    v1.format = 1;
+    let r = build(Some(vec![Phase::Secrets]), None, Some(&v1));
+    let s = r.baseline.as_ref().unwrap();
+    assert_eq!((s.fixed, s.not_rechecked), (0, 3));
+}
+
+#[test]
 fn json_stays_herald_compatible() {
     let r = build(None, None, None);
     let json = serde_json::to_value(JsonReport::new(&r)).unwrap();

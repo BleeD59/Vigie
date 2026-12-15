@@ -80,8 +80,8 @@ fn scores(md: &mut String, report: &Report) {
     if let Some(b) = &report.baseline {
         let _ = writeln!(
             md,
-            "- Baseline : {} nouveau(x), {} déjà connu(s), {} corrigé(s)",
-            b.new, b.known, b.fixed
+            "- Baseline : {} nouveau(x), {} déjà connu(s), {} non retrouvé(s), {} non réévalué(s)",
+            b.new, b.known, b.fixed, b.not_rechecked
         );
     }
     md.push('\n');

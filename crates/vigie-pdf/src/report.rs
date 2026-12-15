@@ -68,8 +68,8 @@ pub fn summary_blocks(report: &Report) -> Vec<Block> {
     }
     if let Some(b) = &report.baseline {
         blocks.push(Block::Paragraph(format!(
-            "Baseline : {} nouveau(x), {} déjà connu(s), {} corrigé(s)",
-            b.new, b.known, b.fixed
+            "Baseline : {} nouveau(x), {} déjà connu(s), {} non retrouvé(s), {} non réévalué(s)",
+            b.new, b.known, b.fixed, b.not_rechecked
         )));
     }
 

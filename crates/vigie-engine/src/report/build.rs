@@ -125,11 +125,39 @@ pub(super) fn phase_summaries(
         .collect()
 }
 
-/// Nouveaux, connus et corrigés par rapport à la baseline.
+/// Phases dont un contrôle n'a pas été mené à terme (`None` : toutes).
+fn incomplete_phases(checks: &[CheckReport]) -> Option<Vec<Phase>> {
+    let mut out = Vec::new();
+    for c in checks.iter().filter(|c| c.status != CheckStatus::Done) {
+        let id = c.id.as_str();
+        let phase = if id.starts_with("sca-") || id.starts_with("supply-") {
+            Phase::SupplyChain
+        } else if id.starts_with("secrets-") {
+            Phase::Secrets
+        } else if id.starts_with("baas-") {
+            Phase::AccessControl
+        } else if id.starts_with("dast-") {
+            Phase::Dast
+        } else if id.starts_with("llm-") {
+            Phase::Llm
+        } else if id == "vigieignore" {
+            continue;
+        } else {
+            // Budget de temps dépassé ou contrôle inconnu : rien n'est sûr.
+            return None;
+        };
+        out.push(phase);
+    }
+    Some(out)
+}
+
+/// Nouveaux, connus, non retrouvés et non réévalués par rapport à la baseline.
 pub(super) fn baseline_summary(
     baseline: &Baseline,
     findings: &[Finding],
     suppressed: &[Suppressed],
+    options: &Options<'_>,
+    checks: &[CheckReport],
 ) -> BaselineSummary {
     let current: std::collections::HashSet<&str> = findings
         .iter()
@@ -142,14 +170,36 @@ pub(super) fn baseline_summary(
             .filter(|f| f.novelty == Some(novelty))
             .count()
     };
+    let incomplete = incomplete_phases(checks);
+    let selected = options.phases.as_deref();
+    let full_scope = selected.is_none() && incomplete.as_ref().is_some_and(Vec::is_empty);
+    let rechecked = |fp: &str| match baseline.entries.get(fp) {
+        Some(entry) => {
+            phase_selected(selected, entry.phase)
+                && incomplete
+                    .as_ref()
+                    .is_some_and(|phases| !phases.contains(&entry.phase))
+        }
+        // Baseline v1 : pas de phase connue, seule une analyse complète compare.
+        None => full_scope,
+    };
+    let (mut fixed, mut not_rechecked) = (0, 0);
+    for fp in baseline
+        .fingerprints
+        .iter()
+        .filter(|fp| !current.contains(fp.as_str()))
+    {
+        if rechecked(fp) {
+            fixed += 1;
+        } else {
+            not_rechecked += 1;
+        }
+    }
     BaselineSummary {
         new: count(Novelty::New),
         known: count(Novelty::Known),
-        fixed: baseline
-            .fingerprints
-            .iter()
-            .filter(|fp| !current.contains(fp.as_str()))
-            .count(),
+        fixed,
+        not_rechecked,
     }
 }
 
