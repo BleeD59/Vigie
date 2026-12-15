@@ -29,28 +29,28 @@ serde_json = "1.0.149"
 streaming-iterator = "0.1.9"
 # Distance de Damerau-Levenshtein (typosquatting).
 strsim = "0.11"
-tokio = { version = "1.52.3", features = ["rt-multi-thread", "macros", "time"] }
-toml = "0.8"
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "time"] }
+toml = "1.2"
 # Mode --online uniquement (fonctionnalité `online`, désactivée par défaut).
 ureq = { version = "3.6", features = ["json", "platform-verifier"], optional = true }
 # Lecture des exports OSV `all.zip`.
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-tree-sitter = "0.25"
+tree-sitter = "0.27"
 tree-sitter-c = "0.24.2"
-tree-sitter-c-sharp = "0.23.5"
+tree-sitter-c-sharp = "0.24.0"
 tree-sitter-cpp = "0.23.4"
 tree-sitter-css = "0.25.0"
-tree-sitter-dart = "0.2.0"
+tree-sitter-dart = "0.3.0"
 tree-sitter-html = "0.23.2"
-tree-sitter-go = "0.23"
+tree-sitter-go = "0.25"
 tree-sitter-java = "0.23.5"
-tree-sitter-javascript = "0.23"
+tree-sitter-javascript = "0.25"
 tree-sitter-kotlin-ng = "1.1.0"
 tree-sitter-lua = "0.5.0"
-tree-sitter-php = "0.24.2"
-tree-sitter-python = "0.23"
+tree-sitter-php = "0.25.2"
+tree-sitter-python = "0.25"
 tree-sitter-ruby = "0.23.1"
-tree-sitter-rust = "0.23"
+tree-sitter-rust = "0.24"
 tree-sitter-swift = "0.7.3"
 tree-sitter-typescript = "0.23"
 tree-sitter-zig = "1.1.2"

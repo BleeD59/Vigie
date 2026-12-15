@@ -40,7 +40,8 @@ struct Sample {
 
 /// Lit la mémoire et le processeur du processus courant.
 struct Sampler {
-    system: System,
+    /// `None` si la plateforme refuse la lecture (sysinfo ≥ 0.40 le signale).
+    system: Option<System>,
     pid: Option<Pid>,
     cores: f32,
 }
@@ -48,7 +49,7 @@ struct Sampler {
 impl Sampler {
     fn new() -> Self {
         Self {
-            system: System::new(),
+            system: System::new().ok(),
             pid: sysinfo::get_current_pid().ok(),
             cores: std::thread::available_parallelism().map_or(1., |n| n.get() as f32),
         }
@@ -56,11 +57,13 @@ impl Sampler {
 
     fn sample(&mut self) -> Option<Sample> {
         let pid = self.pid?;
-        self.system.refresh_processes_specifics(
+        let system = self.system.as_mut()?;
+        system.refresh_processes_specifics(
             ProcessesToUpdate::Some(&[pid]),
-            ProcessRefreshKind::new().with_memory().with_cpu(),
+            false,
+            ProcessRefreshKind::nothing().with_memory().with_cpu(),
         );
-        let process = self.system.process(pid)?;
+        let process = system.process(pid)?;
         Some(Sample {
             memory: process.memory(),
             cpu: (process.cpu_usage() / self.cores).clamp(0., 100.),

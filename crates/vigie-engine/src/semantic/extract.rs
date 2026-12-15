@@ -58,7 +58,7 @@ fn query_all(
 
     let mut out = Vec::new();
     while let Some(m) = it.next() {
-        for cap in m.captures {
+        for cap in m.captures() {
             let name = names
                 .get(cap.index as usize)
                 .copied()

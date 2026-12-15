@@ -162,7 +162,7 @@ impl<'t> Interp<'t> {
             .collect();
         for p in parts {
             // `f(name: $v)` : la valeur est le dernier enfant.
-            let Some(e) = p.named_child(p.named_child_count().saturating_sub(1)) else {
+            let Some(e) = p.named_child(p.named_child_count().saturating_sub(1) as u32) else {
                 continue;
             };
             let v = self.eval(e, env);
