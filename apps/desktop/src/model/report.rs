@@ -392,21 +392,9 @@ fn group_issues(issues: &[Issue]) -> Vec<IssueGroup> {
     groups
 }
 
-/// Score non arrondi, même formule que `vigie_engine::score::overall_score`
-/// (pénalité par règle plafonnée), pour estimer finement le gain d'une correction.
+/// Score non arrondi, même calcul exact que le moteur.
 fn raw_score(breakdown: &[(u32, u32, u32)], files: usize) -> f64 {
-    let files = files.max(1) as f64;
-    let penalty: f64 = breakdown
-        .iter()
-        .map(|&(errors, warnings, infos)| {
-            let density = score::PENALTY_PER_DENSITY
-                * (2. * f64::from(warnings) + 0.5 * f64::from(infos))
-                / files;
-            (score::ERROR_PENALTY_PER_ISSUE * f64::from(errors) + density)
-                .min(score::MAX_RULE_PENALTY)
-        })
-        .sum();
-    (100. - penalty).clamp(score::MIN_SCORE, 100.)
+    score::raw_score(breakdown.iter().copied(), files)
 }
 
 /// Points formatés à la française : « +3 pts », « +0,5 pt ».

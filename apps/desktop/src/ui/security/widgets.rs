@@ -25,7 +25,9 @@ pub(in crate::ui) fn line(text: impl Into<String>, color: Hsla) -> gpui::Div {
 }
 
 pub(in crate::ui) fn score_card(title: &str, s: &ScoreCard, theme: Theme) -> gpui::Div {
-    let color = if s.value < 40 {
+    let color = if !s.evaluated {
+        theme.ink_muted
+    } else if s.value < 40 {
         theme.danger
     } else if s.value < 70 {
         theme.warning
@@ -39,7 +41,7 @@ pub(in crate::ui) fn score_card(title: &str, s: &ScoreCard, theme: Theme) -> gpu
                 .text_size(metrics::TEXT_XL)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(color)
-                .child(format!("{}/100 ({})", s.value, s.grade.label())),
+                .child(s.label()),
         )
         .child(line(
             format!(

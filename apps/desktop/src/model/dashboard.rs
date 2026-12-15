@@ -22,6 +22,8 @@ pub struct Score {
     pub partial: bool,
     /// Plafonds appliqués (une faille grave suffit à limiter la note).
     pub caps: Vec<String>,
+    /// Famille analysée (faux : écartée par la sélection des phases).
+    pub evaluated: bool,
 }
 
 impl Score {
@@ -31,6 +33,7 @@ impl Score {
             grade: card.grade.label().to_owned(),
             partial: card.partial,
             caps: card.caps.clone(),
+            evaluated: card.evaluated,
         }
     }
 }

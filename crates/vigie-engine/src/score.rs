@@ -39,31 +39,46 @@ pub const ERROR_PENALTY_PER_ISSUE: f64 = 3.0;
 /// plancher évite juste le chiffre absolu.
 pub const MIN_SCORE: f64 = 5.0;
 
-/// Pénalité de densité d'un lot de warnings/infos (gravité rapportée au
-/// nombre de fichiers). Les erreurs sont traitées à part, voir
-/// [`ERROR_PENALTY_PER_ISSUE`].
-fn density_penalty(warnings: u32, infos: u32, files: usize) -> f64 {
-    let files = files.max(1) as f64;
-    let weight = 2.0 * warnings as f64 + 0.5 * infos as f64;
-    PENALTY_PER_DENSITY * weight / files
+/// Calcul en unités entières : avec `d = 16 × fichiers`, la pénalité d'une
+/// règle vaut exactement `3·d·erreurs + 19·(4·warnings + infos)` unités
+/// (`2,375 × (2w + 0,5i) / n = 19 (4w + i) / 16n`). L'addition entière ne
+/// dépend pas de l'ordre des règles, contrairement à une somme de `f64` :
+/// la même analyse donne toujours la même note.
+const DENSITY_NUM: u128 = 19;
+const DENSITY_DEN: u128 = 16;
+
+/// Reste de la note (sur `100 × d`) et le dénominateur `d`, plancher compris.
+fn exact_rest<I>(by_rule: I, files: usize) -> (u128, u128)
+where
+    I: IntoIterator<Item = (u32, u32, u32)>,
+{
+    let d = DENSITY_DEN * files.max(1) as u128;
+    let error = ERROR_PENALTY_PER_ISSUE as u128;
+    let cap = MAX_RULE_PENALTY as u128 * d;
+    let mut rest = 100 * d;
+    for (e, w, i) in by_rule {
+        let p = error * d * u128::from(e) + DENSITY_NUM * (4 * u128::from(w) + u128::from(i));
+        rest = rest.saturating_sub(p.min(cap));
+    }
+    (rest.max(MIN_SCORE as u128 * d), d)
 }
 
-/// Pénalité totale d'un lot (une règle) : fixe pour les erreurs + densité pour
-/// le reste, plafonnée à [`MAX_RULE_PENALTY`].
-fn rule_penalty(errors: u32, warnings: u32, infos: u32, files: usize) -> f64 {
-    (ERROR_PENALTY_PER_ISSUE * errors as f64 + density_penalty(warnings, infos, files))
-        .min(MAX_RULE_PENALTY)
-}
-
+/// Note arrondie à l'entier le plus proche (une seule fois, après la somme).
 pub fn overall_score<I>(by_rule: I, files: usize) -> u32
 where
     I: IntoIterator<Item = (u32, u32, u32)>,
 {
-    let penalty: f64 = by_rule
-        .into_iter()
-        .map(|(e, w, i)| rule_penalty(e, w, i, files))
-        .sum();
-    (100.0 - penalty).clamp(MIN_SCORE, 100.0).round() as u32
+    let (rest, d) = exact_rest(by_rule, files);
+    ((rest + d / 2) / d) as u32
+}
+
+/// Note non arrondie (même calcul exact), pour estimer le gain d'une correction.
+pub fn raw_score<I>(by_rule: I, files: usize) -> f64
+where
+    I: IntoIterator<Item = (u32, u32, u32)>,
+{
+    let (rest, d) = exact_rest(by_rule, files);
+    rest as f64 / d as f64
 }
 
 /// Lettre (+/-) correspondant à un score — chaque palier A-D est divisé en
@@ -154,6 +169,56 @@ mod tests {
         // Assez de règles saturées (7 × plafond > 100) → le plancher, jamais 0 pile.
         let floor = overall_score([(999, 0, 0); 7], 120);
         assert_eq!(floor, MIN_SCORE as u32);
+    }
+
+    #[test]
+    fn integer_units_match_published_constants() {
+        assert_eq!(
+            PENALTY_PER_DENSITY * 2.0,
+            (DENSITY_NUM * 4) as f64 / DENSITY_DEN as f64
+        );
+        assert_eq!(
+            PENALTY_PER_DENSITY * 0.5,
+            DENSITY_NUM as f64 / DENSITY_DEN as f64
+        );
+    }
+
+    #[test]
+    fn score_does_not_depend_on_rule_order() {
+        // Revue externe, constat 03 : en `f64`, ces deux ordres donnaient 40 et 39.
+        let lots = [
+            (0, 1, 0),
+            (0, 10, 0),
+            (0, 5, 0),
+            (0, 10, 0),
+            (5, 0, 0),
+            (2, 0, 0),
+        ];
+        fn permute(l: &mut [(u32, u32, u32)], k: usize, seen: &mut usize) {
+            if k == l.len() {
+                assert_eq!(overall_score(l.iter().copied(), 3), 40);
+                *seen += 1;
+                return;
+            }
+            for i in k..l.len() {
+                l.swap(k, i);
+                permute(l, k + 1, seen);
+                l.swap(k, i);
+            }
+        }
+        let mut l = lots;
+        let mut seen = 0;
+        permute(&mut l, 0, &mut seen);
+        assert_eq!(seen, 720);
+        assert_eq!(raw_score(lots, 3), 39.5);
+    }
+
+    #[test]
+    fn calibration_points() {
+        assert_eq!(overall_score([(0, 1, 0)], 1), 95);
+        assert_eq!(overall_score([(0, 1, 0)], 10), 100);
+        assert_eq!(overall_score([(0, 0, 1)], 3), 100);
+        assert_eq!(overall_score([(0, 0, 1), (0, 1, 0), (2, 0, 0)], 10), 93);
     }
 
     #[test]

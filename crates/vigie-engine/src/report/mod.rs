@@ -69,7 +69,7 @@ pub struct Suppressed {
     pub expires: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct ScoreCard {
     pub value: u32,
     pub grade: Grade,
@@ -81,6 +81,47 @@ pub struct ScoreCard {
     /// Au moins un contrôle n'a pas été effectué ou l'a été partiellement :
     /// la note ne couvre pas tout le périmètre.
     pub partial: bool,
+    /// La famille a été analysée. Faux quand la sélection `--phases` l'a
+    /// écartée : aucune note n'est alors donnée (« non évaluée »), pour ne pas
+    /// confondre « pas analysé » et « aucun constat ».
+    pub evaluated: bool,
+}
+
+impl ScoreCard {
+    /// « 97/100 (A+) », ou « non évaluée » si la famille n'a pas été analysée.
+    pub fn label(&self) -> String {
+        if self.evaluated {
+            format!("{}/100 ({})", self.value, self.grade.label())
+        } else {
+            "non évaluée".to_owned()
+        }
+    }
+
+    /// État de couverture lisible : complète, partielle ou non évaluée.
+    pub fn coverage(&self) -> &'static str {
+        match (self.evaluated, self.partial) {
+            (false, _) => "non évaluée",
+            (true, true) => "partielle",
+            (true, false) => "complète",
+        }
+    }
+}
+
+/// JSON : `value` et `grade` valent `null` pour une famille non évaluée.
+impl Serialize for ScoreCard {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let mut st = serializer.serialize_struct("ScoreCard", 8)?;
+        st.serialize_field("value", &self.evaluated.then_some(self.value))?;
+        st.serialize_field("grade", &self.evaluated.then_some(&self.grade))?;
+        st.serialize_field("errors", &self.errors)?;
+        st.serialize_field("warnings", &self.warnings)?;
+        st.serialize_field("infos", &self.infos)?;
+        st.serialize_field("caps", &self.caps)?;
+        st.serialize_field("partial", &self.partial)?;
+        st.serialize_field("evaluated", &self.evaluated)?;
+        st.end()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -197,6 +238,7 @@ fn card<'a>(
     files: usize,
     partial: bool,
     caps: bool,
+    evaluated: bool,
 ) -> ScoreCard {
     let score = calculate(issues.clone(), files);
     let mut value = score.value;
@@ -219,6 +261,7 @@ fn card<'a>(
         infos: score.infos,
         caps: reasons,
         partial,
+        evaluated,
     }
 }
 
@@ -230,6 +273,7 @@ impl Report {
         let files = options.files_analyzed;
         let security = scored_issues(&findings, false);
         let quality = scored_issues(&findings, true);
+        let quality_run = build::phase_selected(options.phases.as_deref(), Phase::Quality);
         let by_phase = phase_summaries(&findings, options.phases.as_deref());
         let baseline = options
             .baseline
@@ -242,8 +286,8 @@ impl Report {
             generated_at: options.generated_at,
             files_analyzed: files,
             phases: options.phases.unwrap_or_else(|| Phase::SECURITY.to_vec()),
-            security: card(security.iter(), files, partial, true),
-            quality: card(quality.iter(), files, false, false),
+            security: card(security.iter(), files, partial, true, true),
+            quality: card(quality.iter(), files, false, false, quality_run),
             by_phase,
             findings,
             suppressed,
@@ -359,7 +403,9 @@ pub fn severity_label(s: &Severity) -> &'static str {
 
 /// JSON compatible Herald (`files`, `total_issues`, `score`, `checks`)
 /// enrichi de l'objet `vigie` (notes séparées, phases, empreintes,
-/// exclusions, baseline).
+/// exclusions, baseline). `score` est la note historique de Herald (sécurité
+/// et qualité mêlées, sans plafond), gardée pour la compatibilité : les
+/// décisions se prennent sur `vigie.security` et `vigie.quality`.
 #[derive(Serialize)]
 pub struct JsonReport<'a> {
     pub files: Vec<crate::types::FileResult>,

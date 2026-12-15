@@ -68,6 +68,8 @@ pub struct SkippedCheck { pub check: String, pub reason: SkipReason, pub hint: S
 
 Le JSON Herald (`files[].issues[]`, `total_issues`, `score`) reste produit tel quel ; les nouveaux champs sont ajoutés (`findings`, `skipped`, `scores`).
 
+**Quelle note lire.** Le champ racine `score` est la note historique de Herald, conservée pour la compatibilité : elle mélange sécurité et qualité et n'applique aucun plafond. Les décisions (CI, publication) se prennent sur `vigie.security` (avec plafonds : une faille grave limite la note) et `vigie.quality`. Une famille écartée par `--phases` a `evaluated: false` et `value`/`grade` à `null` (« non évaluée ») : l'absence d'analyse n'est pas une absence de constat. Toutes les notes sont calculées en arithmétique entière, indépendante de l'ordre des règles.
+
 ## 4. Bases de connaissances et mises à jour
 
 ### Emplacement

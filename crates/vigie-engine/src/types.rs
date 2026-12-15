@@ -30,9 +30,15 @@ pub struct FileInput {
 
 /// Nombre de fichiers réellement analysés (contenu non vide) : dénominateur
 /// commun des notes de la CLI et de l'app. Un fichier parcouru mais non lu
-/// (Markdown, image…) ne dilue pas la densité des constats.
+/// (Markdown, image…) ne dilue pas la densité des constats, pas plus qu'un
+/// fichier vide ou fait seulement d'espaces et de fins de ligne.
 pub fn analyzed_files(files: &[FileInput]) -> usize {
-    files.iter().filter(|f| !f.code.is_empty()).count()
+    files.iter().filter(|f| counts_for_score(f)).count()
+}
+
+/// Le fichier compte dans le dénominateur des notes (contenu non blanc).
+pub fn counts_for_score(file: &FileInput) -> bool {
+    !file.code.trim().is_empty()
 }
 
 /// Note à 13 paliers (A+ à F) plutôt que 5 lettres brutes — un score qui

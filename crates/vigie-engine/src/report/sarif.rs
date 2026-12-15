@@ -158,7 +158,7 @@ fn run_properties(report: &Report) -> Value {
         "securityScore": report.security.value,
         "securityGrade": report.security.grade.label(),
         "securityScorePartial": report.security.partial,
-        "qualityScore": report.quality.value,
+        "qualityScore": report.quality.evaluated.then_some(report.quality.value),
         "endpoints": report.cartography.as_ref().map(|c| json!({
             "total": c.routes.len(),
             "withoutVisibleGuard": c.unguarded(),

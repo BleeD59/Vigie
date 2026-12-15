@@ -89,6 +89,29 @@ fn scores_are_split_capped_and_partial() {
 }
 
 #[test]
+fn quality_not_selected_is_not_evaluated() {
+    // Revue externe, constat 01 : la qualité écartée valait 100/A+ « complète ».
+    let r = build(Some(vec![Phase::Secrets]), None, None);
+    assert!(!r.quality.evaluated);
+    assert_eq!(r.quality.label(), "non évaluée");
+    let md = markdown::render(&r);
+    assert!(md.contains("| Qualité | **non évaluée** |"), "{md}");
+    let json = serde_json::to_value(&r).unwrap();
+    assert!(json["quality"]["value"].is_null());
+    assert!(json["quality"]["grade"].is_null());
+    assert_eq!(json["quality"]["evaluated"], false);
+    assert!(r.security.evaluated);
+
+    let full = build(None, None, None);
+    assert!(full.quality.evaluated);
+    assert_eq!(full.quality.coverage(), "complète");
+    assert_eq!(
+        serde_json::to_value(&full).unwrap()["quality"]["value"],
+        100
+    );
+}
+
+#[test]
 fn fingerprints_do_not_depend_on_line_numbers() {
     let a = build(None, None, None);
     let mut moved = sample();

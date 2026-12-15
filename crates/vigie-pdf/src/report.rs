@@ -13,9 +13,8 @@ const MAX_PER_RULE: usize = 30;
 
 fn score(name: &str, s: &ScoreCard) -> Block {
     Block::Paragraph(format!(
-        "{name} : {}/100 ({}) — {} erreur(s), {} avertissement(s), {} info(s){}",
-        s.value,
-        s.grade.label(),
+        "{name} : {} — {} erreur(s), {} avertissement(s), {} info(s){}",
+        s.label(),
         s.errors,
         s.warnings,
         s.infos,
