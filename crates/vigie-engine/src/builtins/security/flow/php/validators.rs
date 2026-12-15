@@ -175,7 +175,7 @@ impl<'t> Interp<'t> {
         let args = list
             .named_children(&mut c)
             .filter(|a| a.kind() == "argument")
-            .filter_map(|a| a.named_child(a.named_child_count().saturating_sub(1)))
+            .filter_map(|a| a.named_child(a.named_child_count().saturating_sub(1) as u32))
             .collect();
         Some((name, args))
     }

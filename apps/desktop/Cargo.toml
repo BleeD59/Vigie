@@ -17,7 +17,7 @@ log = "0.4.35"
 rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
 semver = "1"
 # Lecture de Cargo.lock, poetry.lock, uv.lock et pyproject.toml (même version que le moteur).
-toml = "0.8"
+toml = "1.2"
 # Règles maintenues par l'app (`rules/`), embarquées dans le binaire.
 include_dir = "0.7"
 # Moteur d'analyse de Vigie (`crates/vigie-engine` de ce dépôt).
@@ -41,7 +41,7 @@ serde_json = "1.0.154"
 unicode-segmentation = "1.13.3"
 tokio = { version = "1", features = ["rt-multi-thread"] }
 # Mémoire et processeur de l'app pendant une analyse (`src/ui/resource_monitor.rs`).
-sysinfo = { version = "0.31", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 ignore = "0.4"
 
 # Icône et informations de version de l'exécutable Windows (`build.rs`).

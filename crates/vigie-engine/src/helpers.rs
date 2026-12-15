@@ -73,7 +73,7 @@ where
 
         let mut issues = Vec::new();
         while let Some(m) = matches.next() {
-            if let Some(capture) = m.captures.first() {
+            if let Some(capture) = m.captures().first() {
                 let node = capture.node;
                 let text = node.utf8_text(code.as_bytes()).unwrap_or("");
                 let start = node.start_position();
@@ -99,7 +99,7 @@ pub fn scan_ast(tree: Option<&Tree>, code: &str, language: Language, rule: &AstR
 
         let mut issues = Vec::new();
         while let Some(m) = matches.next() {
-            if let Some(capture) = m.captures.first() {
+            if let Some(capture) = m.captures().first() {
                 let start = capture.node.start_position();
                 issues.push(Issue {
                     rule: rule.name.to_string(),

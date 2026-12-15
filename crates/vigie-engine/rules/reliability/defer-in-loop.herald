@@ -6,7 +6,7 @@ rule defer-in-loop {
   }
   dedupe line
   lang go {
-    pattern (for_statement body: (block (defer_statement) @match))
+    pattern (for_statement body: (block (statement_list (defer_statement) @match)))
   }
 
   tests {

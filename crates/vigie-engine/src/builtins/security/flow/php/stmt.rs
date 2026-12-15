@@ -149,7 +149,7 @@ impl<'t> Interp<'t> {
             return false;
         };
         let tag = if prev.kind() == "text_interpolation" {
-            prev.named_child(prev.named_child_count().saturating_sub(1))
+            prev.named_child(prev.named_child_count().saturating_sub(1) as u32)
         } else {
             Some(prev)
         };

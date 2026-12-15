@@ -206,7 +206,7 @@ fn run_variant(
     while let Some(m) = matches.next() {
         // Borrows: keys from the query's capture names, nodes from the tree.
         let mut caps: HashMap<&str, Node> = HashMap::new();
-        for cap in m.captures {
+        for cap in m.captures() {
             let name = names[cap.index as usize];
             caps.entry(name).or_insert(cap.node);
         }

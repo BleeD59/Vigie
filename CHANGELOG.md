@@ -24,6 +24,14 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   vérifié par un test) ni dans les détecteurs de secrets (table de motifs, motif invalide
   écarté avec un avertissement) ; atteignabilité, script OWASP Benchmark, script des
   index de paquets et collecte des fichiers du bureau découpés en fonctions simples.
+### Dépendances
+- tree-sitter 0.25 → 0.27, grammaires Go 0.25, Python 0.25, JavaScript 0.25, Rust 0.24,
+  PHP 0.25.2, C# 0.24, Dart 0.3. La règle `defer-in-loop` suit le nouvel arbre Go
+  (`block` → `statement_list`), repérée par le contrôle de compilation des règles.
+  Benchmarks inchangés (Python 88,0, Java 100,0), analyse de flux identique sur
+  20 projets réels.
+- toml 0.8 → 1.2, sysinfo 0.31 → 0.40 (moniteur de ressources du bureau : lecture
+  désactivée si la plateforme la refuse), tokio 1.54.2.
 
 ## [0.1.0-beta.10] — 2026-12-15
 
