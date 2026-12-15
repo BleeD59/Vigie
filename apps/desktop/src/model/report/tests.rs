@@ -29,6 +29,7 @@ fn summary(duration_ms: u32) -> Summary {
         language_count: 1,
         duration_ms,
         issue_count: 0,
+        dismissed_count: 0,
         analyzed_at: "maintenant".into(),
         analyzed_at_unix: 0,
     }

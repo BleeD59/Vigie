@@ -1,4 +1,5 @@
 {
+  "measured": "2026-11-20 (corpus bench/corpus.txt, moteur Herald 0.2.5)",
   "rules": {
     "committed-env-file": {
       "true_positives": 0,
@@ -94,25 +95,29 @@
       "true_positives": 0,
       "labeled": 2,
       "total": 2,
-      "note": "Règle du moteur (Rust). Code généré (emscripten), saisie interactive du développeur."
+      "note": "Règle du moteur (Rust). Code généré (emscripten), saisie interactive du développeur. Mesure faite sur le moteur de Herald (20/11/2026) : règle réécrite depuis (analyse de flux), à remesurer.",
+      "stale": true
     },
     "taint-command-injection": {
       "true_positives": 0,
       "labeled": 10,
       "total": 19,
-      "note": "Règle du moteur (Rust). RegExp.prototype.exec pris pour une exécution de commande."
+      "note": "Règle du moteur (Rust). RegExp.prototype.exec pris pour une exécution de commande. Mesure faite sur le moteur de Herald (20/11/2026) : règle réécrite depuis (analyse de flux), à remesurer.",
+      "stale": true
     },
     "taint-sql-injection": {
       "true_positives": 0,
       "labeled": 10,
       "total": 11,
-      "note": "Règle du moteur (Rust). RegExp.prototype.exec pris pour une requête."
+      "note": "Règle du moteur (Rust). RegExp.prototype.exec pris pour une requête. Mesure faite sur le moteur de Herald (20/11/2026) : règle réécrite depuis (analyse de flux), à remesurer.",
+      "stale": true
     },
     "taint-xss": {
       "true_positives": 0,
       "labeled": 7,
       "total": 7,
-      "note": "Règle du moteur (Rust). innerHTML = '' et gabarits internes."
+      "note": "Règle du moteur (Rust). innerHTML = '' et gabarits internes. Mesure faite sur le moteur de Herald (20/11/2026) : règle réécrite depuis (analyse de flux), à remesurer.",
+      "stale": true
     },
     "tls_verification_disabled": {
       "true_positives": 5,

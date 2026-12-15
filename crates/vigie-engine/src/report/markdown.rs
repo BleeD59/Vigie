@@ -24,8 +24,9 @@ pub fn escape(text: &str) -> String {
 
 fn score_line(name: &str, s: &ScoreCard) -> String {
     format!(
-        "| {name} | **{}** | {} | {} | {} | {} |",
+        "| {name} | **{}**{} | {} | {} | {} | {} |",
         s.label(),
+        s.exclusions_note(),
         s.errors,
         s.warnings,
         s.infos,

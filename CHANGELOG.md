@@ -45,6 +45,17 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   joint une seule fois.
 - Bureau : un échec de démarrage du moteur (runtime Tokio) est une erreur affichée, plus
   une panique, et l'analyse peut être relancée.
+- Notes brutes publiées à côté des notes nettes : « 97/100 · 95/100 sans les 3
+  exclusion(s) » (CLI, Markdown, HTML, PDF ; JSON `value_without_exclusions` et
+  `excluded`), pour mesurer le coût des exclusions `.vigieignore`.
+- Bureau : une règle ne passe « À revoir » (hors note) que si sa précision est mesurée
+  sur au moins 10 relevés étiquetés et que la mesure n'est pas périmée ; l'effectif est
+  affiché (« À revoir · 0/10 vrais »). Les mesures des règles `taint-*` (faites sur le
+  moteur de Herald) sont marquées à refaire.
+- Bureau : le total de relevés compte la même population que la liste ; les relevés
+  écartés sont comptés à part.
+- PDF : un caractère absent de la police s'écrit `[U+XXXX]` au lieu de disparaître
+  (deux noms de fichier différents restent distincts).
 - Baseline format 2 (phase, règle et chemin par empreinte) : une analyse restreinte ne
   déclare plus « corrigés » les constats qu'elle n'a pas réévalués. Le rapport distingue
   « non retrouvés » (périmètre comparable) et « non réévalués ». Le format 1 reste lu.

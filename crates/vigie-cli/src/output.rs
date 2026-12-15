@@ -7,8 +7,9 @@ pub(super) const WIDTH: usize = 80;
 pub(super) fn print_summary(report: &Report) {
     let card = |name: &str, c: &report::ScoreCard| {
         format!(
-            "{name} {}{}",
+            "{name} {}{}{}",
             c.label(),
+            c.exclusions_note(),
             if c.partial { ", partielle" } else { "" }
         )
     };

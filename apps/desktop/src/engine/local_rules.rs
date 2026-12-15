@@ -4,8 +4,11 @@
 //! (catalogue du moteur) : c'est ainsi qu'une règle corrigée après la mesure
 //! de précision (`examples/precision.rs`) s'applique sans toucher au moteur.
 //! `rules/precision.json` garde la précision mesurée de chaque règle de
-//! sécurité ; sous [`MIN_PRECISION`], ses relevés sont « À revoir » et ne
-//! comptent pas dans la note.
+//! sécurité ; sous [`MIN_PRECISION`], mesurée sur au moins [`MIN_LABELED`]
+//! relevés étiquetés et pas périmée, ses relevés sont « À revoir » et ne
+//! comptent pas dans la note. Avec moins d'étiquettes, ou une mesure faite
+//! sur une ancienne version de la règle, les données sont insuffisantes : la
+//! règle compte normalement.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -17,6 +20,10 @@ static RULES_DIR: Dir = include_dir!("$CARGO_MANIFEST_DIR/rules");
 
 /// Précision en dessous de laquelle une règle passe « À revoir ».
 pub const MIN_PRECISION: f32 = 0.9;
+
+/// Étiquettes minimales pour décider : un seul faux positif ne doit pas
+/// suffire à retirer une règle de la note.
+pub const MIN_LABELED: u32 = 10;
 
 /// Sources `.herald` de l'app, par identifiant de règle.
 pub fn sources() -> &'static HashMap<String, &'static str> {
@@ -79,11 +86,30 @@ pub struct Measure {
     pub true_positives: u32,
     /// Relevés étiquetés.
     pub labeled: u32,
+    /// Mesure faite sur une version de la règle remplacée depuis : à refaire.
+    #[serde(default)]
+    pub stale: bool,
+}
+
+/// Ce que la mesure permet de conclure.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Verdict {
+    /// Précision mesurée sur assez d'étiquettes.
+    Measured(f32),
+    /// Trop peu d'étiquettes ou mesure périmée : on ne conclut pas.
+    Insufficient,
 }
 
 impl Measure {
     pub fn precision(&self) -> Option<f32> {
         (self.labeled > 0).then(|| self.true_positives as f32 / self.labeled as f32)
+    }
+
+    pub fn verdict(&self) -> Verdict {
+        match self.precision() {
+            Some(p) if self.labeled >= MIN_LABELED && !self.stale => Verdict::Measured(p),
+            _ => Verdict::Insufficient,
+        }
     }
 }
 
@@ -108,8 +134,17 @@ pub fn measures() -> &'static HashMap<String, Measure> {
 pub fn needs_review(rule: &str) -> bool {
     measures()
         .get(rule)
-        .and_then(Measure::precision)
-        .is_some_and(|precision| precision < MIN_PRECISION)
+        .is_some_and(|m| matches!(m.verdict(), Verdict::Measured(p) if p < MIN_PRECISION))
+}
+
+/// Libellé « À revoir » avec l'effectif de la mesure (`À revoir · 0/10 vrais`).
+pub fn review_label(rule: &str) -> String {
+    match measures().get(rule) {
+        Some(m) if needs_review(rule) => {
+            format!("À revoir · {}/{} vrais", m.true_positives, m.labeled)
+        }
+        _ => "À revoir".to_owned(),
+    }
 }
 
 /// Dossiers qui ne sont pas la surface d'attaque du projet : documentation,
@@ -448,18 +483,29 @@ mod tests {
             );
         }
         assert!(!needs_review("tls_verification_disabled"));
-        assert!(needs_review("weak_crypto"));
-        assert!(needs_review("taint-command-injection"));
+        // 0/10 étiquetés vrais : hors note, avec l'effectif affiché.
+        assert!(needs_review("insecure_transport"));
+        assert_eq!(review_label("insecure_transport"), "À revoir · 0/10 vrais");
+        // 2/3 : trop peu d'étiquettes pour décider (revue externe, constat 08).
+        assert!(!needs_review("weak_crypto"));
+        // Mesure faite sur l'ancienne règle de Herald : périmée, reste active.
+        assert!(!needs_review("taint-command-injection"));
         // Pas de relevé sur le corpus : non mesurée, reste active.
         assert!(!needs_review("sql_injection"));
     }
 
     #[test]
     fn measures_decide_review() {
-        let measure = Measure {
-            true_positives: 8,
-            labeled: 10,
+        let m = |true_positives, labeled, stale| Measure {
+            true_positives,
+            labeled,
+            stale,
         };
-        assert_eq!(measure.precision(), Some(0.8));
+        assert_eq!(m(8, 10, false).precision(), Some(0.8));
+        assert_eq!(m(8, 10, false).verdict(), Verdict::Measured(0.8));
+        // Un seul faux positif étiqueté ne suffit plus à retirer une règle.
+        assert_eq!(m(0, 1, false).verdict(), Verdict::Insufficient);
+        assert_eq!(m(0, 10, true).verdict(), Verdict::Insufficient);
+        assert_eq!(m(0, 0, false).verdict(), Verdict::Insufficient);
     }
 }

@@ -19,7 +19,12 @@ pub struct Summary {
     pub candidate_count: u32,
     pub language_count: u32,
     pub duration_ms: u32,
+    /// Relevés listés (« À revoir » compris), même population que `issues`.
     pub issue_count: u32,
+    /// Relevés écartés avant la liste (hors surface d'attaque, faux positifs
+    /// connus). 0 : rapport antérieur à ce champ.
+    #[serde(default)]
+    pub dismissed_count: u32,
     /// Moment de l'analyse, déjà formaté (« il y a 2 min »).
     pub analyzed_at: SharedString,
     /// Moment de l'analyse en secondes Unix (0 : inconnu).

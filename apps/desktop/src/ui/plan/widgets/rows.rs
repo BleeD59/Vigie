@@ -26,9 +26,9 @@ pub(in crate::ui) fn plan_row(
     let severity = format!(
         "{}{}",
         if group.review {
-            "À revoir"
+            crate::engine::local_rules::review_label(&group.rule)
         } else {
-            group.severity.label()
+            group.severity.label().to_owned()
         },
         if count > 1 {
             format!(" ×{count}")
