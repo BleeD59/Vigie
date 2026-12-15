@@ -100,6 +100,8 @@ impl<'t> Interp<'t> {
             deps,
             sinks,
             ctor: false,
+            validates: Vec::new(),
+            boolean: false,
         }
     }
 }

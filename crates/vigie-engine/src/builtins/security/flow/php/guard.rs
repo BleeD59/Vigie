@@ -116,52 +116,56 @@ impl<'t> Interp<'t> {
     /// Applique à `env` ce que l'on sait quand `cond` vaut `truth`.
     pub fn refine(&self, cond: Node<'t>, truth: bool, env: &mut Env) {
         let mut facts = Vec::new();
-        self.facts(cond, truth, &mut facts);
+        self.facts(cond, truth, env, &mut facts);
         for (var, kinds) in facts {
             Self::refine_var(env, &var, kinds);
         }
     }
 
-    fn facts(&self, cond: Node<'t>, truth: bool, out: &mut Vec<(String, Kinds)>) {
+    fn facts(&self, cond: Node<'t>, truth: bool, env: &Env, out: &mut Vec<(String, Kinds)>) {
         let op = self.op(cond);
         match (cond.kind(), op.as_str()) {
             ("parenthesized_expression", _) => {
                 if let Some(c) = cond.named_child(0) {
-                    self.facts(c, truth, out);
+                    self.facts(c, truth, env, out);
                 }
             }
             ("unary_op_expression", "!") => {
                 if let Some(a) = cond.child_by_field_name("argument").or(cond.named_child(0)) {
-                    self.facts(a, !truth, out);
+                    self.facts(a, !truth, env, out);
                 }
             }
-            ("binary_expression", "&&" | "and") if truth => self.both_facts(cond, truth, out),
-            ("binary_expression", "||" | "or") if !truth => self.both_facts(cond, truth, out),
-            ("binary_expression", "||" | "or") => self.either_facts(cond, out),
+            ("binary_expression", "&&" | "and") if truth => self.both_facts(cond, truth, env, out),
+            ("binary_expression", "||" | "or") if !truth => self.both_facts(cond, truth, env, out),
+            ("binary_expression", "||" | "or") => self.either_facts(cond, env, out),
             ("binary_expression", _) => self.compare_fact(cond, &op, truth, out),
-            ("function_call_expression", _) => self.call_fact(cond, truth, out),
+            ("function_call_expression", _) => {
+                self.call_fact(cond, truth, out);
+                out.extend(self.validated_by(cond, truth, env));
+            }
+            ("variable_name", _) => out.extend(self.validated_by(cond, truth, env)),
             _ => {}
         }
     }
 
     /// `a && b` vrai (ou `a || b` faux) : les deux côtés le sont.
-    fn both_facts(&self, cond: Node<'t>, truth: bool, out: &mut Vec<(String, Kinds)>) {
+    fn both_facts(&self, cond: Node<'t>, truth: bool, env: &Env, out: &mut Vec<(String, Kinds)>) {
         for side in ["left", "right"] {
             if let Some(s) = cond.child_by_field_name(side) {
-                self.facts(s, truth, out);
+                self.facts(s, truth, env, out);
             }
         }
     }
 
     /// `a || b` vrai : ce qui est vrai des deux côtés (`$x == 'a' || $x == 'b'`).
-    fn either_facts(&self, cond: Node<'t>, out: &mut Vec<(String, Kinds)>) {
+    fn either_facts(&self, cond: Node<'t>, env: &Env, out: &mut Vec<(String, Kinds)>) {
         let (mut left, mut right) = (Vec::new(), Vec::new());
         if let (Some(l), Some(r)) = (
             cond.child_by_field_name("left"),
             cond.child_by_field_name("right"),
         ) {
-            self.facts(l, true, &mut left);
-            self.facts(r, true, &mut right);
+            self.facts(l, true, env, &mut left);
+            self.facts(r, true, env, &mut right);
         }
         for (var, k) in left {
             let common = right
@@ -301,6 +305,9 @@ impl<'t> Interp<'t> {
                     .map(|v| (v, ALL))
             }
             ("in_array" | "array_key_exists", true) => self.var(first).map(|v| (v, ALL)),
+            (n, true) if crate::builtins::security::flow::is_validator_name(n) => {
+                self.var(first).map(|v| (v, ALL))
+            }
             // WordPress : `validate_file($f)` vaut 0 pour un chemin sans `..`.
             ("validate_file", false) => self.var(first).map(|v| (v, PATH)),
             ("str_contains", false) => {

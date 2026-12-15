@@ -45,6 +45,12 @@ pub(super) struct Summary {
     /// Constructeur de classe : l'objet garde tout ce qu'on lui passe, y
     /// compris l'objet requête.
     pub ctor: bool,
+    /// Flux neutralisés pour chaque paramètre quand la fonction réussit : elle
+    /// renvoie une erreur (`false`, `WP_Error`, exception) tant que la valeur
+    /// n'est pas sûre.
+    pub validates: Vec<Kinds>,
+    /// Validateur « booléen » : ses échecs sont tous `false`.
+    pub boolean: bool,
 }
 
 /// Résumés du projet, par nom court (dernier segment) puis nom qualifié
