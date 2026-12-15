@@ -52,6 +52,8 @@ fn object_kind(text: &str) -> Option<&'static str> {
         Some("session")
     } else if text.contains("getRuntime()") {
         Some("runtime")
+    } else if text.starts_with("new ") && text.contains("Properties(") {
+        Some("props")
     } else {
         None
     }
@@ -140,6 +142,8 @@ impl<'t> Interp<'t> {
             "session",
             "runtime",
             "cookie",
+            "props",
+            "propsfile",
         ] {
             env.remove(&tag(kind, var));
         }

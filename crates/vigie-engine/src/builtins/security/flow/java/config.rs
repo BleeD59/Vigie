@@ -79,7 +79,11 @@ impl<'t> Interp<'t> {
             ("MessageDigest", "getInstance") if alg.is_some_and(weak_hash) => {
                 self.report(WEAKHASH, c.node);
             }
-            (_, "getProperty") if !c.recv_text.ends_with("System") => return self.property(c),
+            (_, "getProperty") if !c.recv_text.ends_with("System") => {
+                return self.property(c, env);
+            }
+            (_, "load") => self.properties_loaded(c, env),
+            (_, "setProperty") => self.property_set(c, env),
             (_, "setSecure") => self.cookie_secure(c, env),
             (_, "addCookie") => self.cookie_added(c, env),
             _ if weak_digest_utils(c) => self.report(WEAKHASH, c.node),
@@ -88,23 +92,72 @@ impl<'t> Interp<'t> {
         None
     }
 
-    /// `props.getProperty("clé", "défaut")` : valeur du `.properties` du
-    /// projet, sinon la valeur par défaut constante.
-    fn property(&self, c: &Call<'_, 't>) -> Option<Val> {
+    /// `props.getProperty("clé", "défaut")`, selon l'état de l'instance :
+    /// valeur posée par `setProperty`, sinon valeur du fichier chargé par
+    /// `load` (tous les `.properties` du projet si la ressource n'est pas
+    /// nommée) ; une instance créée ici et jamais chargée est vide et rend le
+    /// défaut. Une instance d'origine inconnue (champ, paramètre) prend la
+    /// valeur du projet si tous ses fichiers s'accordent.
+    fn property(&self, c: &Call<'_, 't>, env: &Env) -> Option<Val> {
         let key = c.args.arg(0);
         let key = key.str_const()?;
-        let configured = self
-            .ext
-            .as_ref()
-            .and_then(|ctx| ctx.sums.property(key).map(str::to_string));
-        match configured {
-            Some(v) => Some(Val::konst(Const::Str(v))),
-            None => c
-                .args
+        let default = || {
+            c.args
                 .pos
                 .get(1)
                 .filter(|v| v.str_const().is_some())
-                .cloned(),
+                .cloned()
+        };
+        let var = c
+            .recv_node
+            .filter(|r| r.kind() == "identifier")
+            .map(|r| self.text(r));
+        if let Some(v) = var.and_then(|v| env.get(&tag("propval", &format!("{v}.{key}")))) {
+            return Some(v.clone());
+        }
+        let file = var.and_then(|v| env.get(&tag("propsfile", v)));
+        let fresh = var.is_some_and(|v| env.contains_key(&tag("props", v)));
+        let file = match (file, fresh) {
+            (Some(f), _) => f.str_const().filter(|f| *f != "*"),
+            // Instance vide : `getProperty` rend le défaut (ou null).
+            (None, true) => return default(),
+            (None, false) => None,
+        };
+        let configured = self
+            .ext
+            .as_ref()
+            .and_then(|ctx| ctx.sums.property(key, file).map(str::to_string));
+        match configured {
+            Some(v) => Some(Val::konst(Const::Str(v))),
+            None => default(),
+        }
+    }
+
+    /// `props.load(…getResourceAsStream("app.properties"))` : l'instance porte
+    /// désormais les clés de ce fichier (`*` : ressource non nommée).
+    fn properties_loaded(&self, c: &Call<'_, 't>, env: &mut Env) {
+        let Some(r) = c.recv_node.filter(|r| self.has_tag(*r, "props", env)) else {
+            return;
+        };
+        let arg = c.args.nodes.first().map(|n| self.text(*n)).unwrap_or("");
+        let name = arg
+            .split('"')
+            .skip(1)
+            .step_by(2)
+            .find(|s| s.ends_with(".properties"))
+            .map(|s| s.rsplit(['/', '\\']).next().unwrap_or(s).to_string())
+            .unwrap_or_else(|| "*".to_string());
+        env.insert(tag("propsfile", self.text(r)), Val::konst(Const::Str(name)));
+    }
+
+    /// `props.setProperty("clé", "valeur")` sur une variable : valeur retenue.
+    fn property_set(&self, c: &Call<'_, 't>, env: &mut Env) {
+        let Some(r) = c.recv_node.filter(|r| r.kind() == "identifier") else {
+            return;
+        };
+        let (key, value) = (c.args.arg(0), c.args.arg(1));
+        if let Some(key) = key.str_const() {
+            env.insert(tag("propval", &format!("{}.{key}", self.text(r))), value);
         }
     }
 

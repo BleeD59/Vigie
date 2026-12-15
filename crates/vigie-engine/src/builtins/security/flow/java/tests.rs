@@ -216,28 +216,83 @@ fn weak_hashes() {
     assert_eq!(found(&code, &WEAK_HASH), 1);
 }
 
+fn props_project(java: &str, resources: &[(&str, &str)]) -> usize {
+    let mut files: Vec<FileInput> = resources
+        .iter()
+        .map(|(path, code)| FileInput {
+            path: (*path).into(),
+            code: (*code).into(),
+        })
+        .collect();
+    files.push(FileInput {
+        path: "src/main/java/T.java".into(),
+        code: java.to_owned(),
+    });
+    let sums = summarize(&files);
+    with_summaries(sums, "src/main/java/T.java", || found(java, &WEAK_HASH))
+}
+
 #[test]
-fn algorithm_read_from_project_properties() {
+fn empty_properties_return_the_default() {
+    // Revue externe, constat 04 : une instance jamais chargée est vide
+    // (java.util.Properties), le fichier du projet ne la concerne pas.
     let java = servlet(
         "java.util.Properties p = new java.util.Properties();\n\
          String alg = p.getProperty(\"hashAlg1\", \"SHA-512\");\n\
          java.security.MessageDigest.getInstance(alg);",
     );
-    // Sans le fichier : la valeur par défaut (sûre).
     assert_eq!(found(&java, &WEAK_HASH), 0);
-    let files = vec![
-        FileInput {
-            path: "src/main/resources/app.properties".into(),
-            code: "# config\nhashAlg1=MD5\n".into(),
-        },
-        FileInput {
-            path: "src/main/java/T.java".into(),
-            code: java.clone(),
-        },
-    ];
-    let sums = summarize(&files);
-    let n = with_summaries(sums, "src/main/java/T.java", || found(&java, &WEAK_HASH));
-    assert_eq!(n, 1);
+    let res = [(
+        "src/main/resources/app.properties",
+        "# config\nhashAlg1=MD5\n",
+    )];
+    assert_eq!(props_project(&java, &res), 0);
+}
+
+#[test]
+fn loaded_properties_use_the_named_resource() {
+    let java = servlet(
+        "java.util.Properties p = new java.util.Properties();\n\
+         p.load(this.getClass().getClassLoader().getResourceAsStream(\"app.properties\"));\n\
+         String alg = p.getProperty(\"hashAlg1\", \"SHA-512\");\n\
+         java.security.MessageDigest.getInstance(alg);",
+    );
+    let app = ("src/main/resources/app.properties", "hashAlg1=MD5\n");
+    let other = (
+        "other/src/main/resources/other.properties",
+        "hashAlg1=SHA-256\n",
+    );
+    assert_eq!(props_project(&java, &[app]), 1);
+    // Un autre fichier ne compte pas, quel que soit l'ordre.
+    assert_eq!(props_project(&java, &[other, app]), 1);
+    assert_eq!(props_project(&java, &[app, other]), 1);
+    assert_eq!(props_project(&java, &[other]), 0);
+}
+
+#[test]
+fn diverging_modules_give_an_unknown_value() {
+    // Deux modules, même nom de ressource, valeurs différentes : inconnu, donc
+    // le défaut constant, quel que soit l'ordre des fichiers.
+    let java = servlet(
+        "java.util.Properties p = new java.util.Properties();\n\
+         p.load(new java.io.FileInputStream(\"conf/app.properties\"));\n\
+         String alg = p.getProperty(\"hashAlg1\", \"SHA-512\");\n\
+         java.security.MessageDigest.getInstance(alg);",
+    );
+    let a = ("a/conf/app.properties", "hashAlg1=MD5\n");
+    let b = ("b/conf/app.properties", "hashAlg1=SHA-512\n");
+    assert_eq!(props_project(&java, &[a, b]), 0);
+    assert_eq!(props_project(&java, &[b, a]), 0);
+}
+
+#[test]
+fn set_property_overrides_the_file() {
+    let java = servlet(
+        "java.util.Properties p = new java.util.Properties();\n\
+         p.setProperty(\"hashAlg1\", \"MD5\");\n\
+         java.security.MessageDigest.getInstance(p.getProperty(\"hashAlg1\", \"SHA-512\"));",
+    );
+    assert_eq!(found(&java, &WEAK_HASH), 1);
 }
 
 #[test]
