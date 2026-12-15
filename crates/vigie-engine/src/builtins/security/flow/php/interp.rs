@@ -222,6 +222,9 @@ pub(in crate::builtins::security::flow) fn analyze(
             }
             it.run_function(*f, Env::new());
         }
+        if it.exhausted() {
+            crate::builtins::security::flow::summary::mark_truncated();
+        }
         found.extend(it.found);
     }
     found.sort();

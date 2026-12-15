@@ -173,7 +173,9 @@ fn outdated_check(
     };
 
     let mut issues = Vec::new();
-    let mut checked = 0;
+    // Comptes distincts : comparées (version connue des deux côtés), absentes
+    // du registre (paquet privé, chemin local), versions non comparables.
+    let (mut compared, mut absent, mut incomparable) = (0usize, 0usize, 0usize);
     let mut uncovered: std::collections::BTreeMap<&str, usize> = Default::default();
     // Fichiers des dépendances non comparées : s'ils sont tous exclus par
     // `.vigieignore` (jeux de test), le contrôle est complet (`IgnoreFile::settle`).
@@ -184,11 +186,13 @@ fn outdated_check(
             uncovered_files.insert(dep.source.clone());
             continue;
         }
-        checked += 1;
         let latest = match index.latest(&dep.ecosystem, &dep.name) {
             Ok(Some(latest)) => latest,
             // Paquet absent du registre (privé, chemin local) : rien à comparer.
-            Ok(None) => continue,
+            Ok(None) => {
+                absent += 1;
+                continue;
+            }
             Err(e) => {
                 return (
                     report(CheckStatus::Degraded, format!("index illisible : {e}")),
@@ -196,8 +200,13 @@ fn outdated_check(
                 );
             }
         };
-        if version::compare(&dep.ecosystem, &dep.version, &latest) == Some(std::cmp::Ordering::Less)
-        {
+        let order = version::compare(&dep.ecosystem, &dep.version, &latest);
+        if order.is_none() {
+            incomparable += 1;
+            continue;
+        }
+        compared += 1;
+        if order == Some(std::cmp::Ordering::Less) {
             issues.push((
                 dep.source.clone(),
                 Issue {
@@ -215,13 +224,17 @@ fn outdated_check(
         }
     }
     let stale = if *stale { " ; bases anciennes" } else { "" };
+    let mut counts = format!("{compared} dépendance(s) directe(s) comparée(s)");
+    if absent > 0 {
+        counts.push_str(&format!(", {absent} absente(s) du registre"));
+    }
+    if incomparable > 0 {
+        counts.push_str(&format!(", {incomparable} version(s) non comparable(s)"));
+    }
     let check = if uncovered.is_empty() {
         report(
             CheckStatus::Done,
-            format!(
-                "{checked} dépendance(s) directe(s) comparée(s), {} en retard{stale}",
-                issues.len()
-            ),
+            format!("{counts}, {} en retard{stale}", issues.len()),
         )
     } else {
         let missing: Vec<String> = uncovered
@@ -231,7 +244,7 @@ fn outdated_check(
         report(
             CheckStatus::Degraded,
             format!(
-                "{checked} dépendance(s) comparée(s) ; dernières versions inconnues des bases pour : {}{stale}",
+                "{counts} ; dernières versions inconnues des bases pour : {}{stale}",
                 missing.join(", ")
             ),
         )

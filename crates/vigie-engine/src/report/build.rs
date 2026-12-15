@@ -140,6 +140,8 @@ fn incomplete_phases(checks: &[CheckReport]) -> Option<Vec<Phase>> {
             Phase::Dast
         } else if id.starts_with("llm-") {
             Phase::Llm
+        } else if id == "flow-budget" {
+            Phase::Sast
         } else if id == "vigieignore" {
             continue;
         } else {

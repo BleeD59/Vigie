@@ -276,6 +276,9 @@ pub(in crate::builtins::security::flow) fn analyze(
             let env = it.entry_env(*f);
             it.run_function(*f, env);
         }
+        if it.exhausted() {
+            crate::builtins::security::flow::summary::mark_truncated();
+        }
         found.extend(it.found);
     }
     found.sort();

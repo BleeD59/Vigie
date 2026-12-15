@@ -261,7 +261,7 @@ pub fn analyze_project(request: Request<'_>, phase: &SharedPhase) -> Result<Anal
             progress.record(path, issues, files_started.elapsed());
         }
     };
-    let mut response = runtime().block_on(vigie_engine::analyze_with_progress(
+    let mut response = runtime()?.block_on(vigie_engine::analyze_with_progress(
         &engine_request,
         &config,
         &on_file,
@@ -393,15 +393,28 @@ fn set_phase(phase: &SharedPhase, value: Phase) {
 
 /// Le moteur est asynchrone et utilise `block_in_place` : il lui faut un runtime
 /// Tokio multi-thread, créé une fois pour toutes.
-fn runtime() -> &'static tokio::runtime::Runtime {
+/// Une création qui échoue renvoie une erreur (pas de panique) et pourra être
+/// retentée à l'analyse suivante.
+fn runtime() -> Result<&'static tokio::runtime::Runtime, String> {
     static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
-    RUNTIME.get_or_init(|| {
+    runtime_in(&RUNTIME, || {
         tokio::runtime::Builder::new_multi_thread()
             .enable_all()
             .thread_name("vigie-engine")
             .build()
-            .expect("runtime Tokio du moteur")
     })
+}
+
+fn runtime_in(
+    cell: &'static OnceLock<tokio::runtime::Runtime>,
+    build: impl FnOnce() -> std::io::Result<tokio::runtime::Runtime>,
+) -> Result<&'static tokio::runtime::Runtime, String> {
+    if let Some(rt) = cell.get() {
+        return Ok(rt);
+    }
+    let rt =
+        build().map_err(|e| format!("démarrage du moteur impossible (runtime Tokio) : {e}"))?;
+    Ok(cell.get_or_init(|| rt))
 }
 
 /// Extrait affichable d'un fichier.

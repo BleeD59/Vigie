@@ -277,16 +277,79 @@ fn in_any_range(line: usize, ranges: &[(usize, usize)]) -> bool {
     ranges.iter().any(|&(a, b)| line >= a && line <= b)
 }
 
-/// Plage `#[cfg(test)]` dans un attribut : `cfg(...)` contenant le mot `test`
-/// (couvre `cfg(test)` et `cfg(all(test, …))`).
-static CFG_TEST: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"cfg\s*\(.*\btest\b").unwrap());
 /// Attribut de test sur une fonction : `#[test]`, `#[tokio::test]`, `#[…::test]`.
 static TEST_ATTR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^#!?\[\s*(?:\w+\s*::\s*)*test\s*\]$").unwrap());
 
 fn is_test_attribute(text: &str) -> bool {
     let t = text.trim();
-    CFG_TEST.is_match(t) || TEST_ATTR.is_match(t)
+    TEST_ATTR.is_match(t) || cfg_only_in_tests(t)
+}
+
+/// `#[cfg(…)]` dont la condition est forcément fausse hors compilation de
+/// test : `cfg(test)`, `cfg(all(test, …))`, mais pas `cfg(not(test))` ni
+/// `cfg(any(test, feature = "x"))`. Évaluation à trois valeurs avec
+/// `test = faux` et toute autre option inconnue.
+fn cfg_only_in_tests(attr: &str) -> bool {
+    let Some(inner) = attr
+        .trim_start_matches("#!")
+        .trim_start_matches('#')
+        .trim()
+        .strip_prefix('[')
+        .and_then(|r| r.strip_suffix(']'))
+        .map(str::trim)
+        .and_then(|r| r.strip_prefix("cfg"))
+        .map(str::trim_start)
+        .and_then(|r| r.strip_prefix('('))
+        .and_then(|r| r.strip_suffix(')'))
+    else {
+        return false;
+    };
+    eval_cfg(inner.trim()) == Some(false)
+}
+
+/// Valeur d'un prédicat `cfg` hors test : `Some(false)` forcément faux,
+/// `Some(true)` forcément vrai, `None` inconnu.
+fn eval_cfg(pred: &str) -> Option<bool> {
+    let pred = pred.trim();
+    if pred == "test" {
+        return Some(false);
+    }
+    let (op, args) = match pred.split_once('(') {
+        Some((op, rest)) if rest.ends_with(')') => (op.trim(), &rest[..rest.len() - 1]),
+        _ => return None,
+    };
+    let values: Vec<Option<bool>> = split_cfg_args(args).into_iter().map(eval_cfg).collect();
+    match op {
+        "not" if values.len() == 1 => values[0].map(|v| !v),
+        "all" if values.contains(&Some(false)) => Some(false),
+        "all" if values.iter().all(|v| *v == Some(true)) => Some(true),
+        "any" if values.contains(&Some(true)) => Some(true),
+        "any" if values.iter().all(|v| *v == Some(false)) => Some(false),
+        _ => None,
+    }
+}
+
+/// Arguments de premier niveau d'un prédicat, séparés par des virgules.
+fn split_cfg_args(args: &str) -> Vec<&str> {
+    let (mut out, mut depth, mut start, mut quoted) = (Vec::new(), 0usize, 0, false);
+    for (i, ch) in args.char_indices() {
+        match ch {
+            '"' => quoted = !quoted,
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => depth = depth.saturating_sub(1),
+            ',' if !quoted && depth == 0 => {
+                out.push(&args[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    let last = args[start..].trim();
+    if !last.is_empty() {
+        out.push(last);
+    }
+    out
 }
 
 /// Lignes (1-based, inclusives) couvertes par un module `#[cfg(test)]` ou une

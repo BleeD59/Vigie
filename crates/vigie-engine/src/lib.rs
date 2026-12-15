@@ -226,30 +226,48 @@ fn run(
     let deadline = (!config.no_time_budget).then(|| Instant::now() + ANALYZE_BUDGET);
     let over_budget = || deadline.is_some_and(|deadline| Instant::now() >= deadline);
 
-    let (per_file, cross) = tokio::task::block_in_place(|| {
+    let (per_file, cross, skipped, truncated) = tokio::task::block_in_place(|| {
         // Résumés des fonctions Python : suivi des données d'un fichier à l'autre.
         // Les résumés ne prennent que la moitié du budget : au-delà, les
         // fichiers restants ne sont pas résumés (suivi entre fichiers partiel)
         // mais restent analysés.
         let half = deadline.map(|d| d - ANALYZE_BUDGET / 2);
         let py = builtins::security::flow::summarize_until(&req.files, half);
-        let computed: Vec<(Symbols, Vec<Issue>)> = req
+        // `None` : fichier non entamé (budget dépassé). Distinct d'un fichier
+        // analysé sans constat, pour compter exactement les fichiers sautés.
+        let computed: Vec<Option<(Symbols, Vec<Issue>, bool)>> = req
             .files
             .par_iter()
             .map(|f| {
                 // Budget dépassé : on n'entame plus de nouveau fichier, mais on
                 // ne coupe pas ceux déjà en cours sur les autres threads.
                 if over_budget() {
-                    return (None, Vec::new());
+                    return None;
                 }
-                builtins::security::flow::with_summaries(py.clone(), &f.path, || {
-                    analyze_file(f, compiled.as_ref(), config, on_file)
-                })
+                Some(builtins::security::flow::with_summaries(
+                    py.clone(),
+                    &f.path,
+                    || {
+                        builtins::security::flow::take_truncated();
+                        let (symbols, issues) = analyze_file(f, compiled.as_ref(), config, on_file);
+                        (symbols, issues, builtins::security::flow::take_truncated())
+                    },
+                ))
             })
             .collect();
-        let (symbols, per_file): (Vec<Symbols>, Vec<Vec<Issue>>) = computed.into_iter().unzip();
+        let skipped = computed.iter().filter(|c| c.is_none()).count();
+        let truncated: Vec<String> = computed
+            .iter()
+            .zip(&req.files)
+            .filter(|(c, _)| c.as_ref().is_some_and(|c| c.2))
+            .map(|(_, f)| f.path.clone())
+            .collect();
+        let (symbols, per_file): (Vec<Symbols>, Vec<Vec<Issue>>) = computed
+            .into_iter()
+            .map(|c| c.map(|(s, i, _)| (s, i)).unwrap_or_default())
+            .unzip();
         let cross = semantic::analyze(&req.files, symbols, config);
-        (per_file, cross)
+        (per_file, cross, skipped, truncated)
     });
 
     let mut collected = Collected {
@@ -258,19 +276,39 @@ fn run(
         extra_files: Vec::new(),
         checks: Vec::new(),
     };
-    if over_budget() {
-        let skipped = collected.per_file.iter().filter(|i| i.is_empty()).count();
+    if skipped > 0 || over_budget() {
+        // Budget dépassé sans fichier sauté : tous les fichiers sont analysés,
+        // mais les résumés entre fichiers ont pu être tronqués.
+        let what = if skipped > 0 {
+            format!("{skipped} fichier(s) non analysé(s)")
+        } else {
+            "tous les fichiers analysés, suivi entre fichiers possiblement incomplet".to_owned()
+        };
         collected.checks.push(CheckReport::new(
             "time-budget",
             "Analyse de tous les fichiers",
             CheckStatus::Degraded,
             format!(
-                "budget de {}s dépassé sur {} fichiers : rapport partiel (jusqu'à {skipped} \
-                 fichiers non analysés)",
+                "budget de {}s dépassé sur {} fichiers : rapport partiel ({what})",
                 ANALYZE_BUDGET.as_secs(),
                 req.files.len()
             ),
         ));
+    }
+    if !truncated.is_empty() {
+        collected.checks.push(
+            CheckReport::new(
+                "flow-budget",
+                "Analyse de flux complète",
+                CheckStatus::Degraded,
+                format!(
+                    "analyse de flux arrêtée avant la fin (budget d'étapes) dans {} fichier(s) : \
+                     constats d'injection possiblement manquants",
+                    truncated.len()
+                ),
+            )
+            .with_paths(truncated),
+        );
     }
     collected.manifests();
     collected.project_audits(config, advisories);

@@ -182,6 +182,21 @@ fn outdated_direct_dependency_is_reported_with_the_latest_version() {
     );
     assert!(matches!(found[0].1.severity, Severity::Info));
 
+    assert!(
+        outdated
+            .detail
+            .starts_with("1 dépendance(s) directe(s) comparée(s), 1 en retard")
+    );
+
+    // Paquet absent du registre : compté à part, pas comme comparé.
+    let source = AdvisorySource::Local(bases_with_latest("absent", now, "react\t19.0.0\n"));
+    let out = audit(Some(&root), &[], &source, 7, now);
+    let detail = &check(&out, CHECK_OUTDATED).detail;
+    assert!(
+        detail.starts_with("0 dépendance(s) directe(s) comparée(s), 1 absente(s) du registre"),
+        "{detail}"
+    );
+
     // À jour : aucun constat.
     let source = AdvisorySource::Local(bases_with_latest("new", now, "lodash\t4.17.15\n"));
     let out = audit(Some(&root), &[], &source, 7, now);

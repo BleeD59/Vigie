@@ -217,3 +217,44 @@ mod tests {
         assert!(v.hits(SQL));
     }
 }
+
+/// Fusion d'environnements de branches vivantes, commune aux six langages :
+/// chaque nom de l'union est joint une seule fois ; un nom absent d'une
+/// branche y vaut `CLEAN`.
+pub fn merge_envs<S: std::hash::BuildHasher>(
+    envs: Vec<std::collections::HashMap<String, Val, S>>,
+) -> Option<std::collections::HashMap<String, Val, S>> {
+    let mut it = envs.into_iter();
+    let mut acc = it.next()?;
+    for mut env in it {
+        for (k, a) in acc.iter_mut() {
+            let b = env.remove(k).unwrap_or(CLEAN);
+            *a = join(a, &b);
+        }
+        for (k, b) in env {
+            let v = join(&CLEAN, &b);
+            acc.insert(k, v);
+        }
+    }
+    Some(acc)
+}
+
+#[cfg(test)]
+mod merge_tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn merge_joins_each_name_once_and_is_idempotent() {
+        let a: HashMap<String, Val> = (0..100)
+            .map(|i| (format!("v{i}"), Val::Taint(SQL)))
+            .collect();
+        let mut b = a.clone();
+        b.insert("seul".into(), Val::Taint(CMD));
+        let m = merge_envs(vec![a.clone(), b]).unwrap();
+        assert_eq!(m.len(), 101);
+        assert_eq!(m["seul"], join(&CLEAN, &Val::Taint(CMD)));
+        let same = merge_envs(vec![a.clone(), a.clone()]).unwrap();
+        assert_eq!(same, a);
+    }
+}
