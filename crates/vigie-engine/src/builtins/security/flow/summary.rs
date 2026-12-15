@@ -10,7 +10,7 @@
 //! (« le résultat porte la souillure des arguments »).
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
@@ -60,8 +60,8 @@ pub struct Summaries {
     id: u64,
     by_name: HashMap<String, Vec<(String, Summary)>>,
     /// Valeurs des fichiers `.properties` du projet (configuration lue par
-    /// `getProperty`).
-    props: HashMap<String, String>,
+    /// `getProperty`) : clé → (nom du fichier, valeur), un couple par fichier.
+    props: HashMap<String, Vec<(String, String)>>,
 }
 
 /// Noms de méthodes partagés avec la bibliothèque standard et les frameworks
@@ -181,8 +181,19 @@ impl Summaries {
     }
 
     /// Valeur d'une clé des fichiers `.properties` du projet.
-    pub(super) fn property(&self, key: &str) -> Option<&str> {
-        self.props.get(key).map(String::as_str)
+    /// Valeur d'une clé dans les fichiers `.properties` nommés `file` (tous si
+    /// `None`). Connue seulement si tous ces fichiers s'accordent : deux modules
+    /// aux valeurs différentes donnent une valeur inconnue, quel que soit
+    /// l'ordre des fichiers.
+    pub(super) fn property(&self, key: &str, file: Option<&str>) -> Option<&str> {
+        let mut values = self
+            .props
+            .get(key)?
+            .iter()
+            .filter(|(name, _)| file.is_none_or(|f| name == f))
+            .map(|(_, v)| v.as_str());
+        let first = values.next()?;
+        values.all(|v| v == first).then_some(first)
     }
 
     /// Résumé d'un appel (`lang` : `py` ou `js`) : `full` est le nom tel qu'écrit (`helpers.m.f`,
@@ -290,16 +301,23 @@ pub fn summarize_until(files: &[FileInput], deadline: Option<Instant>) -> Option
 }
 
 /// Clés et valeurs des fichiers `.properties` (`clé=valeur`, `clé: valeur`).
-fn properties(files: &[FileInput]) -> HashMap<String, String> {
-    let mut out = HashMap::new();
+fn properties(files: &[FileInput]) -> HashMap<String, Vec<(String, String)>> {
+    let mut out: HashMap<String, Vec<(String, String)>> = HashMap::new();
     for f in files.iter().filter(|f| f.path.ends_with(".properties")) {
+        let name = f.path.rsplit(['/', '\\']).next().unwrap_or(&f.path);
+        let mut seen = HashSet::new();
         for line in f.code.lines().map(str::trim) {
             if line.is_empty() || line.starts_with('#') || line.starts_with('!') {
                 continue;
             }
             if let Some((k, v)) = line.split_once(['=', ':']) {
-                out.entry(k.trim().to_string())
-                    .or_insert_with(|| v.trim().to_string());
+                let k = k.trim();
+                // Dans un même fichier, la première définition l'emporte.
+                if seen.insert(k.to_string()) {
+                    out.entry(k.to_string())
+                        .or_default()
+                        .push((name.to_string(), v.trim().to_string()));
+                }
             }
         }
     }

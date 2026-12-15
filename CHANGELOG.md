@@ -36,6 +36,10 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   positif échoue, même à score arrondi égal), référence obligatoire, contrôle que chaque
   cas attendu a un fichier unique, précision globale et catégories sans discrimination
   (`codeinj` en Python) affichées à part. Le script a ses propres tests.
+- Java : `Properties.getProperty` suit l'état de l'instance. Une instance créée et jamais
+  chargée rend la valeur par défaut ; `load(…"app.properties")` lit ce fichier précis ;
+  `setProperty` est pris en compte ; deux modules aux valeurs différentes donnent une
+  valeur inconnue, quel que soit l'ordre des fichiers. Benchmark Java toujours à 100.
 
 ## [0.1.0-beta.9] — 2026-12-15
 
