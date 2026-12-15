@@ -72,36 +72,43 @@ fn flag(node: Node, out: &mut Vec<Issue>) {
     });
 }
 
-fn visit(node: Node, in_loop: bool, code: &str, out: &mut Vec<Issue>) {
-    let kind = node.kind();
-    if in_loop {
-        if kind == "await_expression" {
-            flag(node, out);
-        } else if matches!(
-            kind,
-            "call_expression" | "call" | "function_call_expression" | "member_call_expression"
-        ) {
-            let text = node.utf8_text(code.as_bytes()).unwrap_or("");
-            if IO_CALL.is_match(text) {
-                flag(node, out);
-            }
+/// Attente ou appel d'entrée-sortie (réseau, disque, base).
+fn is_io(node: Node, code: &str) -> bool {
+    match node.kind() {
+        "await_expression" => true,
+        "call_expression" | "call" | "function_call_expression" | "member_call_expression" => {
+            IO_CALL.is_match(node.utf8_text(code.as_bytes()).unwrap_or(""))
         }
+        _ => false,
     }
+}
+
+/// Un enfant est dans une boucle s'il en est le corps ; jamais dans une
+/// fonction imbriquée.
+fn child_in_loop(kind: &str, field: Option<&str>, in_loop: bool) -> bool {
+    if is_fn(kind) {
+        false
+    } else if is_loop(kind) {
+        field == Some("body")
+    } else {
+        in_loop
+    }
+}
+
+fn visit(node: Node, in_loop: bool, code: &str, out: &mut Vec<Issue>) {
+    if in_loop && is_io(node, code) {
+        flag(node, out);
+    }
+    let kind = node.kind();
     let mut cursor = node.walk();
-    if cursor.goto_first_child() {
-        loop {
-            let child = cursor.node();
-            let child_in_loop = if is_fn(kind) {
-                false
-            } else if is_loop(kind) {
-                cursor.field_name() == Some("body")
-            } else {
-                in_loop
-            };
-            visit(child, child_in_loop, code, out);
-            if !cursor.goto_next_sibling() {
-                break;
-            }
+    if !cursor.goto_first_child() {
+        return;
+    }
+    loop {
+        let inside = child_in_loop(kind, cursor.field_name(), in_loop);
+        visit(cursor.node(), inside, code, out);
+        if !cursor.goto_next_sibling() {
+            break;
         }
     }
 }

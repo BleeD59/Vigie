@@ -64,49 +64,56 @@ fn flag(node: Node, msg: &str, out: &mut Vec<Issue>) {
     });
 }
 
+/// Message pour une recherche linéaire, si l'appel en est une.
+fn linear_search(text: &str) -> Option<&'static str> {
+    if text.contains(".includes(") || text.contains(".indexOf(") {
+        Some("Recherche linéaire dans une boucle (.includes/.indexOf, O(n²)) — utilise un Set")
+    } else if text.starts_with("in_array(") || text.starts_with("array_search(") {
+        Some(
+            "Recherche linéaire dans une boucle (in_array/array_search, O(n²)) — indexe le \
+             tableau une fois (array_flip) et teste avec isset()",
+        )
+    } else {
+        None
+    }
+}
+
+fn is_call(kind: &str) -> bool {
+    matches!(
+        kind,
+        "call_expression" | "call" | "function_call_expression" | "member_call_expression"
+    )
+}
+
+/// Profondeur de boucle d'un enfant : remise à zéro dans une fonction,
+/// augmentée dans le corps d'une boucle.
+fn child_depth(kind: &str, field: Option<&str>, depth: usize) -> usize {
+    if is_fn(kind) {
+        0
+    } else if is_loop(kind) && field == Some("body") {
+        depth + 1
+    } else {
+        depth
+    }
+}
+
 fn visit(node: Node, depth: usize, code: &str, out: &mut Vec<Issue>) {
     let kind = node.kind();
-    if depth >= 1
-        && matches!(
-            kind,
-            "call_expression" | "call" | "function_call_expression" | "member_call_expression"
-        )
-    {
+    if depth >= 1 && is_call(kind) {
         let text = node.utf8_text(code.as_bytes()).unwrap_or("");
-        if text.contains(".includes(") || text.contains(".indexOf(") {
-            flag(
-                node,
-                "Recherche linéaire dans une boucle (.includes/.indexOf, O(n²)) — utilise un Set",
-                out,
-            );
-        } else if text.starts_with("in_array(") || text.starts_with("array_search(") {
-            flag(
-                node,
-                "Recherche linéaire dans une boucle (in_array/array_search, O(n²)) — indexe le \
-                    tableau une fois (array_flip) et teste avec isset()",
-                out,
-            );
+        if let Some(msg) = linear_search(text) {
+            flag(node, msg, out);
         }
     }
     let mut cursor = node.walk();
-    if cursor.goto_first_child() {
-        loop {
-            let child = cursor.node();
-            let child_depth = if is_fn(kind) {
-                0
-            } else if is_loop(kind) {
-                if cursor.field_name() == Some("body") {
-                    depth + 1
-                } else {
-                    depth
-                }
-            } else {
-                depth
-            };
-            visit(child, child_depth, code, out);
-            if !cursor.goto_next_sibling() {
-                break;
-            }
+    if !cursor.goto_first_child() {
+        return;
+    }
+    loop {
+        let depth = child_depth(kind, cursor.field_name(), depth);
+        visit(cursor.node(), depth, code, out);
+        if !cursor.goto_next_sibling() {
+            break;
         }
     }
 }

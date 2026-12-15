@@ -7,6 +7,14 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Modifié
+- Dette de structure du moteur, de la CLI et du PDF réduite : 14 fonctions trop longues,
+  trop complexes ou à trop de paramètres découpées (secrets, inventaire des
+  dépendances, test IDOR, analyseur des règles `.herald`, routage des analyseurs,
+  CVSS, complexité cyclomatique, mise en page PDF, boucles, paramètres inutilisés,
+  fichiers de test, phases, sortie de la CLI). Comportement identique sur 6 projets
+  réels ; auto-audit qualité 97 → 98.
+
 ### Corrigé
 - Bureau : la note globale et la note qualité comptaient seulement les fichiers ayant un
   constat (le code des autres est libéré après l'analyse), d'où 91 au lieu de 97 et

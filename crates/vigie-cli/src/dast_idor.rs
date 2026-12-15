@@ -90,37 +90,42 @@ fn issue(rule: &str, message: String) -> Issue {
     }
 }
 
-pub fn run(plan_text: &str, target: &Target) -> Outcome {
-    let skipped = |d: String| Outcome {
+fn skipped(detail: String) -> Outcome {
+    Outcome {
         issues: Vec::new(),
         check: CheckReport::new(
             CHECK,
             LABEL,
             CheckStatus::Skipped,
-            format!("contrôle non effectué : {d}"),
+            format!("contrôle non effectué : {detail}"),
         ),
-    };
-    let plan: Plan = match toml::from_str(plan_text) {
-        Ok(p) => p,
-        Err(e) => return skipped(format!("fichier IDOR invalide : {e}")),
-    };
+    }
+}
+
+/// Plan lu et vérifié : au moins deux utilisateurs, ressources sur la cible
+/// autorisée et à un propriétaire connu.
+fn checked_plan(plan_text: &str, target: &Target) -> Result<Plan, String> {
+    let plan: Plan =
+        toml::from_str(plan_text).map_err(|e| format!("fichier IDOR invalide : {e}"))?;
     if plan.users.len() < 2 {
-        return skipped("au moins deux utilisateurs sont nécessaires".into());
+        return Err("au moins deux utilisateurs sont nécessaires".into());
     }
     for r in &plan.resources {
-        let same_origin = r
-            .url
-            .to_ascii_lowercase()
-            .starts_with(&format!("{}/", target.origin))
+        let url = r.url.to_ascii_lowercase();
+        let same_origin = url.starts_with(&format!("{}/", target.origin))
             || r.url.eq_ignore_ascii_case(&target.origin);
         if !same_origin {
-            return skipped(format!("ressource hors de la cible autorisée : {}", r.url));
+            return Err(format!("ressource hors de la cible autorisée : {}", r.url));
         }
         if !plan.users.iter().any(|u| u.name == r.owner) {
-            return skipped(format!("propriétaire inconnu : {}", r.owner));
+            return Err(format!("propriétaire inconnu : {}", r.owner));
         }
     }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    Ok(plan)
+}
+
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(15)))
         .http_status_as_error(false)
         .max_redirects(0)
@@ -135,27 +140,59 @@ pub fn run(plan_text: &str, target: &Target) -> Outcome {
                 .build(),
         )
         .build()
-        .into();
-    let mut issues = Vec::new();
-    let mut errors = Vec::new();
-    let mut tested = 0;
-    for r in &plan.resources {
+        .into()
+}
+
+/// Constat quand `name` (ou l'accès anonyme, sans en-têtes) lit la ressource
+/// du propriétaire.
+fn leak(name: &str, anonymous: bool, owner: &str, url: &str) -> Issue {
+    if anonymous {
+        return issue(
+            "dast-unauthenticated-access",
+            format!(
+                "Ressource de « {owner} » lisible sans authentification ({url}) — imposez \
+                 l'authentification et vérifiez le propriétaire côté serveur"
+            ),
+        );
+    }
+    issue(
+        "dast-idor",
+        format!(
+            "IDOR : « {name} » lit la ressource de « {owner} » ({url}) — vérifiez que l'objet \
+             appartient à l'utilisateur authentifié [OWASP A01:2025, ASVS V8.2.2]"
+        ),
+    )
+}
+
+/// Résultats accumulés du test.
+#[derive(Default)]
+struct Probe {
+    issues: Vec<(String, Issue)>,
+    errors: Vec<String>,
+    tested: usize,
+}
+
+impl Probe {
+    /// Une ressource : réponse de référence du propriétaire, puis chaque autre
+    /// utilisateur et l'accès anonyme.
+    fn resource(&mut self, agent: &ureq::Agent, plan: &Plan, r: &Resource) {
         // Propriétaire vérifié à la lecture du plan : jamais absent ici.
         let Some(owner) = plan.users.iter().find(|u| u.name == r.owner) else {
-            continue;
+            return;
         };
-        let reference = match fetch(&agent, &r.url, &owner.headers) {
+        let reference = match fetch(agent, &r.url, &owner.headers) {
             Ok((200, body)) if !body.is_empty() => body,
             Ok((status, _)) => {
-                errors.push(format!("{} : le propriétaire obtient HTTP {status}", r.url));
-                continue;
+                self.errors
+                    .push(format!("{} : le propriétaire obtient HTTP {status}", r.url));
+                return;
             }
             Err(e) => {
-                errors.push(format!("{} : {e}", r.url));
-                continue;
+                self.errors.push(format!("{} : {e}", r.url));
+                return;
             }
         };
-        tested += 1;
+        self.tested += 1;
         let anonymous = BTreeMap::new();
         let others = plan
             .users
@@ -164,51 +201,44 @@ pub fn run(plan_text: &str, target: &Target) -> Outcome {
             .map(|u| (u.name.as_str(), &u.headers))
             .chain([("(sans authentification)", &anonymous)]);
         for (name, headers) in others {
-            match fetch(&agent, &r.url, headers) {
+            match fetch(agent, &r.url, headers) {
                 Ok((200, body)) if body == reference => {
-                    let (rule, msg) = if headers.is_empty() {
-                        (
-                            "dast-unauthenticated-access",
-                            format!(
-                                "Ressource de « {} » lisible sans authentification ({}) — \
-                                    imposez l'authentification et vérifiez le propriétaire côté \
-                                    serveur",
-                                owner.name, r.url
-                            ),
-                        )
-                    } else {
-                        (
-                            "dast-idor",
-                            format!(
-                                "IDOR : « {name} » lit la ressource de « {} » ({}) — vérifiez \
-                                    que l'objet appartient à l'utilisateur authentifié [OWASP \
-                                    A01:2025, ASVS V8.2.2]",
-                                owner.name, r.url
-                            ),
-                        )
-                    };
-                    issues.push((r.url.clone(), issue(rule, msg)));
+                    let found = leak(name, headers.is_empty(), &owner.name, &r.url);
+                    self.issues.push((r.url.clone(), found));
                 }
                 Ok(_) => {}
-                Err(e) => errors.push(format!("{} ({name}) : {e}", r.url)),
+                Err(e) => self.errors.push(format!("{} ({name}) : {e}", r.url)),
             }
         }
     }
-    let status = if errors.is_empty() {
+}
+
+pub fn run(plan_text: &str, target: &Target) -> Outcome {
+    let plan = match checked_plan(plan_text, target) {
+        Ok(plan) => plan,
+        Err(detail) => return skipped(detail),
+    };
+    let agent = agent();
+    let mut probe = Probe::default();
+    for r in &plan.resources {
+        probe.resource(&agent, &plan, r);
+    }
+    let status = if probe.errors.is_empty() {
         CheckStatus::Done
     } else {
         CheckStatus::Degraded
     };
     let mut detail = format!(
-        "{tested}/{} ressource(s) testée(s) en GET, {} utilisateur(s) + accès anonyme ; écriture non testée",
+        "{}/{} ressource(s) testée(s) en GET, {} utilisateur(s) + accès anonyme ; écriture non testée",
+        probe.tested,
         plan.resources.len(),
         plan.users.len()
     );
-    if !errors.is_empty() {
-        detail.push_str(&format!(" ; erreurs : {}", errors.join(", ")));
+    if !probe.errors.is_empty() {
+        detail.push_str(&format!(" ; erreurs : {}", probe.errors.join(", ")));
     }
     Outcome {
-        issues,
+        issues: probe.issues,
         check: CheckReport::new(CHECK, LABEL, status, detail),
     }
 }

@@ -16,141 +16,143 @@ pub fn parse_rule(src: &str) -> Result<RuleDef, String> {
         other => return Err(format!("expected 'rule', got '{other}'")),
     }
     let id = p.ident()?;
+    let mut body = Body::default();
     p.ws();
     // `[cat/sev]` is optional — it may instead live in a `meta { … }` block.
-    let mut category: Option<crate::category::Category> = None;
-    let mut severity: Option<crate::types::Severity> = None;
     if p.peek() == Some('[') {
         p.consume('[')?;
-        category = Some(parse_category(&p.ident()?)?);
+        body.category = Some(parse_category(&p.ident()?)?);
         p.ws();
         p.consume('/')?;
-        severity = Some(parse_severity(&p.ident()?)?);
+        body.severity = Some(parse_severity(&p.ident()?)?);
         p.ws();
         p.consume(']')?;
     }
     p.ws();
     p.consume('{')?;
-
-    let mut message = String::new();
-    let mut dedupe = Dedupe::None;
-    let mut shared: Option<Pred> = None;
-    let mut variants: Vec<Variant> = Vec::new();
-    let mut metric_key: Option<String> = None;
-    let mut analyzer_key: Option<String> = None;
-    let mut th_default: Option<usize> = None;
-    let mut th_per_lang: Vec<(Language, usize)> = Vec::new();
-    let mut examples: Vec<Example> = Vec::new();
-    let mut context: Option<Engine> = None;
-
     loop {
         p.ws();
         if p.eat('}') {
             break;
         }
         let kw = p.ident()?;
-        match kw.as_str() {
-            "message" => message = p.string()?,
-            "dedupe" => {
-                dedupe = match p.ident()?.as_str() {
-                    "line" => Dedupe::Line,
-                    "linecol" => Dedupe::LineCol,
-                    "none" => Dedupe::None,
-                    other => return Err(format!("unknown dedupe '{other}'")),
-                }
-            }
-            // legacy precise form
-            "where" => shared = Some(p.predicate()?),
-            "lang" => variants.push(p.lang_block(&id)?),
-            "metric" => metric_key = Some(p.ident()?),
-            "builtin" => analyzer_key = Some(p.ident()?),
-            "threshold" => p.threshold(&mut th_default, &mut th_per_lang)?,
-            // meta block: type / severity / message
-            "meta" => p.meta_block(&mut category, &mut severity, &mut message)?,
-            // match: either a block `match { <lang>: forme … }` or one line `match <langs>: forme`
-            "match" | "find" => {
-                p.ws();
-                if p.peek() == Some('{') {
-                    variants.extend(p.match_block(&id)?);
-                } else {
-                    variants.push(p.find_block(&id)?);
-                }
-            }
-            "when" => shared = Some(p.predicate()?),
-            "measure" => {
-                let (key, default, per_lang) = p.measure()?;
-                metric_key = Some(key);
-                th_default = Some(default);
-                th_per_lang = per_lang;
-            }
-            "use" => analyzer_key = Some(p.ident()?),
-            // context rules: match the file path / git branch / commit message
-            "path" => context = Some(p.context_rule(super::model::Target::Path)?),
-            "branch" => context = Some(p.context_rule(super::model::Target::Branch)?),
-            "commit" => context = Some(p.context_rule(super::model::Target::Commit)?),
-            // tests block (new) / examples block (legacy) — same semantics
-            "tests" => examples = p.tests_block()?,
-            "examples" => examples = p.examples_block()?,
-            other => return Err(format!("unexpected directive '{other}' in rule '{id}'")),
-        }
+        body.directive(&mut p, &kw, &id)?;
     }
-
-    let engine = match context {
-        Some(ctx) => ctx,
-        None => build_engine(
-            &id,
-            metric_key,
-            analyzer_key,
-            th_default,
-            th_per_lang,
-            shared,
-            variants,
-            &message,
-        )?,
-    };
-
-    let category =
-        category.ok_or_else(|| format!("rule '{id}' has no category ([cat/sev] or meta.type)"))?;
-    let severity = severity
-        .ok_or_else(|| format!("rule '{id}' has no severity ([cat/sev] or meta.severity)"))?;
-
-    Ok(RuleDef {
-        id,
-        category,
-        severity,
-        message,
-        dedupe,
-        engine,
-        examples,
-    })
+    body.finish(id)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn build_engine(
-    id: &str,
+/// Directives lues dans le corps d'une règle.
+#[derive(Default)]
+struct Body {
+    category: Option<crate::category::Category>,
+    severity: Option<crate::types::Severity>,
+    message: String,
+    dedupe: Dedupe,
+    shared: Option<Pred>,
+    variants: Vec<Variant>,
     metric_key: Option<String>,
     analyzer_key: Option<String>,
     th_default: Option<usize>,
     th_per_lang: Vec<(Language, usize)>,
-    shared: Option<Pred>,
-    variants: Vec<Variant>,
-    message: &str,
-) -> Result<Engine, String> {
-    if let Some(key) = metric_key {
-        return Ok(Engine::Metric {
-            key,
-            default: th_default,
-            per_lang: th_per_lang,
-        });
+    examples: Vec<Example>,
+    context: Option<Engine>,
+}
+
+impl Body {
+    fn directive(&mut self, p: &mut Parser<'_>, kw: &str, id: &str) -> Result<(), String> {
+        use super::model::Target;
+        match kw {
+            "message" => self.message = p.string()?,
+            "dedupe" => self.dedupe = parse_dedupe(&p.ident()?)?,
+            // legacy precise form / new form
+            "where" | "when" => self.shared = Some(p.predicate()?),
+            "lang" => self.variants.push(p.lang_block(id)?),
+            "metric" => self.metric_key = Some(p.ident()?),
+            "builtin" | "use" => self.analyzer_key = Some(p.ident()?),
+            "threshold" => p.threshold(&mut self.th_default, &mut self.th_per_lang)?,
+            // meta block: type / severity / message
+            "meta" => p.meta_block(&mut self.category, &mut self.severity, &mut self.message)?,
+            // match: either a block `match { <lang>: forme … }` or one line `match <langs>: forme`
+            "match" | "find" => self.matches(p, id)?,
+            "measure" => {
+                let (key, default, per_lang) = p.measure()?;
+                self.metric_key = Some(key);
+                self.th_default = Some(default);
+                self.th_per_lang = per_lang;
+            }
+            // context rules: match the file path / git branch / commit message
+            "path" => self.context = Some(p.context_rule(Target::Path)?),
+            "branch" => self.context = Some(p.context_rule(Target::Branch)?),
+            "commit" => self.context = Some(p.context_rule(Target::Commit)?),
+            // tests block (new) / examples block (legacy) — same semantics
+            "tests" => self.examples = p.tests_block()?,
+            "examples" => self.examples = p.examples_block()?,
+            other => return Err(format!("unexpected directive '{other}' in rule '{id}'")),
+        }
+        Ok(())
     }
-    if let Some(key) = analyzer_key {
-        return Ok(Engine::Analyzer { key });
+
+    fn matches(&mut self, p: &mut Parser<'_>, id: &str) -> Result<(), String> {
+        p.ws();
+        if p.peek() == Some('{') {
+            self.variants.extend(p.match_block(id)?);
+        } else {
+            self.variants.push(p.find_block(id)?);
+        }
+        Ok(())
     }
-    if variants.is_empty() {
-        return Err(format!("rule '{id}' has no lang block / metric / analyzer"));
+
+    fn finish(mut self, id: String) -> Result<RuleDef, String> {
+        let engine = match self.context.take() {
+            Some(ctx) => ctx,
+            None => self.engine(&id)?,
+        };
+        let category = self
+            .category
+            .ok_or_else(|| format!("rule '{id}' has no category ([cat/sev] or meta.type)"))?;
+        let severity = self
+            .severity
+            .ok_or_else(|| format!("rule '{id}' has no severity ([cat/sev] or meta.severity)"))?;
+        Ok(RuleDef {
+            id,
+            category,
+            severity,
+            message: self.message,
+            dedupe: self.dedupe,
+            engine,
+            examples: self.examples,
+        })
     }
-    if message.is_empty() {
-        return Err(format!("query rule '{id}' has no message"));
+
+    fn engine(&mut self, id: &str) -> Result<Engine, String> {
+        if let Some(key) = self.metric_key.take() {
+            return Ok(Engine::Metric {
+                key,
+                default: self.th_default,
+                per_lang: std::mem::take(&mut self.th_per_lang),
+            });
+        }
+        if let Some(key) = self.analyzer_key.take() {
+            return Ok(Engine::Analyzer { key });
+        }
+        if self.variants.is_empty() {
+            return Err(format!("rule '{id}' has no lang block / metric / analyzer"));
+        }
+        if self.message.is_empty() {
+            return Err(format!("query rule '{id}' has no message"));
+        }
+        Ok(Engine::Query {
+            shared: self.shared.take(),
+            variants: std::mem::take(&mut self.variants),
+        })
     }
-    Ok(Engine::Query { shared, variants })
+}
+
+fn parse_dedupe(kw: &str) -> Result<Dedupe, String> {
+    match kw {
+        "line" => Ok(Dedupe::Line),
+        "linecol" => Ok(Dedupe::LineCol),
+        "none" => Ok(Dedupe::None),
+        other => Err(format!("unknown dedupe '{other}'")),
+    }
 }

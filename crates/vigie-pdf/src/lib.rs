@@ -67,23 +67,26 @@ struct Style {
     indent: f32,
 }
 
+/// (taille, gras, couleur, espace avant, espace après, retrait).
+type StyleSpec = (f32, bool, (u8, u8, u8), f32, f32, f32);
+
 fn style(block: &Block) -> Style {
-    let s = |size, bold, color, before, after, indent| Style {
+    let (size, bold, color, before, after, indent): StyleSpec = match block {
+        Block::Title(_) => (20., true, (26, 26, 26), 0., 6., 0.),
+        Block::Meta(_) => (9., false, (110, 110, 110), 0., 3., 0.),
+        Block::Heading(_) => (14., true, (26, 26, 26), 16., 7., 0.),
+        Block::Subheading(_) => (11., true, (38, 38, 38), 10., 4., 0.),
+        Block::Paragraph(_) => (9.5, false, (51, 51, 51), 0., 4., 0.),
+        Block::Item(_) => (9., false, (64, 64, 64), 0., 2., 11.),
+        Block::Alert(_) => (9.5, true, (161, 92, 0), 0., 4., 0.),
+    };
+    Style {
         size,
         bold,
         color,
         before,
         after,
         indent,
-    };
-    match block {
-        Block::Title(_) => s(20., true, (26, 26, 26), 0., 6., 0.),
-        Block::Meta(_) => s(9., false, (110, 110, 110), 0., 3., 0.),
-        Block::Heading(_) => s(14., true, (26, 26, 26), 16., 7., 0.),
-        Block::Subheading(_) => s(11., true, (38, 38, 38), 10., 4., 0.),
-        Block::Paragraph(_) => s(9.5, false, (51, 51, 51), 0., 4., 0.),
-        Block::Item(_) => s(9., false, (64, 64, 64), 0., 2., 11.),
-        Block::Alert(_) => s(9.5, true, (161, 92, 0), 0., 4., 0.),
     }
 }
 
@@ -171,20 +174,13 @@ fn printable(face: &Face, text: &str) -> String {
 /// Coupe `text` en lignes d'au plus `width` points ; un mot plus long que
 /// la ligne (chemin, URL) est coupé, jamais perdu.
 fn wrap(face: &Face, text: &str, size: f32, width: f32) -> Vec<String> {
+    let fits = |t: &str| face.width(t, size) <= width;
     let mut lines = Vec::new();
     let mut line = String::new();
     for word in text.split_whitespace() {
         let mut word = word.to_owned();
-        while face.width(&word, size) > width {
-            let mut head = String::new();
-            for c in word.chars() {
-                let mut candidate = head.clone();
-                candidate.push(c);
-                if face.width(&candidate, size) > width && !head.is_empty() {
-                    break;
-                }
-                head = candidate;
-            }
+        while !fits(&word) {
+            let head = longest_prefix(&word, &fits);
             word = word[head.len()..].to_owned();
             if !line.is_empty() {
                 lines.push(std::mem::take(&mut line));
@@ -194,15 +190,12 @@ fn wrap(face: &Face, text: &str, size: f32, width: f32) -> Vec<String> {
         if word.is_empty() {
             continue;
         }
-        let candidate = if line.is_empty() {
-            word.clone()
+        if line.is_empty() {
+            line = word;
+        } else if fits(&format!("{line} {word}")) {
+            line = format!("{line} {word}");
         } else {
-            format!("{line} {word}")
-        };
-        if face.width(&candidate, size) > width && !line.is_empty() {
             lines.push(std::mem::replace(&mut line, word));
-        } else {
-            line = candidate;
         }
     }
     if !line.is_empty() {
@@ -211,87 +204,148 @@ fn wrap(face: &Face, text: &str, size: f32, width: f32) -> Vec<String> {
     lines
 }
 
-/// Opération de dessin d'une page, en points depuis le coin haut gauche.
+/// Plus long début de `word` qui tient (au moins un caractère).
+fn longest_prefix(word: &str, fits: &impl Fn(&str) -> bool) -> String {
+    let mut head = String::new();
+    for c in word.chars() {
+        let mut candidate = head.clone();
+        candidate.push(c);
+        if !fits(&candidate) && !head.is_empty() {
+            break;
+        }
+        head = candidate;
+    }
+    head
+}
+
+/// Texte placé sur une page, en points depuis le coin haut gauche.
+#[derive(Debug, Clone, PartialEq)]
+struct Run {
+    x: f32,
+    baseline: f32,
+    size: f32,
+    bold: bool,
+    color: (u8, u8, u8),
+    text: String,
+}
+
+/// Opération de dessin d'une page.
 #[derive(Debug, Clone, PartialEq)]
 enum Op {
-    Text {
-        x: f32,
-        baseline: f32,
-        size: f32,
-        bold: bool,
-        color: (u8, u8, u8),
-        text: String,
-    },
-    Rule {
-        y: f32,
-    },
+    Text(Run),
+    Rule { y: f32 },
+}
+
+/// Pages en cours de mise en page et position verticale.
+struct Pager {
+    pages: Vec<Vec<Op>>,
+    y: f32,
+}
+
+impl Pager {
+    /// Nouvelle page si `height` ne tient plus sous la position courante.
+    fn reserve(&mut self, height: f32) {
+        if self.y + height > PAGE_H - BOTTOM {
+            self.pages.push(Vec::new());
+            self.y = MARGIN;
+        }
+    }
+
+    fn push(&mut self, op: Op) {
+        if let Some(page) = self.pages.last_mut() {
+            page.push(op);
+        }
+    }
+
+    /// Lignes d'un bloc, avec la puce de la première ligne d'un élément.
+    fn lines(&mut self, st: &Style, lines: Vec<String>, bullet: bool) {
+        let line_h = st.size * 1.45;
+        let run = |x, baseline, bold, text| Run {
+            x,
+            baseline,
+            size: st.size,
+            bold,
+            color: st.color,
+            text,
+        };
+        for (i, line) in lines.into_iter().enumerate() {
+            self.reserve(line_h);
+            self.y += line_h;
+            if bullet && i == 0 {
+                self.push(Op::Text(run(
+                    MARGIN + st.indent - 9.,
+                    self.y,
+                    false,
+                    "•".into(),
+                )));
+            }
+            self.push(Op::Text(run(MARGIN + st.indent, self.y, st.bold, line)));
+        }
+    }
 }
 
 /// Mise en page : blocs → pages d'opérations.
 fn layout(regular: &Face, bold: &Face, blocks: &[Block]) -> Vec<Vec<Op>> {
-    let mut pages = vec![Vec::new()];
-    let mut y = MARGIN;
+    let mut pager = Pager {
+        pages: vec![Vec::new()],
+        y: MARGIN,
+    };
     for block in blocks {
         let st = style(block);
         let face = if st.bold { bold } else { regular };
-        let line_h = st.size * 1.45;
-        let bullet = matches!(block, Block::Item(_));
         let width = PAGE_W - 2. * MARGIN - st.indent;
         let lines = wrap(face, &printable(face, block.text()), st.size, width);
-        y += st.before;
+        pager.y += st.before;
         // Un titre de section n'est jamais seul en bas de page.
         let keep = if matches!(block, Block::Heading(_) | Block::Subheading(_)) {
             3.
         } else {
             1.
         };
-        if y + line_h * keep > PAGE_H - BOTTOM {
-            pages.push(Vec::new());
-            y = MARGIN;
-        }
-        for (i, line) in lines.into_iter().enumerate() {
-            if y + line_h > PAGE_H - BOTTOM {
-                pages.push(Vec::new());
-                y = MARGIN;
-            }
-            y += line_h;
-            let Some(page) = pages.last_mut() else {
-                continue;
-            };
-            if bullet && i == 0 {
-                page.push(Op::Text {
-                    x: MARGIN + st.indent - 9.,
-                    baseline: y,
-                    size: st.size,
-                    bold: false,
-                    color: st.color,
-                    text: "•".into(),
-                });
-            }
-            page.push(Op::Text {
-                x: MARGIN + st.indent,
-                baseline: y,
-                size: st.size,
-                bold: st.bold,
-                color: st.color,
-                text: line,
-            });
-        }
+        pager.reserve(st.size * 1.45 * keep);
+        pager.lines(&st, lines, matches!(block, Block::Item(_)));
         if matches!(block, Block::Heading(_)) {
-            y += 4.;
-            if let Some(page) = pages.last_mut() {
-                page.push(Op::Rule { y });
-            }
+            pager.y += 4.;
+            pager.push(Op::Rule { y: pager.y });
         }
-        y += st.after;
+        pager.y += st.after;
     }
-    pages
+    pager.pages
 }
 
 fn fill(color: (u8, u8, u8)) -> Fill {
     Fill {
         paint: rgb::Color::new(color.0, color.1, color.2).into(),
         ..Fill::default()
+    }
+}
+
+fn draw_run(surface: &mut krilla::surface::Surface<'_>, face: &Face, run: &Run) {
+    surface.set_fill(Some(fill(run.color)));
+    let glyphs = face.glyphs(&run.text);
+    surface.draw_glyphs(
+        Point::from_xy(run.x, run.baseline),
+        &glyphs,
+        face.font.clone(),
+        &run.text,
+        run.size,
+        false,
+    );
+}
+
+fn draw_rule(surface: &mut krilla::surface::Surface<'_>, y: f32) {
+    let mut pb = PathBuilder::new();
+    pb.move_to(MARGIN, y);
+    pb.line_to(PAGE_W - MARGIN, y);
+    if let Some(path) = pb.finish() {
+        surface.set_fill(None);
+        surface.set_stroke(Some(Stroke {
+            paint: rgb::Color::new(217, 217, 217).into(),
+            width: 0.6,
+            ..Stroke::default()
+        }));
+        surface.draw_path(&path);
+        surface.set_stroke(None);
     }
 }
 
@@ -314,64 +368,24 @@ pub fn render(blocks: &[Block], title: &str) -> Result<Vec<u8>, String> {
     for (n, ops) in pages.iter().enumerate() {
         let mut page = document.start_page_with(settings.clone());
         let mut surface = page.surface();
-        let draw = |surface: &mut krilla::surface::Surface<'_>,
-                    face: &Face,
-                    x: f32,
-                    baseline: f32,
-                    size: f32,
-                    color: (u8, u8, u8),
-                    text: &str| {
-            surface.set_fill(Some(fill(color)));
-            let glyphs = face.glyphs(text);
-            surface.draw_glyphs(
-                Point::from_xy(x, baseline),
-                &glyphs,
-                face.font.clone(),
-                text,
-                size,
-                false,
-            );
-        };
         for op in ops {
             match op {
-                Op::Text {
-                    x,
-                    baseline,
-                    size,
-                    bold: is_bold,
-                    color,
-                    text,
-                } => {
-                    let face = if *is_bold { &bold } else { &regular };
-                    draw(&mut surface, face, *x, *baseline, *size, *color, text);
+                Op::Text(run) => {
+                    let face = if run.bold { &bold } else { &regular };
+                    draw_run(&mut surface, face, run);
                 }
-                Op::Rule { y } => {
-                    let mut pb = PathBuilder::new();
-                    pb.move_to(MARGIN, *y);
-                    pb.line_to(PAGE_W - MARGIN, *y);
-                    if let Some(path) = pb.finish() {
-                        surface.set_fill(None);
-                        surface.set_stroke(Some(Stroke {
-                            paint: rgb::Color::new(217, 217, 217).into(),
-                            width: 0.6,
-                            ..Stroke::default()
-                        }));
-                        surface.draw_path(&path);
-                        surface.set_stroke(None);
-                    }
-                }
+                Op::Rule { y } => draw_rule(&mut surface, *y),
             }
         }
-        let footer = printable(&regular, &format!("{title} · page {} / {total}", n + 1));
-        draw(
-            &mut surface,
-            &regular,
-            MARGIN,
-            FOOTER_Y,
-            8.,
-            (140, 140, 140),
-            &footer,
-        );
+        let footer = Run {
+            x: MARGIN,
+            baseline: FOOTER_Y,
+            size: 8.,
+            bold: false,
+            color: (140, 140, 140),
+            text: printable(&regular, &format!("{title} · page {} / {total}", n + 1)),
+        };
+        draw_run(&mut surface, &regular, &footer);
         surface.finish();
         page.finish();
     }
@@ -430,7 +444,7 @@ mod tests {
         assert!(pages.len() > 3);
         for page in &pages {
             for op in page {
-                if let Op::Text { baseline, .. } = op {
+                if let Op::Text(Run { baseline, .. }) = op {
                     assert!(*baseline <= PAGE_H - BOTTOM + 0.01);
                 }
             }

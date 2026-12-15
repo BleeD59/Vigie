@@ -13,29 +13,27 @@ fn filename(path: &str) -> &str {
 /// Conventions de nommage des fichiers de test les plus répandues, tous
 /// écosystèmes confondus (JS/TS, Python, Go, Java/Kotlin, C#, Ruby).
 pub fn is_test_file(path: &str) -> bool {
+    const INFIXES: &[&str] = &[".test.", ".spec."];
+    const SUFFIXES: &[&str] = &[
+        "_test.go",
+        "_test.py",
+        "test.java",
+        "tests.java",
+        "test.kt",
+        "tests.kt",
+        "tests.cs",
+        "_spec.rb",
+        "_test.rb",
+    ];
+    const DIRS: &[&str] = &["__tests__", "tests", "test", "spec"];
     let name = filename(path).to_ascii_lowercase();
     let lower = path.to_ascii_lowercase();
-
-    name.contains(".test.")
-        || name.contains(".spec.")
-        || name.ends_with("_test.go")
-        || name.ends_with("_test.py")
+    INFIXES.iter().any(|i| name.contains(i))
+        || SUFFIXES.iter().any(|s| name.ends_with(s))
         || name.starts_with("test_")
-        || name.ends_with("test.java")
-        || name.ends_with("tests.java")
-        || name.ends_with("test.kt")
-        || name.ends_with("tests.kt")
-        || name.ends_with("tests.cs")
-        || name.ends_with("_spec.rb")
-        || name.ends_with("_test.rb")
-        || lower.contains("/__tests__/")
-        || lower.starts_with("__tests__/")
-        || lower.contains("/tests/")
-        || lower.starts_with("tests/")
-        || lower.contains("/test/")
-        || lower.starts_with("test/")
-        || lower.contains("/spec/")
-        || lower.starts_with("spec/")
+        || DIRS
+            .iter()
+            .any(|d| lower.starts_with(&format!("{d}/")) || lower.contains(&format!("/{d}/")))
 }
 
 #[cfg(test)]

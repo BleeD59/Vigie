@@ -103,109 +103,143 @@ fn dependency_files(root: &Path) -> Vec<String> {
 /// Avec `root`, les lockfiles et manifestes sont relus sur le disque ; sans
 /// `root`, seuls les manifestes présents dans `files` sont utilisés.
 pub fn collect(root: Option<&Path>, files: &[FileInput]) -> Inventory {
+    let source = Source {
+        root,
+        on_disk: root.map(dependency_files).unwrap_or_default(),
+    };
+    let manifests = source.manifests(files);
+    let declared = source.declared(&manifests);
     let mut inventory = Inventory::default();
-    let on_disk = root.map(dependency_files).unwrap_or_default();
-    let read = |relative: &str| -> Option<String> {
-        let full = root?.join(relative);
+    let mut out = Deduped::default();
+    // 1. Lockfiles : versions installées, directes et transitives.
+    let locked = source.add_locked(&declared, &mut inventory, &mut out);
+    // 2. Manifestes : seulement ce qu'aucun lockfile ne couvre.
+    add_declared(manifests, &locked, &mut out);
+    inventory.dependencies = out.list;
+    inventory
+}
+
+type Key = (String, String);
+
+fn key(ecosystem: &str, name: &str) -> Key {
+    (ecosystem.to_owned(), lockfile::normalized(ecosystem, name))
+}
+
+/// Fichiers de dépendances du projet, lus sur le disque si `root` est donné.
+struct Source<'a> {
+    root: Option<&'a Path>,
+    on_disk: Vec<String>,
+}
+
+impl Source<'_> {
+    fn read(&self, relative: &str) -> Option<String> {
+        let full = self.root?.join(relative);
         let size = std::fs::metadata(&full).ok()?.len();
         if size > lockfile::MAX_LOCKFILE_BYTES {
             return None;
         }
         std::fs::read_to_string(full).ok()
-    };
-
-    // Manifestes : ceux du disque, sinon ceux des fichiers fournis.
-    let mut manifests: Vec<(String, Vec<Declared>)> = Vec::new();
-    if root.is_some() {
-        for path in on_disk.iter().filter(|p| manifest::is_manifest(p)) {
-            if let Some(deps) = read(path).and_then(|text| manifest::parse(path, &text)) {
-                manifests.push((path.clone(), deps));
-            }
-        }
-    } else {
-        for file in files {
-            if let Some(deps) = manifest::parse(&file.path, &file.code) {
-                manifests.push((file.path.clone(), deps));
-            }
-        }
     }
 
-    // Noms déclarés : distinguent les dépendances directes.
-    let mut declared: HashSet<(String, String)> = manifests
-        .iter()
-        .flat_map(|(_, deps)| deps)
-        .map(|dep| {
-            let ecosystem = dep.manager.osv_ecosystem();
-            (
-                ecosystem.to_owned(),
-                lockfile::normalized(ecosystem, &dep.name),
-            )
-        })
-        .collect();
-    for path in on_disk.iter().filter(|p| lockfile::is_declaration(p)) {
-        if let Some(text) = read(path) {
-            declared.extend(
-                lockfile::declared_names(path, &text)
-                    .into_iter()
-                    .map(|(eco, name)| (eco.to_owned(), lockfile::normalized(eco, &name))),
-            );
+    /// Manifestes : ceux du disque, sinon ceux des fichiers fournis.
+    fn manifests(&self, files: &[FileInput]) -> Vec<(String, Vec<Declared>)> {
+        if self.root.is_none() {
+            return files
+                .iter()
+                .filter_map(|f| Some((f.path.clone(), manifest::parse(&f.path, &f.code)?)))
+                .collect();
         }
+        self.on_disk
+            .iter()
+            .filter(|p| manifest::is_manifest(p))
+            .filter_map(|p| Some((p.clone(), manifest::parse(p, &self.read(p)?)?)))
+            .collect()
     }
 
-    let mut out = Deduped::default();
+    /// Noms déclarés (manifestes et fichiers de déclaration) : distinguent
+    /// les dépendances directes.
+    fn declared(&self, manifests: &[(String, Vec<Declared>)]) -> HashSet<Key> {
+        let mut declared: HashSet<Key> = manifests
+            .iter()
+            .flat_map(|(_, deps)| deps)
+            .map(|dep| key(dep.manager.osv_ecosystem(), &dep.name))
+            .collect();
+        for path in self.on_disk.iter().filter(|p| lockfile::is_declaration(p)) {
+            if let Some(text) = self.read(path) {
+                let names = lockfile::declared_names(path, &text);
+                declared.extend(names.into_iter().map(|(eco, name)| key(eco, &name)));
+            }
+        }
+        declared
+    }
 
-    // 1. Lockfiles : versions installées, directes et transitives. `go.sum`
-    //    seulement pour les modules que `go.mod` ne liste pas.
-    let mut locked: HashSet<(String, String)> = HashSet::new();
-    let (go_sums, lockfiles): (Vec<&String>, Vec<&String>) = on_disk
-        .iter()
-        .filter(|p| lockfile::is_lockfile(p))
-        .partition(|p| p.ends_with("go.sum"));
-    for path in lockfiles.into_iter().chain(go_sums) {
-        let Some(text) = read(path) else {
-            inventory
-                .errors
-                .push((path.clone(), "fichier illisible ou trop volumineux".into()));
-            continue;
+    /// Versions des lockfiles ; `go.sum` seulement pour les modules que
+    /// `go.mod` ne liste pas. Renvoie les paquets couverts.
+    fn add_locked(
+        &self,
+        declared: &HashSet<Key>,
+        inventory: &mut Inventory,
+        out: &mut Deduped,
+    ) -> HashSet<Key> {
+        let mut locked = HashSet::new();
+        let (go_sums, lockfiles): (Vec<&String>, Vec<&String>) = self
+            .on_disk
+            .iter()
+            .filter(|p| lockfile::is_lockfile(p))
+            .partition(|p| p.ends_with("go.sum"));
+        for path in lockfiles.into_iter().chain(go_sums) {
+            let Some(found) = self.parse_lockfile(path, inventory) else {
+                continue;
+            };
+            inventory.lockfiles.push(path.clone());
+            let is_go_sum = path.ends_with("go.sum");
+            for entry in found {
+                let k = key(entry.ecosystem, &entry.name);
+                if is_go_sum && locked.contains(&k) {
+                    continue;
+                }
+                let direct = entry.direct.unwrap_or_else(|| declared.contains(&k));
+                locked.insert(k);
+                out.push(Dependency {
+                    ecosystem: entry.ecosystem.to_owned(),
+                    name: entry.name,
+                    version: entry.version,
+                    direct,
+                    resolved: true,
+                    source: path.clone(),
+                });
+            }
+        }
+        locked
+    }
+
+    /// Entrées d'un lockfile, ou l'erreur notée dans l'inventaire.
+    fn parse_lockfile(
+        &self,
+        path: &str,
+        inventory: &mut Inventory,
+    ) -> Option<Vec<lockfile::Locked>> {
+        let Some(text) = self.read(path) else {
+            inventory.errors.push((
+                path.to_owned(),
+                "fichier illisible ou trop volumineux".into(),
+            ));
+            return None;
         };
         if let Some(error) = lockfile::syntax_error(path, &text) {
-            inventory.errors.push((path.clone(), error));
-            continue;
+            inventory.errors.push((path.to_owned(), error));
+            return None;
         }
-        let Some(found) = lockfile::parse(path, &text) else {
-            continue;
-        };
-        inventory.lockfiles.push(path.clone());
-        let is_go_sum = path.ends_with("go.sum");
-        for entry in found {
-            let key = (
-                entry.ecosystem.to_owned(),
-                lockfile::normalized(entry.ecosystem, &entry.name),
-            );
-            if is_go_sum && locked.contains(&key) {
-                continue;
-            }
-            let direct = entry.direct.unwrap_or_else(|| declared.contains(&key));
-            locked.insert(key);
-            out.push(Dependency {
-                ecosystem: entry.ecosystem.to_owned(),
-                name: entry.name,
-                version: entry.version,
-                direct,
-                resolved: true,
-                source: path.clone(),
-            });
-        }
+        lockfile::parse(path, &text)
     }
+}
 
-    // 2. Manifestes : seulement ce qu'aucun lockfile ne couvre.
+/// Dépendances des manifestes qu'aucun lockfile ne couvre.
+fn add_declared(manifests: Vec<(String, Vec<Declared>)>, locked: &HashSet<Key>, out: &mut Deduped) {
     for (path, deps) in manifests {
         for dep in deps {
             let ecosystem = dep.manager.osv_ecosystem();
-            if locked.contains(&(
-                ecosystem.to_owned(),
-                lockfile::normalized(ecosystem, &dep.name),
-            )) {
+            if locked.contains(&key(ecosystem, &dep.name)) {
                 continue;
             }
             let Some((version, resolved)) = declared_version(ecosystem, &dep.version_spec) else {
@@ -221,8 +255,6 @@ pub fn collect(root: Option<&Path>, files: &[FileInput]) -> Inventory {
             });
         }
     }
-    inventory.dependencies = out.list;
-    inventory
 }
 
 /// Liste sans doublon (écosystème, nom, version) ; un paquet à la fois direct

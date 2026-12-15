@@ -52,125 +52,100 @@ pub(super) fn count_decisions(node: Node, lang: Language, code: &str, count: &mu
     }
 }
 
+/// Nœuds de structure qui ouvrent un chemin, par langage.
+fn structural_kinds(lang: Language) -> &'static [&'static str] {
+    match lang {
+        // `switch_case` : pas `switch_default`.
+        Language::JavaScript | Language::TypeScript => &[
+            "if_statement",
+            "for_statement",
+            "for_in_statement",
+            "while_statement",
+            "do_statement",
+            "catch_clause",
+            "ternary_expression",
+            "switch_case",
+        ],
+        Language::Python => &[
+            "if_statement",
+            "elif_clause",
+            "for_statement",
+            "while_statement",
+            "except_clause",
+            "conditional_expression",
+            "case_clause",
+        ],
+        Language::Java => &[
+            "if_statement",
+            "for_statement",
+            "enhanced_for_statement",
+            "while_statement",
+            "do_statement",
+            "catch_clause",
+            "ternary_expression",
+        ],
+        Language::Go => &[
+            "if_statement",
+            "for_statement",
+            "expression_case",
+            "type_case",
+            "communication_case",
+        ],
+        // `?` (try_expression) volontairement non compté : idiomatique en Rust.
+        Language::Rust => &[
+            "if_expression",
+            "while_expression",
+            "for_expression",
+            "loop_expression",
+            "match_arm",
+        ],
+        // `elseif` est son propre nœud (`else if` est un if_statement dans un
+        // else_clause, déjà compté). `default:` / `default =>` n'ajoutent rien.
+        Language::Php => &[
+            "if_statement",
+            "else_if_clause",
+            "for_statement",
+            "foreach_statement",
+            "while_statement",
+            "do_statement",
+            "catch_clause",
+            "conditional_expression",
+            "case_statement",
+            "match_conditional_expression",
+        ],
+        // Zig : `else if` est un if_statement dans un else_clause (déjà compté).
+        Language::Zig => &["if_statement", "for_statement", "while_statement"],
+        _ => &[],
+    }
+}
+
+/// Opérateurs logiques qui ajoutent un chemin (court-circuit), par langage.
+fn short_circuit_ops(lang: Language) -> &'static [&'static str] {
+    match lang {
+        // PHP les écrit aussi `and` / `or` (`xor` ne court-circuite pas).
+        Language::Php => &["&&", "||", "??", "and", "or"],
+        // Zig : `and`, `or`, et `orelse` (valeur de repli d'un optionnel).
+        Language::Zig => &["and", "or", "orelse"],
+        _ => &["&&", "||", "??"],
+    }
+}
+
 pub(super) fn is_decision(lang: Language, node: Node, code: &str) -> bool {
     let k = node.kind();
-
-    let structural = match lang {
-        Language::JavaScript | Language::TypeScript => matches!(
-            k,
-            "if_statement"
-                | "for_statement"
-                | "for_in_statement"
-                | "while_statement"
-                | "do_statement"
-                | "catch_clause"
-                | "ternary_expression"
-                | "switch_case" // not switch_default
-        ),
-        Language::Python => matches!(
-            k,
-            "if_statement"
-                | "elif_clause"
-                | "for_statement"
-                | "while_statement"
-                | "except_clause"
-                | "conditional_expression"
-                | "case_clause"
-        ),
-        Language::Java => matches!(
-            k,
-            "if_statement"
-                | "for_statement"
-                | "enhanced_for_statement"
-                | "while_statement"
-                | "do_statement"
-                | "catch_clause"
-                | "ternary_expression"
-        ),
-        Language::Go => matches!(
-            k,
-            "if_statement"
-                | "for_statement"
-                | "expression_case"
-                | "type_case"
-                | "communication_case"
-        ),
-        Language::Rust => matches!(
-            k,
-            "if_expression"
-                | "while_expression"
-                | "for_expression"
-                | "loop_expression"
-                | "match_arm" // note: `?` (try_expression) intentionally NOT counted — idiomatic in Rust
-        ),
-        // `elseif` is its own node (`else if` is an if_statement inside an
-        // else_clause, already counted). `default:` / `default =>` add no branch.
-        Language::Php => matches!(
-            k,
-            "if_statement"
-                | "else_if_clause"
-                | "for_statement"
-                | "foreach_statement"
-                | "while_statement"
-                | "do_statement"
-                | "catch_clause"
-                | "conditional_expression"
-                | "case_statement"
-                | "match_conditional_expression"
-        ),
-        // Zig : `else if` est un if_statement dans un else_clause (déjà compté) ;
-        // chaque cas de `switch` ajoute un chemin.
-        Language::Zig => matches!(k, "if_statement" | "for_statement" | "while_statement"),
-        _ => false,
-    };
-    if structural {
+    if structural_kinds(lang).contains(&k) {
         return true;
     }
-
-    // Zig : chaque cas de `switch` ajoute un chemin, sauf `else =>`.
-    if lang == Language::Zig && k == "switch_case" {
-        let t = node.utf8_text(code.as_bytes()).unwrap_or("");
-        return !t.trim_start().starts_with("else");
-    }
-
-    // Java `case X:` is a switch_label; exclude `default:`.
-    if lang == Language::Java && k == "switch_label" {
-        let t = node.utf8_text(code.as_bytes()).unwrap_or("");
-        return t.trim_start().starts_with("case");
-    }
-
-    // Short-circuit boolean operators add a path.
-    match lang {
-        Language::Python => k == "boolean_operator",
-        // PHP also spells them `and` / `or` (`xor` doesn't short-circuit, so it
-        // adds no path).
-        Language::Php => {
-            if k == "binary_expression"
-                && let Some(op) = node.child_by_field_name("operator")
-            {
-                let t = op.utf8_text(code.as_bytes()).unwrap_or("");
-                return matches!(t, "&&" | "||" | "??" | "and" | "or");
-            }
-            false
-        }
-        // Zig : `and`, `or`, et `orelse` (valeur de repli d'un optionnel).
-        Language::Zig => {
-            if k == "binary_expression"
-                && let Some(op) = node.child_by_field_name("operator")
-            {
-                let t = op.utf8_text(code.as_bytes()).unwrap_or("");
-                return matches!(t, "and" | "or" | "orelse");
-            }
-            false
-        }
-        _ => {
-            if k == "binary_expression"
-                && let Some(op) = node.child_by_field_name("operator")
-            {
-                let t = op.utf8_text(code.as_bytes()).unwrap_or("");
-                return t == "&&" || t == "||" || t == "??";
-            }
-            false
-        }
+    let text = || node.utf8_text(code.as_bytes()).unwrap_or("").trim_start();
+    match (lang, k) {
+        // Zig : chaque cas de `switch` ajoute un chemin, sauf `else =>`.
+        (Language::Zig, "switch_case") => !text().starts_with("else"),
+        // Java `case X:` est un switch_label ; `default:` exclu.
+        (Language::Java, "switch_label") => text().starts_with("case"),
+        (Language::Python, _) => k == "boolean_operator",
+        (_, "binary_expression") => node
+            .child_by_field_name("operator")
+            .and_then(|op| op.utf8_text(code.as_bytes()).ok())
+            .is_some_and(|op| short_circuit_ops(lang).contains(&op)),
+        _ => false,
     }
 }

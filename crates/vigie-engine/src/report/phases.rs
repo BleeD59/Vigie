@@ -100,32 +100,26 @@ const SUPPLY_CHAIN: &[&str] = &[
 
 /// Phase d'un constat, d'après sa règle et sa catégorie.
 pub fn phase_of(rule: &str, category: Category) -> Phase {
+    let prefixed = |prefixes: &[&str]| prefixes.iter().any(|p| rule.starts_with(p));
     if SECRET_RULES.contains(&rule)
         || rule == "supabase-service-role-public-env"
-        || rule.starts_with("gitleaks:")
-        || rule.starts_with("trufflehog:")
+        || prefixed(&["gitleaks:", "trufflehog:"])
     {
-        return Phase::Secrets;
-    }
-    if SUPPLY_CHAIN.contains(&rule) || category == Category::Dependencies {
-        return Phase::SupplyChain;
-    }
-    if rule.starts_with("dast-") || rule.starts_with("zap:") || rule.starts_with("nuclei:") {
-        return Phase::Dast;
-    }
-    if rule.starts_with("llm-") || rule.starts_with("mcp-") || rule.starts_with("prompt-") {
-        return Phase::Llm;
-    }
-    if ACCESS_CONTROL.contains(&rule)
-        || ["supabase-", "firebase-", "auth-", "idor-"]
-            .iter()
-            .any(|p| rule.starts_with(p))
+        Phase::Secrets
+    } else if SUPPLY_CHAIN.contains(&rule) || category == Category::Dependencies {
+        Phase::SupplyChain
+    } else if prefixed(&["dast-", "zap:", "nuclei:"]) {
+        Phase::Dast
+    } else if prefixed(&["llm-", "mcp-", "prompt-"]) {
+        Phase::Llm
+    } else if ACCESS_CONTROL.contains(&rule)
+        || prefixed(&["supabase-", "firebase-", "auth-", "idor-"])
     {
-        return Phase::AccessControl;
-    }
-    match category {
-        Category::Security | Category::Devops => Phase::Sast,
-        _ => Phase::Quality,
+        Phase::AccessControl
+    } else if matches!(category, Category::Security | Category::Devops) {
+        Phase::Sast
+    } else {
+        Phase::Quality
     }
 }
 

@@ -50,8 +50,9 @@ pub struct Example {
     pub value: String,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum Dedupe {
+    #[default]
     None,
     Line,
     LineCol,

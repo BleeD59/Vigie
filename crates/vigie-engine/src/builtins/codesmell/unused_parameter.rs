@@ -96,6 +96,63 @@ fn skip_name(name: &str) -> bool {
     name.starts_with('_') || matches!(name, "self" | "cls" | "this")
 }
 
+/// (nom et nœud de déclaration, utilisé) de chaque paramètre positionnel.
+type Slot<'t> = (Option<(String, Node<'t>)>, bool);
+
+/// Paramètres d'une fonction et leur usage dans le corps.
+fn slots<'t>(params: Node<'t>, body: Node<'t>, language: Language, code: &str) -> Vec<Slot<'t>> {
+    let mut used_in_body = HashMap::new();
+    count_idents(body, language, code, &mut used_in_body);
+    let mut c = params.walk();
+    params
+        .named_children(&mut c)
+        .filter(|child| child.kind() != "comment")
+        .map(|child| match simple_param(child, code) {
+            Some((name, node)) => {
+                let used = skip_name(&name) || used_in_body.get(&name).copied().unwrap_or(0) > 0;
+                (Some((name, node)), used)
+            }
+            // Destructuring/rest/variadic: treat as "used" so it doesn't get
+            // flagged and so earlier params before it stay eligible.
+            None => (None, true),
+        })
+        .collect()
+}
+
+/// Paramètres inutilisés d'une fonction, placés avant le dernier utilisé.
+fn unused_params(func: Node, language: Language, code: &str) -> Vec<Issue> {
+    let Some(params) = func.child_by_field_name("parameters") else {
+        return Vec::new();
+    };
+    // Pas de corps (signature, méthode abstraite) : usage impossible à juger.
+    let Some(body) = body_of(func) else {
+        return Vec::new();
+    };
+    let slots = slots(params, body, language, code);
+    // after-used: only flag unused params before the last used one.
+    let Some(last_used) = slots.iter().rposition(|(_, used)| *used) else {
+        return Vec::new();
+    };
+    slots[..last_used]
+        .iter()
+        .filter(|(_, used)| !used)
+        .filter_map(|(info, _)| info.as_ref())
+        .map(|(name, node)| {
+            let p = node.start_position();
+            Issue {
+                rule: META.name.to_string(),
+                category: Category::Quality,
+                severity: Severity::Warning,
+                message: format!(
+                    "Paramètre '{name}' inutilisé — supprime-le ou préfixe-le par '_'"
+                ),
+                line: p.row + 1,
+                column: p.column + 1,
+            }
+        })
+        .collect()
+}
+
 pub fn check(code: &str, tree: Option<&Tree>, language: Language) -> Vec<Issue> {
     if !matches!(
         language,
@@ -110,61 +167,10 @@ pub fn check(code: &str, tree: Option<&Tree>, language: Language) -> Vec<Issue> 
     let mut funcs = Vec::new();
     collect_functions(tree.root_node(), language, &mut funcs);
 
-    let mut issues = Vec::new();
-    for func in funcs {
-        let Some(params) = func.child_by_field_name("parameters") else {
-            continue;
-        };
-        let Some(body) = body_of(func) else {
-            continue; // no body (signature/abstract) — can't judge usage
-        };
-
-        let mut used_in_body = HashMap::new();
-        count_idents(body, language, code, &mut used_in_body);
-
-        // (optional name, optional decl node, is_used) per positional param.
-        let mut slots: Vec<(Option<(String, Node)>, bool)> = Vec::new();
-        let mut c = params.walk();
-        for child in params.named_children(&mut c) {
-            if matches!(child.kind(), "comment") {
-                continue;
-            }
-            match simple_param(child, code) {
-                Some((name, node)) => {
-                    let used =
-                        skip_name(&name) || used_in_body.get(&name).copied().unwrap_or(0) > 0;
-                    slots.push((Some((name, node)), used));
-                }
-                // Destructuring/rest/variadic: treat as "used" so it doesn't get
-                // flagged and so earlier params before it stay eligible.
-                None => slots.push((None, true)),
-            }
-        }
-
-        // after-used: only flag unused params before the last used one.
-        let Some(last_used) = slots.iter().rposition(|(_, used)| *used) else {
-            continue;
-        };
-        for (i, (info, used)) in slots.iter().enumerate() {
-            if *used || i >= last_used {
-                continue;
-            }
-            if let Some((name, node)) = info {
-                let p = node.start_position();
-                issues.push(Issue {
-                    rule: META.name.to_string(),
-                    category: Category::Quality,
-                    severity: Severity::Warning,
-                    message: format!(
-                        "Paramètre '{name}' inutilisé — supprime-le ou préfixe-le par '_'"
-                    ),
-                    line: p.row + 1,
-                    column: p.column + 1,
-                });
-            }
-        }
-    }
-
+    let mut issues: Vec<Issue> = funcs
+        .into_iter()
+        .flat_map(|func| unused_params(func, language, code))
+        .collect();
     issues.sort_by_key(|i| (i.line, i.column));
     issues.dedup_by_key(|i| (i.line, i.column));
     issues
