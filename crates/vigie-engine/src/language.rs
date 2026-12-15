@@ -37,8 +37,8 @@ const REGISTRY: &[Entry] = &[
     (TypeScript, &["ts","tsx"], &["typescript"], || tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()),
     (Rust, &["rs"], &["rust"], || tree_sitter_rust::LANGUAGE.into()),
     (Python, &["py"], &["python"], || tree_sitter_python::LANGUAGE.into()),
-    (Go, &["go"], &["golang"], || tree_sitter_go::LANGUAGE.into()),
     (Java, &["java"], &[], || tree_sitter_java::LANGUAGE.into()),
+    (Go, &["go"], &["golang"], || tree_sitter_go::LANGUAGE.into()),
     (Php, &["php","phtml"], &[], || tree_sitter_php::LANGUAGE_PHP.into()),
     (CSharp, &["cs","csx"], &["csharp","c#","c-sharp"], || tree_sitter_c_sharp::LANGUAGE.into()),
     (Ruby, &["rb","rake","gemspec"], &["ruby"], || tree_sitter_ruby::LANGUAGE.into()),
@@ -54,11 +54,10 @@ const REGISTRY: &[Entry] = &[
 ];
 
 impl Language {
+    /// `REGISTRY` suit l'ordre des variantes (vérifié par un test) : accès
+    /// direct, sans recherche ni panique possible sur une variante oubliée.
     fn entry(self) -> &'static Entry {
-        REGISTRY
-            .iter()
-            .find(|e| e.0 == self)
-            .expect("language missing from REGISTRY")
+        &REGISTRY[self as usize]
     }
 
     pub fn tree_sitter(self) -> TsLanguage {
@@ -85,6 +84,13 @@ impl Language {
 #[cfg(test)]
 mod tests {
     use super::Language::{self, *};
+
+    #[test]
+    fn registry_follows_variant_order() {
+        for (i, e) in super::REGISTRY.iter().enumerate() {
+            assert_eq!(e.0 as usize, i, "{:?} hors de sa place dans REGISTRY", e.0);
+        }
+    }
 
     #[test]
     fn from_name_handles_aliases_and_extensions() {

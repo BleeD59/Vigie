@@ -40,7 +40,11 @@ static JS_IMPORT: LazyLock<Regex> = LazyLock::new(|| {
         .expect("regex JS")
 });
 static PY_IMPORT: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)^\s*(?:from\s+([A-Za-z_][\w]*)|import\s+([A-Za-z_][\w.]*(?:\s*,\s*[A-Za-z_][\w.]*)*))").expect("regex Python")
+    Regex::new(concat!(
+        r"(?m)^\s*(?:from\s+([A-Za-z_][\w]*)",
+        r"|import\s+([A-Za-z_][\w.]*(?:\s*,\s*[A-Za-z_][\w.]*)*))"
+    ))
+    .expect("regex Python")
 });
 static RUST_PATH: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:extern\s+crate\s+([A-Za-z_]\w*)|([A-Za-z_]\w*)::)").expect("regex Rust")
@@ -120,44 +124,52 @@ impl Imports {
             let ext = f.path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
             match ext.as_str() {
                 "js" | "jsx" | "mjs" | "cjs" | "ts" | "tsx" | "mts" | "cts" | "vue" | "svelte"
-                | "astro" => {
-                    out.has_js = true;
-                    out.js.extend(
-                        JS_IMPORT
-                            .captures_iter(&f.code)
-                            .filter_map(|c| npm_package(&c[1])),
-                    );
-                }
-                "py" => {
-                    out.has_py = true;
-                    for c in PY_IMPORT.captures_iter(&f.code) {
-                        let names = c.get(1).or(c.get(2)).map_or("", |m| m.as_str());
-                        for n in names.split(',') {
-                            let top = n.trim().split(['.', ' ']).next().unwrap_or("");
-                            out.py.insert(top.to_ascii_lowercase());
-                        }
-                    }
-                }
-                "rs" => {
-                    out.has_rust = true;
-                    for c in RUST_PATH.captures_iter(&f.code) {
-                        if let Some(m) = c.get(1).or(c.get(2)) {
-                            out.rust.insert(m.as_str().to_string());
-                        }
-                    }
-                }
-                "go" => {
-                    out.has_go = true;
-                    for decl in GO_IMPORT_DECL.captures_iter(&f.code) {
-                        let body = decl.get(1).or(decl.get(2)).map_or("", |m| m.as_str());
-                        out.go
-                            .extend(GO_IMPORT_PATH.captures_iter(body).map(|c| c[1].to_string()));
-                    }
-                }
+                | "astro" => out.add_js(&f.code),
+                "py" => out.add_python(&f.code),
+                "rs" => out.add_rust(&f.code),
+                "go" => out.add_go(&f.code),
                 _ => {}
             }
         }
         out
+    }
+
+    fn add_js(&mut self, code: &str) {
+        self.has_js = true;
+        self.js.extend(
+            JS_IMPORT
+                .captures_iter(code)
+                .filter_map(|c| npm_package(&c[1])),
+        );
+    }
+
+    fn add_python(&mut self, code: &str) {
+        self.has_py = true;
+        for c in PY_IMPORT.captures_iter(code) {
+            let names = c.get(1).or(c.get(2)).map_or("", |m| m.as_str());
+            for n in names.split(',') {
+                let top = n.trim().split(['.', ' ']).next().unwrap_or("");
+                self.py.insert(top.to_ascii_lowercase());
+            }
+        }
+    }
+
+    fn add_rust(&mut self, code: &str) {
+        self.has_rust = true;
+        let names = RUST_PATH
+            .captures_iter(code)
+            .filter_map(|c| c.get(1).or(c.get(2)))
+            .map(|m| m.as_str().to_string());
+        self.rust.extend(names);
+    }
+
+    fn add_go(&mut self, code: &str) {
+        self.has_go = true;
+        for decl in GO_IMPORT_DECL.captures_iter(code) {
+            let body = decl.get(1).or(decl.get(2)).map_or("", |m| m.as_str());
+            self.go
+                .extend(GO_IMPORT_PATH.captures_iter(body).map(|c| c[1].to_string()));
+        }
     }
 
     /// Usage d'une dépendance directe.

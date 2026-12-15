@@ -141,34 +141,34 @@ def csv_rows(fileobj, wanted, optional=()):
         yield tuple(row[i] if i is not None else "" for i in idx)
 
 
+def read_dump(dump):
+    """Lit le dump en flux (`r|gz`) : lignes de crates.csv, téléchargements par
+    identifiant et dernière version stable par identifiant."""
+    crates_rows, downloads, latest = None, {}, None
+    with tarfile.open(dump, mode="r|gz") as tar:
+        for member in tar:
+            name = member.name
+            if name.endswith("/data/crates.csv"):
+                crates_rows = list(csv_rows(tar.extractfile(member), ["id", "name"], ["downloads"]))
+            elif name.endswith("/data/crate_downloads.csv"):
+                rows = csv_rows(tar.extractfile(member), ["crate_id", "downloads"])
+                downloads.update((crate_id, int(count)) for crate_id, count in rows)
+            elif name.endswith("/data/versions.csv"):
+                LOG.info("crates.io : lecture de versions.csv")
+                rows = csv_rows(tar.extractfile(member), ["crate_id", "num", "yanked"])
+                latest = latest_stable({"crate_id": c, "num": n, "yanked": y} for c, n, y in rows)
+    return crates_rows, downloads, latest
+
+
 def crates(out):
     """Dump crates.io lu en flux : archive sur disque, lecture séquentielle
     (`r|gz`), seules les colonnes utiles sont gardées. (La lecture en mémoire
     de toute l'archive, `readme` compris, saturait le runner.)"""
     csv.field_size_limit(1 << 30)
-    crates_rows, downloads, latest = None, {}, None
     with tempfile.TemporaryDirectory() as tmp:
         dump = os.path.join(tmp, "db-dump.tar.gz")
         download("https://static.crates.io/db-dump.tar.gz", dump)
-        with tarfile.open(dump, mode="r|gz") as tar:
-            for member in tar:
-                if member.name.endswith("/data/crates.csv"):
-                    crates_rows = list(
-                        csv_rows(tar.extractfile(member), ["id", "name"], ["downloads"])
-                    )
-                elif member.name.endswith("/data/crate_downloads.csv"):
-                    for crate_id, count in csv_rows(
-                        tar.extractfile(member), ["crate_id", "downloads"]
-                    ):
-                        downloads[crate_id] = int(count)
-                elif member.name.endswith("/data/versions.csv"):
-                    LOG.info("crates.io : lecture de versions.csv")
-                    latest = latest_stable(
-                        {"crate_id": c, "num": n, "yanked": y}
-                        for c, n, y in csv_rows(
-                            tar.extractfile(member), ["crate_id", "num", "yanked"]
-                        )
-                    )
+        crates_rows, downloads, latest = read_dump(dump)
     if not crates_rows:
         raise SystemExit("crates.io : crates.csv introuvable dans le dump")
     if not latest:
