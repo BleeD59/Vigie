@@ -3,12 +3,16 @@
 ;   ISCC.exe /DAppVersion=0.1.0-beta.1 /DNumVersion=0.1.0 scripts\windows\vigie.iss
 ;   (depuis apps\desktop) → dist\Vigie-Setup-0.1.0-beta.1.exe
 ;
-; Installation pour l'utilisateur courant, sans droits administrateur
-; (%LOCALAPPDATA%\Programs\Vigie) : une mise à jour se réinstalle par-dessus
-; sans mot de passe administrateur. Contenu :
+; Installation pour tous les utilisateurs dans C:\Program Files\Vigie (droits
+; administrateur demandés par Windows). L'assistant propose aussi une
+; installation pour l'utilisateur courant seul (%LOCALAPPDATA%\Programs\Vigie,
+; sans droits administrateur), de même que l'option /CURRENTUSER. Une ancienne
+; installation pour l'utilisateur courant est désinstallée avant d'installer
+; pour tous les utilisateurs, pour ne pas laisser deux copies. Contenu :
 ;   - vigie-desktop.exe : l'application de bureau ;
-;   - bin\vigie.exe     : la ligne de commande (ajout facultatif au PATH de
-;                         l'utilisateur) ;
+;   - bin\vigie.exe     : la ligne de commande (ajout facultatif au PATH du
+;                         système, ou de l'utilisateur en installation
+;                         personnelle) ;
 ;   - LICENSE, NOTICE, keys\vigie.pub.
 ; Les données (bases, réglages) restent dans %APPDATA%\Vigie\Vigie, conservées
 ; à la désinstallation.
@@ -27,6 +31,8 @@
   #define CliExe "..\..\..\..\target\release\vigie.exe"
 #endif
 #define RepoRoot "..\..\..\.."
+#define SystemEnv "SYSTEM\CurrentControlSet\Control\Session Manager\Environment"
+#define UninstallKey "Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B3C2E8A-5D41-4F6B-9A2E-8C1D4E7F9B30}_is1"
 
 [Setup]
 ; Identifiant fixe : ne jamais le changer, il relie les versions entre elles.
@@ -45,8 +51,10 @@ AppCopyright=Vigie, fork de Herald (async-herald) — AGPL-3.0-only
 DefaultDirName={autopf}\Vigie
 DefaultGroupName=Vigie
 DisableProgramGroupPage=yes
-PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+; Program Files par défaut ; l'assistant (ou /CURRENTUSER) permet d'installer
+; pour l'utilisateur courant seul, sans droits administrateur.
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=commandline dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -70,8 +78,8 @@ Name: "french"; MessagesFile: "compiler:Languages\French.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-french.AddToPath=Ajouter la commande « vigie » au PATH de l'utilisateur
-english.AddToPath=Add the "vigie" command to the user PATH
+french.AddToPath=Ajouter la commande « vigie » au PATH
+english.AddToPath=Add the "vigie" command to the PATH
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -89,19 +97,41 @@ Name: "{autoprograms}\Vigie"; Filename: "{app}\vigie-desktop.exe"
 Name: "{autodesktop}\Vigie"; Filename: "{app}\vigie-desktop.exe"; Tasks: desktopicon
 
 [Registry]
+; PATH du système (installation pour tous) ou de l'utilisateur (personnelle).
+Root: HKLM; Subkey: "{#SystemEnv}"; ValueType: expandsz; ValueName: "Path"; \
+  ValueData: "{olddata};{app}\bin"; Tasks: addtopath; \
+  Check: IsAdminInstallMode and NeedsAddPath(ExpandConstant('{app}\bin'))
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; \
-  ValueData: "{olddata};{app}\bin"; Tasks: addtopath; Check: NeedsAddPath(ExpandConstant('{app}\bin'))
+  ValueData: "{olddata};{app}\bin"; Tasks: addtopath; \
+  Check: (not IsAdminInstallMode) and NeedsAddPath(ExpandConstant('{app}\bin'))
 
 [Run]
 Filename: "{app}\vigie-desktop.exe"; Description: "{cm:LaunchProgram,Vigie}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-{ Vrai si le dossier n'est pas déjà dans le PATH de l'utilisateur. }
+{ Clé et racine du PATH selon le mode d'installation. }
+function EnvRoot: Integer;
+begin
+  if IsAdminInstallMode then
+    Result := HKEY_LOCAL_MACHINE
+  else
+    Result := HKEY_CURRENT_USER;
+end;
+
+function EnvKey: string;
+begin
+  if IsAdminInstallMode then
+    Result := '{#SystemEnv}'
+  else
+    Result := 'Environment';
+end;
+
+{ Vrai si le dossier n'est pas déjà dans le PATH concerné. }
 function NeedsAddPath(Dir: string): Boolean;
 var
   Paths: string;
 begin
-  if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Paths) then
+  if not RegQueryStringValue(EnvRoot, EnvKey, 'Path', Paths) then
   begin
     Result := True;
     exit;
@@ -109,7 +139,31 @@ begin
   Result := Pos(';' + Uppercase(Dir) + ';', ';' + Uppercase(Paths) + ';') = 0;
 end;
 
-{ Désinstallation : retire le dossier bin du PATH de l'utilisateur. }
+{ Installation pour tous : désinstalle d'abord une ancienne installation
+  pour l'utilisateur courant (versions jusqu'à 0.1.0-beta.11), sinon deux
+  copies coexisteraient. Les données (%APPDATA%\Vigie) sont conservées. }
+procedure RemovePerUserInstall;
+var
+  Uninstaller: string;
+  Code: Integer;
+begin
+  if not IsAdminInstallMode then
+    exit;
+  if not RegQueryStringValue(HKEY_CURRENT_USER, '{#UninstallKey}', 'UninstallString', Uninstaller) then
+    exit;
+  Uninstaller := RemoveQuotes(Uninstaller);
+  if FileExists(Uninstaller) then
+    Exec(Uninstaller, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART', '', SW_HIDE,
+      ewWaitUntilTerminated, Code);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssInstall then
+    RemovePerUserInstall;
+end;
+
+{ Désinstallation : retire le dossier bin du PATH concerné. }
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Paths, Dir: string;
@@ -117,13 +171,13 @@ var
 begin
   if CurUninstallStep <> usPostUninstall then
     exit;
-  if not RegQueryStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Paths) then
+  if not RegQueryStringValue(EnvRoot, EnvKey, 'Path', Paths) then
     exit;
   Dir := ';' + ExpandConstant('{app}\bin');
   P := Pos(Uppercase(Dir), Uppercase(Paths));
   if P > 0 then
   begin
     Delete(Paths, P, Length(Dir));
-    RegWriteExpandStringValue(HKEY_CURRENT_USER, 'Environment', 'Path', Paths);
+    RegWriteExpandStringValue(EnvRoot, EnvKey, 'Path', Paths);
   end;
 end;
