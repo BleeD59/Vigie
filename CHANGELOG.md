@@ -7,6 +7,14 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 
 ## [Non publié]
 
+### Modifié
+- Windows : l'installeur installe Vigie dans `C:\Program Files\Vigie` pour tous les
+  utilisateurs (droits administrateur demandés) ; l'installation pour l'utilisateur
+  courant seul reste proposée dans l'assistant (ou `/CURRENTUSER`). Une ancienne
+  installation personnelle est désinstallée automatiquement, les données
+  (`%APPDATA%\Vigie`) sont conservées. L'option PATH modifie le PATH du système en
+  installation pour tous.
+
 ## [0.1.0-beta.11] — 2026-12-15
 
 ### Ajouté

@@ -34,7 +34,9 @@ Chaque constat porte ses références OWASP (Top 10:2025, LLM Top 10 2026, Agent
 
 **Windows (application de bureau + commande `vigie`)** : téléchargez
 `Vigie-Setup-<version>.exe` sur la page [Releases](https://github.com/BleeD59/Vigie/releases)
-et lancez-le (installation pour l'utilisateur courant, sans droits administrateur). L'installeur
+et lancez-le : installation dans `C:\Program Files\Vigie` pour tous les utilisateurs (Windows
+demande les droits administrateur), ou pour vous seul sans droits administrateur si vous le
+choisissez dans l'assistant. Une ancienne installation personnelle est remplacée. L'installeur
 n'est pas encore signé par un certificat de signature de code : Windows SmartScreen peut
 afficher « Windows a protégé votre ordinateur ». Vérifiez l'empreinte (`SHA256SUMS`, ci-dessous)
 puis choisissez « Informations complémentaires » → « Exécuter quand même ».
