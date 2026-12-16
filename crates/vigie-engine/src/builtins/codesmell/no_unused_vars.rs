@@ -57,8 +57,28 @@ fn format_captures(literal: &str) -> Vec<&str> {
             names.push(name);
         }
         rest = &rest[end..];
+        // Largeur ou précision nommées dans la spécification : `{n:>width$}`.
+        if let Some(spec) = rest.strip_prefix(':') {
+            let spec = &spec[..spec.find('}').unwrap_or(spec.len())];
+            names.extend(dollar_names(spec));
+        }
     }
     names
+}
+
+/// Identifiants suivis de `$` dans une spécification de format (`>w$.p$`).
+fn dollar_names(spec: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    for (i, _) in spec.match_indices('$') {
+        let start = spec[..i]
+            .rfind(|c: char| !(c.is_alphanumeric() || c == '_'))
+            .map_or(0, |p| p + 1);
+        let name = &spec[start..i];
+        if name.starts_with(|c: char| c.is_alphabetic() || c == '_') {
+            out.push(name);
+        }
+    }
+    out
 }
 
 /// Noms déclarés *et exportés* : jamais « inutilisés », ils font partie de l'API
@@ -182,6 +202,11 @@ mod tests {
         assert_eq!(
             format_captures("\"{a} {b:?} {0} {{c}} {_d:>8} {} {e.f}\""),
             ["a", "b", "_d"]
+        );
+        // Largeur et précision nommées : `{n:>width$.prec$}`, mais pas `{n:>1$}`.
+        assert_eq!(
+            format_captures("\"{n:>width$.prec$} {m:>1$}\""),
+            ["n", "width", "prec", "m"]
         );
     }
 

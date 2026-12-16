@@ -6,6 +6,19 @@ Toutes les évolutions notables de Vigie. Format inspiré de
 
 ## [Non publié]
 
+### Ajouté
+- Prompt de correction pour une IA : `vigie scan --format prompt [--prompt-max N]` et, dans
+  l'app, « Prompt de correction pour une IA » (plan) et « Prompt IA » (chaque correction),
+  copiés dans le presse-papiers. Vigie n'appelle aucune IA. Le prompt reprend les constats
+  les plus graves avec règle, emplacement, références, explication, correction conseillée
+  et extrait de code ; il demande de vérifier chaque constat avant de corriger, une
+  correction minimale avec test et un diff. Secrets masqués, code délimité et présenté
+  comme une donnée (consignes cachées ignorées), blocs de code impossibles à refermer.
+
+### Corrigé
+- Règle `no_unused_vars` (Rust) : une largeur ou une précision nommée dans un format
+  (`{n:>width$}`) compte comme une utilisation de la variable.
+
 ## [0.1.0-beta.12] — 2026-12-16
 
 ### Modifié

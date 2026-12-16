@@ -23,6 +23,7 @@ pub(super) struct ScanOptions {
     pub(super) strict: bool,
     pub(super) baseline: Option<PathBuf>,
     pub(super) write_baseline: Option<PathBuf>,
+    pub(super) prompt_max: usize,
 }
 
 /// Range des constats (chemin, constat) dans la réponse du moteur.
@@ -184,8 +185,28 @@ pub(super) fn write_pdf(report: &Report, path: &Path) -> Result<(), String> {
         .map_err(|e| format!("écriture impossible ({}) : {e}", path.display()))
 }
 
+/// Prompt de correction pour une IA (secrets masqués, constats les plus
+/// graves d'abord). Vigie n'envoie rien : le texte est à copier.
+fn correction_prompt(report: &Report, target: &Path, max_items: usize) -> String {
+    // Cible fichier : les chemins des constats sont relatifs à son dossier.
+    let root = if target.is_file() {
+        target.parent().unwrap_or(target).to_path_buf()
+    } else {
+        target.to_path_buf()
+    };
+    let request = vigie_engine::prompt::Request {
+        project: report.target.clone(),
+        languages: vigie_engine::prompt::languages_of(report),
+        max_items,
+    };
+    let items = vigie_engine::prompt::items_from_report(report);
+    vigie_engine::prompt::render(&request, &items, &|path| {
+        fs::read_to_string(root.join(path)).ok()
+    })
+}
+
 /// Rapport au format demandé, sur la sortie standard ou dans `--output`.
-pub(super) fn emit(report: &Report, options: &ScanOptions) -> Result<(), String> {
+pub(super) fn emit(report: &Report, options: &ScanOptions, target: &Path) -> Result<(), String> {
     if options.format == Format::Pdf {
         let Some(path) = &options.output else {
             return Err("--format pdf exige --output FICHIER.pdf".to_owned());
@@ -201,12 +222,13 @@ pub(super) fn emit(report: &Report, options: &ScanOptions) -> Result<(), String>
         Format::Sarif => serde_json::to_string_pretty(&report::sarif::render(report)).ok(),
         Format::Html => Some(report::html::render(report)),
         Format::Md => Some(report::markdown::render(report)),
+        Format::Prompt => Some(correction_prompt(report, target, options.prompt_max)),
     };
     match (rendered, &options.output) {
         (None, None) => print_human(report),
         (None, Some(path)) => {
             return Err(format!(
-                "--output demande un format de fichier (--format json|sarif|html|md|pdf) : {}",
+                "--output demande un format de fichier (--format json|sarif|html|md|pdf|prompt) : {}",
                 path.display()
             ));
         }
@@ -268,7 +290,7 @@ pub(super) async fn scan(
         if let Some(path) = &options.write_baseline {
             write_baseline(&report, path)?;
         }
-        emit(&report, &options)?;
+        emit(&report, &options, target)?;
         Ok(report)
     });
     match result {

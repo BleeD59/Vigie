@@ -165,6 +165,7 @@ pub(in crate::ui) fn plan_detail(
     gi: usize,
     report: &AnalysisReport,
     root: &std::path::Path,
+    copied: bool,
     theme: Theme,
     cx: &mut Context<VigieApp>,
 ) -> AnyElement {
@@ -301,6 +302,33 @@ pub(in crate::ui) fn plan_detail(
                             count_label(count as u32, "fois", "fois"),
                             count_label(files.len() as u32, "fichier", "fichiers")
                         )),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(metrics::SPACE_3)
+                        .pb(metrics::SPACE_2)
+                        .child(
+                            Button::new(("plan-group-prompt", gi), "Prompt IA", theme)
+                                .icon(IconName::Sparkles)
+                                .variant(ButtonVariant::Ghost)
+                                .tooltip(
+                                    "Copie un prompt qui demande à une IA de vérifier puis \
+                                     corriger cette correction à chaque endroit (secrets masqués).",
+                                )
+                                .on_click(cx.listener(move |app, _, _, cx| {
+                                    app.copy_fix_prompt(Some(gi), cx)
+                                })),
+                        )
+                        .when(copied, |this| {
+                            this.child(
+                                div()
+                                    .text_size(metrics::TEXT_XS)
+                                    .text_color(theme.ink_muted)
+                                    .child("Copié dans le presse-papiers."),
+                            )
+                        }),
                 )
                 .children(places)
                 .when(hidden > 0, |this| {

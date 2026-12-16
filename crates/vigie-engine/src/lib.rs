@@ -15,6 +15,7 @@ pub mod parser;
 pub mod paths;
 pub mod plugins;
 pub mod prod_scope;
+pub mod prompt;
 pub mod report;
 pub mod rules;
 pub mod sbom;

@@ -119,7 +119,8 @@ impl VigieApp {
                 let open = expanded == Some(gi);
                 out.push(plan_row(gi, open, report, theme, cx));
                 if open {
-                    out.push(plan_detail(gi, report, &root, theme, cx));
+                    let copied = self.prompt_copied == Some(super::fix_prompt::Copied::Group(gi));
+                    out.push(plan_detail(gi, report, &root, copied, theme, cx));
                 }
             }
             out
@@ -257,6 +258,28 @@ impl VigieApp {
                                 })),
                         ),
                     ),
+            )
+            .child(
+                Button::new("plan-ai-prompt", "Prompt de correction pour une IA", theme)
+                    .icon(IconName::Sparkles)
+                    .full_width()
+                    .tooltip(
+                        "Copie un prompt qui demande à une IA de vérifier puis corriger les \
+                         problèmes ouverts (30 au plus, les plus graves d'abord). Les secrets \
+                         sont masqués ; Vigie n'envoie rien.",
+                    )
+                    .on_click(cx.listener(|app, _, _, cx| app.copy_fix_prompt(None, cx))),
+            )
+            .when(
+                self.prompt_copied == Some(super::fix_prompt::Copied::Plan),
+                |this| {
+                    this.child(
+                        div()
+                            .text_size(metrics::TEXT_XS)
+                            .text_color(theme.ink_muted)
+                            .child("Prompt copié : collez-le dans l'IA de votre choix."),
+                    )
+                },
             )
             .into_any_element();
         // Bouton « Réduire » en haut à droite du panneau.
