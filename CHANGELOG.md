@@ -6,6 +6,8 @@ Toutes les évolutions notables de Vigie. Format inspiré de
 
 ## [Non publié]
 
+## [0.1.0-beta.13] — 2026-12-16
+
 ### Ajouté
 - Prompt de correction pour une IA : `vigie scan --format prompt [--prompt-max N]` et, dans
   l'app, « Prompt de correction pour une IA » (plan) et « Prompt IA » (chaque correction),
