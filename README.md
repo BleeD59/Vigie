@@ -22,7 +22,7 @@ Vigie analyse un dépôt de code et produit un rapport d'audit de sécurité :
 | 0 — Cartographie | Langages, frameworks, services et SDK sensibles (BaaS, LLM, MCP, paiement), infrastructure ; matrice des points d'entrée HTTP avec la protection visible sur chacun |
 | 1 — Secrets | 24 formats de fournisseurs + entropie, fichiers cachés, sorties de build, sourcemaps, configurations MCP, **tout l'historique git** ; rappel « révoquer et remplacer » |
 | 2 — Dépendances | Vulnérabilités OSV (lockfiles, dépendances transitives), paquets inexistants (slopsquatting), noms trompeurs (typosquatting), scripts d'installation, dépendances git/URL, lockfile absent ; SBOM CycloneDX 1.7 |
-| 3 — Code et infrastructure | Plus de 120 règles `.herald` et des analyseurs intégrés (injections, XSS, eval, désérialisation, crypto faible (en Java : algorithme réellement utilisé, `.properties` compris), TLS, CORS, cookies, workflows CI, Dockerfile…) ; suivi des flux de données en Python, JavaScript, TypeScript, Java, PHP, Go et C# (requête → commande, SQL, NoSQL, fichier, requête sortante, LDAP, XPath, redirection, session…) ; règles C/C++ (CWE Top 25 : tampons, formats, commandes, fichiers temporaires) ; défauts de code courants ; règles dédiées au code généré par IA |
+| 3 — Code et infrastructure | Plus de 120 règles `.vigie` et des analyseurs intégrés (injections, XSS, eval, désérialisation, crypto faible (en Java : algorithme réellement utilisé, `.properties` compris), TLS, CORS, cookies, workflows CI, Dockerfile…) ; suivi des flux de données en Python, JavaScript, TypeScript, Java, PHP, Go et C# (requête → commande, SQL, NoSQL, fichier, requête sortante, LDAP, XPath, redirection, session…) ; règles C/C++ (CWE Top 25 : tampons, formats, commandes, fichiers temporaires) ; défauts de code courants ; règles dédiées au code généré par IA |
 | 4 — Contrôle d'accès | RLS Supabase (migrations), règles Firebase, autorisation côté client, JWT non vérifié, contrôle d'accès « fail-open » ; test actif Supabase en lecture seule (optionnel) |
 | 5 — Tests dynamiques | Nuclei, OWASP ZAP (outils tiers) et test IDOR/BOLA intégré, **uniquement** sur la machine locale ou une cible que vous avez autorisée, après confirmation |
 | 6 — LLM et MCP | Client LLM dans le navigateur, clé LLM exposée, injection de prompt dans le message système, réponse du modèle exécutée, outil MCP → shell, configurations MCP risquées |
@@ -125,7 +125,7 @@ base datée.
   partielle, pas une preuve de conformité) · *contrôle non effectué* · *à vérifier
   manuellement* (la majorité des exigences).
 
-Formats : terminal, JSON (compatible Herald, enrichi d'un objet `vigie`), SARIF 2.1.0, HTML,
+Formats : terminal, JSON (format historique, enrichi d'un objet `vigie`), SARIF 2.1.0, HTML,
 Markdown.
 
 ## Intégration continue
@@ -149,7 +149,7 @@ Options utiles : `--fail-on error|warning|info|none`, `--min-security-score N`, 
 ## Configuration
 
 - **`vigie.toml`** (racine du projet) : règles désactivées, seuils, fraîcheur des bases,
-  historique git des secrets. L'ancien `herald.config.json` reste lu.
+  historique git des secrets.
 - **`.vigieignore`** (TOML) : exclusions **justifiées et datées** ; une exclusion sans
   justification, sans date ou expirée est refusée et signalée.
 
@@ -196,14 +196,14 @@ Soyez conscient de ces limites avant de vous fier à un rapport :
 
 Vigie est un **fork de [Herald](https://github.com/async-herald/herald)** (async-herald),
 moteur d'analyse de code déterministe écrit en Rust : parsers tree-sitter, langage de
-règles `.herald`, analyseurs intégrés, note sur 100, CLI et app de bureau GPUI.
+règles `.vigie`, analyseurs intégrés, note sur 100, CLI et app de bureau GPUI.
 Merci à ses auteurs. Vigie reprend son moteur et l'étend vers l'audit de sécurité
 (SCA hors ligne, secrets dans l'historique git, slopsquatting, Supabase/Firebase,
 SARIF, OWASP ASVS, plugins SAST/IaC/DAST optionnels).
 
-Le format de règles `.herald` est conservé pour rester compatible avec les règles
-d'upstream. Commit de base du fork et attribution : voir [NOTICE](NOTICE).
-Contribuer et synchroniser avec Herald : [CONTRIBUTING.md](CONTRIBUTING.md).
+Le langage de règles est celui du projet d'origine ; les fichiers de règles portent
+l'extension `.vigie`. Commit de base du fork et attribution : voir [NOTICE](NOTICE).
+Contribuer : [CONTRIBUTING.md](CONTRIBUTING.md).
 Signaler une vulnérabilité : [SECURITY.md](SECURITY.md).
 
 ## Documentation
@@ -211,10 +211,9 @@ Signaler une vulnérabilité : [SECURITY.md](SECURITY.md).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — architecture et décisions
 - [docs/VERIFICATIONS.md](docs/VERIFICATIONS.md) — vérification de chaque outil, format et source tiers
 - [docs/PLUGINS.md](docs/PLUGINS.md) — plugins externes et tests dynamiques
-- [docs/AUDIT_HERALD.md](docs/AUDIT_HERALD.md) — audit du code de Herald au moment du fork
 - [CHANGELOG.md](CHANGELOG.md)
 
 ## Licence
 
-**AGPL-3.0-only**, héritée de Herald — voir [LICENSE](LICENSE) et [NOTICE](NOTICE).
+**AGPL-3.0-only** — voir [LICENSE](LICENSE) et [NOTICE](NOTICE).
 La checklist embarquée OWASP ASVS 5.0.0 est © OWASP Foundation, CC BY-SA 4.0.

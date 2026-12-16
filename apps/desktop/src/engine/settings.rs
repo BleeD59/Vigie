@@ -2,7 +2,7 @@
 //!
 //! Deux sources, une seule à la fois :
 //! - le fichier `vigie.toml` à la racine du projet (ou l'ancien
-//!   `herald.config.json`), s'il existe : il fait foi, pour l'app comme pour
+//!   fichier JSON), s'il existe : il fait foi, pour l'app comme pour
 //!   la CI et l'équipe ;
 //! - sinon, les réglages gardés dans l'app (base locale), sur cette machine
 //!   seulement. Rien n'est écrit dans le projet.

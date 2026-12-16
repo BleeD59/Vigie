@@ -2,8 +2,7 @@
 
 Toutes les évolutions notables de Vigie. Format inspiré de
 [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/), versions
-[SemVer](https://semver.org/lang/fr/). L'historique de l'app de bureau
-héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
+[SemVer](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
@@ -14,6 +13,11 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   installation personnelle est désinstallée automatiquement, les données
   (`%APPDATA%\Vigie`) sont conservées. L'option PATH modifie le PATH du système en
   installation pour tous.
+- Les mentions du projet d'origine sont retirées du code, des rapports, de l'app, de
+  l'installeur et de la documentation ; seule l'attribution du fork reste (README,
+  `NOTICE`, « À propos »). Les fichiers de règles portent l'extension `.vigie` (même
+  langage). Le projet de démonstration est OWASP NodeGoat. Le premier lancement ne
+  propose plus de dossiers d'exemple. Paquets Linux et macOS nommés `vigie`.
 
 ## [0.1.0-beta.11] — 2026-12-15
 
@@ -46,7 +50,7 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 ### Modifié
 - Dette de structure du moteur, de la CLI et du PDF réduite : 14 fonctions trop longues,
   trop complexes ou à trop de paramètres découpées (secrets, inventaire des
-  dépendances, test IDOR, analyseur des règles `.herald`, routage des analyseurs,
+  dépendances, test IDOR, analyseur des règles, routage des analyseurs,
   CVSS, complexité cyclomatique, mise en page PDF, boucles, paramètres inutilisés,
   fichiers de test, phases, sortie de la CLI). Comportement identique sur 6 projets
   réels ; auto-audit qualité 97 → 98.
@@ -87,7 +91,7 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   `evaluated: false`) au lieu de 100/A+ « complète ».
 - Même dénominateur dans la CLI et le bureau : les fichiers vides ou faits seulement
   d'espaces ne diluent plus la note.
-- Documentation : le champ racine `score` (historique Herald) n'est pas la note de
+- Documentation : le champ racine `score` (historique) n'est pas la note de
   décision ; lire `vigie.security` et `vigie.quality`.
 - `#[cfg(not(test))]` n'est plus pris pour du code de test : la condition `cfg` est
   évaluée (`test` faux, autres options inconnues) ; seul un code forcément exclu hors
@@ -99,7 +103,7 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 - Budget de temps : nombre exact de fichiers non analysés. Nouvel état « Analyse de flux
   complète » quand l'interprète (PHP, Go, C#) s'arrête faute d'étapes, avec la liste des
   fichiers : la phase 3 est alors partielle.
-- Règles `.herald` : une regex qui ne compile pas pour une des langues déclarées est une
+- Règles : une regex qui ne compile pas pour une des langues déclarées est une
   erreur (plus de couverture réduite en silence) ; test sur tout le catalogue.
 - Fusion des branches de l'analyse de flux factorisée pour les six langages, chaque nom
   joint une seule fois.
@@ -111,7 +115,7 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
 - Bureau : une règle ne passe « À revoir » (hors note) que si sa précision est mesurée
   sur au moins 10 relevés étiquetés et que la mesure n'est pas périmée ; l'effectif est
   affiché (« À revoir · 0/10 vrais »). Les mesures des règles `taint-*` (faites sur le
-  moteur de Herald) sont marquées à refaire.
+  moteur d'origine) sont marquées à refaire.
 - Bureau : le total de relevés compte la même population que la liste ; les relevés
   écartés sont comptés à part.
 - PDF : un caractère absent de la police s'écrit `[U+XXXX]` au lieu de disparaître
@@ -144,7 +148,7 @@ héritée de Herald reste dans `apps/desktop/CHANGELOG.md`.
   `is-literal` (Python, `is` avec un littéral), `mutable-default-argument` (Python),
   `defer-in-loop` (Go), `rethrow-loses-stack` (C#, `throw ex;`), `self-assignment`
   (JS/TS, Java, C#).
-- Règles `.herald` : dans une forme d'appel, les arguments sont comparés à leur place
+- Règles : dans une forme d'appel, les arguments sont comparés à leur place
   (`printf($F)` désigne le premier argument, plus n'importe lequel).
 - Analyse de flux, tous langages : une méthode de lecture appelée sur un objet de
   service, de dépôt ou de cache (`repo.findById(id)`, `svc.GetUser(nom)`,
@@ -338,7 +342,7 @@ contrôle des dépendances obsolètes.
 - Nouvelle identité : phare de surveillance (SVG principal, monochrome,
   simplifié, icône d'application), PNG 16 à 1024 px, `vigie.ico` 16 à 256 px,
   `.icns` macOS et icône Linux générés depuis ces fichiers. L'ange et les
-  ornements hérités de Herald sont retirés (l'attribution à Herald reste).
+  ornements du projet d'origine sont retirés (l'attribution du fork reste).
 - Design system centralisé (`theme.rs`) : bleu nuit et turquoise, thème
   sombre par défaut, thème clair conservé, gravités distinctes (faible en
   bleu, jamais en vert de réussite). Documentation : `docs/IDENTITE.md`.
@@ -474,7 +478,7 @@ Première version bêta de Vigie.
 - **Rapports** : `vigie scan --format terminal|json|sarif|html|md [-o FICHIER]`.
   SARIF 2.1.0 compatible GitHub code scanning (gravité `security-severity`,
   empreintes, contrôles non effectués en notifications), HTML autonome (sans
-  ressource externe ni script, CSP stricte), Markdown, JSON Herald enrichi
+  ressource externe ni script, CSP stricte), Markdown, JSON historique enrichi
   d'un objet `vigie`.
 - **Notes séparées** sécurité / qualité, détail par phase 0–6, plafonds de la
   note sécurité (secret de production, table sans RLS, Firebase ouvert,
@@ -497,12 +501,12 @@ Première version bêta de Vigie.
   `--supabase-anon-key`).
 - **Firebase** : `firestore.rules` / `storage.rules` (règles ouvertes, mode
   test, tout utilisateur connecté en écriture) et `database.rules.json`.
-- Règles `.herald` pour le code généré par IA (`rules/ai/`) :
+- Règles pour le code généré par IA (`rules/ai/`) :
   `supabase-service-role-public-env`, `fail-open-auth` (A10:2025),
   `client-side-authorization`, `jwt-decode-without-verify`.
 - HTML brut dans les gabarits : `dangerouslySetInnerHTML`, `v-html`,
   `{@html}`, `[innerHTML]`.
-- `vigie test [filtre]` et test automatique : chaque règle `.herald`
+- `vigie test [filtre]` et test automatique : chaque règle
   embarquée doit passer ses cas `fail`/`pass` (ils n'étaient pas exécutés).
 - **Slopsquatting** : paquet direct absent de l'index local des registres
   (npm, PyPI, crates.io) → « paquet inexistant : possible hallucination »
@@ -580,7 +584,7 @@ Première version bêta de Vigie.
   l'auto-audit de la CI utilise désormais les bases signées et analyse tout
   le dépôt, avec des exclusions justifiées et datées (`.vigieignore`).
 - README définitif : installation, mode air-gap, mise à jour des bases,
-  lecture du rapport, intégration continue, crédits Herald et liste de ce
+  lecture du rapport, intégration continue, crédits du projet d'origine et liste de ce
   que Vigie ne couvre pas.
 - Code de sortie de `vigie scan` piloté par `--fail-on` (défaut : erreur).
 - Dépôt public : jeton GitHub facultatif pour `vigie update`.
@@ -591,7 +595,7 @@ Première version bêta de Vigie.
   configuration est lue dans le projet analysé, et non plus dans le répertoire
   courant ; code de sortie 2 pour une cible introuvable.
 - Configuration : `vigie.toml` (TOML, clés `snake_case`) ; l'ancien
-  `herald.config.json` reste lu s'il n'y a pas de `vigie.toml`. Nouvelle
+  fichier JSON reste lu s'il n'y a pas de `vigie.toml`. Nouvelle
   section `[bases] freshness_days` (7 jours par défaut).
 - Répertoires de données selon les conventions de chaque système (crate
   `directories`), partagés par le CLI et l'app ; `VIGIE_HOME` les remplace.
@@ -599,7 +603,7 @@ Première version bêta de Vigie.
   change ; actions épinglées par SHA ; auto-audit de Vigie.
 
 ### Supprimé
-- Service en ligne herald.codes : compte, quota d'analyses, catalogue de
+- Service en ligne du projet d'origine : compte, quota d'analyses, catalogue de
   règles distant, envoi des signalements de faux positifs (désormais
   enregistrés dans un journal local `false-positives.jsonl`).
 - `git pull` implicite avant l'analyse d'un dépôt cloné : la copie locale est

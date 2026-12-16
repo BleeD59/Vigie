@@ -22,7 +22,7 @@ def sample(findings, rule, n):
     for r in findings:
         if r["rule"] == rule:
             repos[r["repo"]].append(r)
-    rng = random.Random(f"herald-{rule}")
+    rng = random.Random(f"vigie-{rule}")
     order = sorted(repos)
     rng.shuffle(order)
     for repo in order:

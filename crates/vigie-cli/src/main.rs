@@ -1,7 +1,7 @@
 //! CLI Vigie : audit local de code avec le moteur `vigie-engine`, sans IA.
 //!
 //!   vigie scan [chemin]            analyse un fichier ou un dossier (défaut : ".")
-//!   vigie scan [chemin] --json     sortie JSON (compatible Herald)
+//!   vigie scan [chemin] --json     sortie JSON (format historique enrichi)
 //!   vigie scan [chemin] --format sarif|html|md|json [-o FICHIER]
 //!   vigie scan [chemin] --format pdf -o rapport.pdf
 //!   vigie scan [chemin] --phases 1,2,4 --fail-on warning --baseline B.json
@@ -87,7 +87,7 @@ enum Command {
     Scan(ScanArgs),
     /// Plugins externes : état, version, licence et configuration.
     Plugins,
-    /// Exécute les cas de test (`tests { … }`) de toutes les règles `.herald`.
+    /// Exécute les cas de test (`tests { … }`) de toutes les règles `.vigie`.
     Test {
         /// Ne garder que les règles dont l'identifiant contient ce texte.
         filter: Option<String>,
@@ -122,7 +122,7 @@ struct ScanArgs {
     /// Fichier ou dossier à analyser.
     #[arg(default_value = ".")]
     path: PathBuf,
-    /// Sortie JSON (format Herald, enrichi) ; équivaut à `--format json`.
+    /// Sortie JSON (format historique, enrichi) ; équivaut à `--format json`.
     #[arg(long)]
     json: bool,
     /// Format du rapport : terminal, json, sarif, html, md.

@@ -1,4 +1,4 @@
-// Version Herald Desktop. Mesure de référence : 1/10 vrais positifs (scripts
+// Version de l'app de bureau. Mesure de référence : 1/10 vrais positifs (scripts
 // de build, constantes, escapeshellarg). Ne relève plus qu'une commande
 // construite avec une entrée de requête.
 rule command_injection {

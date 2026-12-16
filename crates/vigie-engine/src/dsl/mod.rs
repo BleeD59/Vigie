@@ -12,19 +12,19 @@ use crate::types::Issue;
 
 use model::{Engine, RuleDef};
 
-/// Embedded built-in rule sources. Each is one `.herald` file.
+/// Embedded built-in rule sources. Each is one `.vigie` file.
 use include_dir::{Dir, include_dir};
 
-/// Every `.herald` rule file, embedded at compile time from `rules/`.
+/// Every `.vigie` rule file, embedded at compile time from `rules/`.
 static RULES_DIR: Dir = include_dir!("$CARGO_MANIFEST_DIR/rules");
 
 /// All embedded rule sources, discovered recursively and sorted by path for a
-/// deterministic order. Adding a `.herald` file under `rules/` is enough — there
+/// deterministic order. Adding a `.vigie` file under `rules/` is enough — there
 /// is no list to maintain here.
 fn builtin_sources() -> Vec<&'static str> {
     fn walk(dir: &'static Dir<'static>, out: &mut Vec<(&'static str, &'static str)>) {
         for f in dir.files() {
-            if f.path().extension().and_then(|e| e.to_str()) == Some("herald")
+            if f.path().extension().and_then(|e| e.to_str()) == Some("vigie")
                 && let Some(s) = f.contents_utf8()
             {
                 out.push((f.path().to_str().unwrap_or(""), s));
@@ -129,7 +129,7 @@ fn run_loaded(
     out
 }
 
-/// Jeu de règles compilé depuis des sources `.herald` arbitraires (ex. la base),
+/// Jeu de règles compilé depuis des sources `.vigie` arbitraires (ex. la base),
 /// à exécuter à la place du catalogue compilé dans le binaire.
 pub struct CompiledRules(Vec<Loaded>);
 
@@ -139,7 +139,7 @@ impl CompiledRules {
     }
 }
 
-/// Compile des sources `.herald` (règles erronées ignorées avec un log).
+/// Compile des sources `.vigie` (règles erronées ignorées avec un log).
 pub fn compile(sources: &[String]) -> CompiledRules {
     CompiledRules(
         sources
@@ -169,7 +169,7 @@ pub fn run_all_on(
     run_loaded(&set.0, code, tree, language, enabled)
 }
 
-/// Compile a single rule from its `.herald` source and run it against one code
+/// Compile a single rule from its `.vigie` source and run it against one code
 /// snippet — for "test this rule on this code" (rule editor / `analyze snippet`).
 /// Returns only that rule's findings, or a parse error.
 pub fn run_source(source: &str, code: &str, language: Language) -> Result<Vec<Issue>, String> {
@@ -183,7 +183,7 @@ pub fn run_source(source: &str, code: &str, language: Language) -> Result<Vec<Is
 }
 
 /// Métadonnées d'une règle (id, catégorie, sévérité, message) extraites de sa
-/// source `.herald`. Valide la source d'une règle personnalisée et dénormalise
+/// source `.vigie`. Valide la source d'une règle personnalisée et dénormalise
 /// ses champs sans dupliquer le parseur ailleurs. `Err(msg)` si la source ne
 /// parse pas — le message est celui du parseur.
 pub struct RuleMeta {
@@ -208,7 +208,7 @@ pub fn parse_meta(source: &str) -> Result<RuleMeta, String> {
     })
 }
 
-/// Raw `.herald` source of a built-in (official) rule, by id.
+/// Raw `.vigie` source of a built-in (official) rule, by id.
 pub fn builtin_source(id: &str) -> Option<&'static str> {
     builtin_rules()
         .into_iter()
@@ -275,7 +275,7 @@ pub fn run_examples() -> Vec<ExampleOutcome> {
         .collect()
 }
 
-/// Run the `tests`/`examples` block of one rule given its `.herald` source —
+/// Run the `tests`/`examples` block of one rule given its `.vigie` source —
 /// the "check" of the desktop rule editor. `Err` is the parser message.
 pub fn run_source_examples(source: &str) -> Result<Vec<ExampleOutcome>, String> {
     let rule = parser::parse_rule(source)?;
@@ -314,7 +314,7 @@ pub fn rule_list() -> Vec<(String, String)> {
         .collect()
 }
 
-/// A built-in rule with its raw `.herald` source — used to seed the DB.
+/// A built-in rule with its raw `.vigie` source — used to seed the DB.
 pub struct BuiltinRule {
     pub id: String,
     pub category: &'static str,
@@ -419,7 +419,7 @@ rule demo-eval {
 
 #[cfg(test)]
 mod embedded_rule_examples {
-    /// Chaque règle `.herald` embarquée passe ses propres cas `fail`/`pass`.
+    /// Chaque règle `.vigie` embarquée passe ses propres cas `fail`/`pass`.
     #[test]
     fn every_embedded_rule_compiles_for_all_its_languages() {
         // Revue externe, constat 16 : une grammaire refusée ne doit plus

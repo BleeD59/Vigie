@@ -20,7 +20,7 @@ BEGIN
       VALUE "FileDescription",  "Vigie"
       VALUE "FileVersion",      "@VERSION@"
       VALUE "InternalName",     "vigie-desktop"
-      VALUE "LegalCopyright",   "AGPL-3.0-only, fork de Herald (async-herald)"
+      VALUE "LegalCopyright",   "Vigie, AGPL-3.0-only"
       VALUE "OriginalFilename", "vigie-desktop.exe"
       VALUE "ProductName",      "Vigie"
       VALUE "ProductVersion",   "@VERSION@"

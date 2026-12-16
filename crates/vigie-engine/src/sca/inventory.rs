@@ -1,7 +1,7 @@
 //! Inventaire des dépendances d'un projet : versions installées (lockfiles),
 //! directes et transitives, sinon versions déclarées (manifestes).
 //!
-//! Repris de l'app de bureau de Herald (`apps/desktop/src/engine/cve.rs`) et
+//! Repris de l'app de bureau (`apps/desktop/src/engine/cve.rs`) et
 //! rendu commun au CLI et à l'app.
 
 use std::collections::{HashMap, HashSet};

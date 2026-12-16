@@ -1,6 +1,6 @@
-# The `.herald` rule DSL
+# The `.vigie` rule DSL
 
-Vigie rules are plain-text `.herald` files. The goal: **readable by a beginner,
+Vigie rules are plain-text `.vigie` files. The goal: **readable by a beginner,
 yet zero false positives.** A rule has three parts: `meta`, an engine block
 (`match` / `measure` / `use`), and `tests`.
 

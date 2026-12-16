@@ -13,7 +13,6 @@ mod project;
 mod report;
 mod rule;
 mod rule_text;
-pub mod sample;
 
 pub use advisory::Advisory;
 #[cfg(test)]

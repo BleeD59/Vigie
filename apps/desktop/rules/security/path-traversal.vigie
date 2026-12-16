@@ -1,4 +1,4 @@
-// Version Herald Desktop. Mesure de référence : 0/10 vrais positifs (chemins
+// Version de l'app de bureau. Mesure de référence : 0/10 vrais positifs (chemins
 // internes, constantes, dossiers temporaires). Ne relève plus qu'un chemin
 // qui contient une entrée de requête.
 rule path-traversal {

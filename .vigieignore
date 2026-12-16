@@ -10,13 +10,19 @@ expires = "2027-06-30"
 rule = "secret-in-git-history"
 path = "apps/desktop/src/engine/repo.rs"
 fingerprint = "7e40c07e87a2ec11fda850aab2b5ba99"
-reason = "Jeton factice ghp_secret d'un test unitaire hérité de Herald (commit e4fbcac) : jamais un vrai jeton GitHub ; le test l'assemble désormais à l'exécution"
+reason = "Jeton factice ghp_secret d'un test unitaire du projet d'origine (commit e4fbcac) : jamais un vrai jeton GitHub ; le test l'assemble désormais à l'exécution"
 expires = "2027-12-31"
 
 [[ignore]]
 rule = "secret-in-git-history"
 path = "crates/vigie-engine/src/mcp.rs"
 reason = "Valeur factice d'un test unitaire de l'audit MCP (commit 011eaac), écrite pour le test : aucun service réel derrière ; les tests sont depuis dans mcp/tests.rs, l'empreinte (liée au contenu de la ligne actuelle) n'est plus stable"
+expires = "2027-12-31"
+
+[[ignore]]
+rule = "secret-in-git-history"
+path = "crates/vigie-engine/rules/security/*.herald"
+reason = "Anciens fichiers de règles (avant leur renommage en .vigie, commit 011eaac) : les clés sont les exemples factices des cas de test des règles de détection de secrets, comme dans les fichiers .vigie actuels"
 expires = "2027-12-31"
 
 [[ignore]]

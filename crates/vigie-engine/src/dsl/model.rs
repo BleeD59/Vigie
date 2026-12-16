@@ -1,4 +1,4 @@
-//! Runtime model for data-driven rules (parsed from the `.herald` DSL).
+//! Runtime model for data-driven rules (parsed from the `.vigie` DSL).
 
 use regex::Regex;
 use tree_sitter::{Node, Query};

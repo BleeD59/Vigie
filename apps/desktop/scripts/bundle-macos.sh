@@ -5,7 +5,7 @@
 # générique des exécutables.
 #
 #   scripts/bundle-macos.sh          # → ../../target/release/bundle/Vigie.app
-#                                    #   + ../../target/release/bundle/Async-Vigie-<version>.dmg
+#                                    #   + ../../target/release/bundle/Vigie-<version>.dmg
 #   open "../../target/release/bundle/Vigie.app"   (depuis apps/desktop)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -111,7 +111,7 @@ fi
 # Image disque à distribuer : l'app et un raccourci vers Applications, à
 # glisser l'un sur l'autre. Nom versionné, à héberger puis à publier dans
 # l'admin (onglet « Mises à jour »).
-DMG="$OUT/Async-Vigie-$VERSION.dmg"
+DMG="$OUT/Vigie-$VERSION.dmg"
 STAGE="$OUT/dmg"
 rm -rf "$STAGE" "$DMG"
 mkdir -p "$STAGE"

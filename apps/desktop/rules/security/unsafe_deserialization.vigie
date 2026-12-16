@@ -1,4 +1,4 @@
-// Version Herald Desktop. Mesure de référence : 0/10 vrais positifs (cache et
+// Version de l'app de bureau. Mesure de référence : 0/10 vrais positifs (cache et
 // base de l'application, allowed_classes => false, YAML safe). Ne relève plus
 // que la désérialisation native d'une entrée de requête ou de cookie.
 rule unsafe_deserialization {

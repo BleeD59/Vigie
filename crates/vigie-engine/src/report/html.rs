@@ -368,7 +368,7 @@ fn footer(h: &mut String) {
     h.push_str(
         "<footer>Un constat est un signal à vérifier, pas une preuve d'exploitation. \
          L'absence de constat ne vaut que pour les contrôles effectués. \
-         Vigie est un fork de Herald (async-herald), AGPL-3.0-only.</footer></main></body></html>\n",
+         Vigie, AGPL-3.0-only.</footer></main></body></html>\n",
     );
 }
 

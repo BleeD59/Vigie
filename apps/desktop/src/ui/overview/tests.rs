@@ -24,7 +24,7 @@ fn projects_are_sorted_into_three_columns() {
 fn the_vigie_announces_urgent_projects_first() {
     let lines = [
         line("Cutctus", 95, Some(6), 2),
-        line("heraldapp-rs", 75, None, 1),
+        line("demo-app-rs", 75, None, 1),
         line("rustmotion", 73, Some(-2), 2),
         line("demo-repo-3", 5, None, 46),
         line("devinelaville", 91, None, 0),

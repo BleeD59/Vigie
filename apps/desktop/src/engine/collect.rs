@@ -1,5 +1,5 @@
 //! Collecte des fichiers d'un projet, avec les mêmes règles que le backend quand il
-//! récupère un dépôt (`herald-app/src/source/filter.rs` et `source/mod.rs`) : mêmes
+//! récupère un dépôt : mêmes
 //! dossiers ignorés, même taille maximale, même bruit écarté, mêmes fichiers gardés.
 //!
 //! En local, le dossier contient aussi ce qu'un clone n'aurait pas : fichiers

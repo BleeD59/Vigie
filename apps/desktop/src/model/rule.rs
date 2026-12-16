@@ -9,7 +9,7 @@ pub struct Rule {
     pub category: Category,
     pub severity: Severity,
     pub message: SharedString,
-    /// Source `.herald` de la règle (ou une note pour les règles écrites en Rust).
+    /// Source `.vigie` de la règle (ou une note pour les règles écrites en Rust).
     pub source: SharedString,
     /// Appliquée par l'analyse : choix de l'utilisateur, sinon l'état par défaut.
     pub enabled: bool,

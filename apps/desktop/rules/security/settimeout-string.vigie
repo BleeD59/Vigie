@@ -1,4 +1,4 @@
-// Version Herald Desktop. Mesure de référence : 0/1 vrai positif (chaîne
+// Version de l'app de bureau. Mesure de référence : 0/1 vrai positif (chaîne
 // constante, sans risque). Ne relève plus qu'une chaîne construite
 // dynamiquement, seule à pouvoir exécuter du code venu d'ailleurs.
 rule settimeout-string {

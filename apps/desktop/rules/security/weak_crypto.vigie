@@ -1,4 +1,4 @@
-// Version Herald Desktop. Mesure de référence : 0/10 vrais positifs (la
+// Version de l'app de bureau. Mesure de référence : 0/10 vrais positifs (la
 // version du moteur relève tout identifiant md5/sha1 : imports, ETag, noms de
 // fichiers, couleurs, handshake WebSocket). Ne relève plus que :
 //   - un chiffrement par un algorithme cassé (DES, 3DES, RC4, RC2, Blowfish) ;

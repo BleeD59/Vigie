@@ -24,7 +24,7 @@ Ghost est cloné mais non mesuré : le moteur dépasse 3 minutes dessus (voir «
 4. **Mesure.** `python3 -I bench/label.py <relevés.jsonl> <verdicts.json> <étiquettes.jsonl> rules/precision.json`
    rejoue le tirage, écrit une ligne par relevé étiqueté (dépôt, commit, fichier, ligne, verdict) et met à jour
    `rules/precision.json`.
-5. **Correction.** Chaque faux positif devient un cas `pass` dans la règle de l'app (`rules/security/*.herald`,
+5. **Correction.** Chaque faux positif devient un cas `pass` dans la règle de l'app (`rules/security/*.vigie`,
    bloc `tests`), réécrit en quelques lignes plutôt que copié. `cargo test` rejoue tous les cas
    (`every_local_rule_passes_its_examples`).
 

@@ -28,7 +28,7 @@ impl Severity {
     }
 }
 
-/// Catégorie de règle du moteur, avec les libellés de Herald.
+/// Catégorie de règle du moteur, avec ses libellés.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Category {
     Security,
@@ -110,7 +110,7 @@ impl Issue {
     }
 }
 
-/// Titre lisible tiré de l'identifiant d'une règle, comme dans Herald
+/// Titre lisible tiré de l'identifiant d'une règle
 /// (`leaked-secret` → « Leaked secret »).
 pub fn humanize_rule(id: &str) -> String {
     let text = id.replace(['-', '_'], " ");

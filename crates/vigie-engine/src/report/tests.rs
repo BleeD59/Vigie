@@ -221,7 +221,7 @@ fn baseline_compares_only_rechecked_scope() {
 }
 
 #[test]
-fn json_stays_herald_compatible() {
+fn json_keeps_the_legacy_format() {
     let r = build(None, None, None);
     let json = serde_json::to_value(JsonReport::new(&r)).unwrap();
     for key in ["files", "total_issues", "score", "checks", "vigie"] {

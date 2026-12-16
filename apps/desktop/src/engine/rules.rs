@@ -64,7 +64,7 @@ pub fn known_rule_ids() -> Vec<String> {
     ids
 }
 
-/// Règles `.herald` embarquées et règles écrites en Rust du moteur.
+/// Règles `.vigie` embarquées et règles écrites en Rust du moteur.
 fn builtin() -> Vec<Rule> {
     vigie_engine::dsl::builtin_rules()
         .into_iter()

@@ -2,7 +2,7 @@
 //! sécurité / qualité séparées et plafonnées, exclusions `.vigieignore`,
 //! baseline, puis rendus SARIF 2.1.0, HTML autonome et Markdown.
 //!
-//! Le JSON reste celui de Herald (`AnalyzeResponse`) enrichi d'un objet
+//! Le JSON reste au format historique (`AnalyzeResponse`), enrichi d'un objet
 //! `vigie` ; voir [`JsonReport`].
 
 pub mod baseline;
@@ -421,9 +421,9 @@ impl Report {
         self.checks.iter().filter(|c| c.status != CheckStatus::Done)
     }
 
-    /// Réponse Herald correspondant aux constats retenus (après exclusions
+    /// Réponse au format historique correspondant aux constats retenus (après exclusions
     /// et filtrage par phase), pour le JSON compatible.
-    pub fn herald_files(&self) -> Vec<crate::types::FileResult> {
+    pub fn legacy_files(&self) -> Vec<crate::types::FileResult> {
         let mut out: Vec<crate::types::FileResult> = Vec::new();
         for f in &self.findings {
             let issue = Issue {
@@ -462,9 +462,9 @@ pub fn severity_label(s: &Severity) -> &'static str {
     }
 }
 
-/// JSON compatible Herald (`files`, `total_issues`, `score`, `checks`)
+/// JSON au format historique (`files`, `total_issues`, `score`, `checks`)
 /// enrichi de l'objet `vigie` (notes séparées, phases, empreintes,
-/// exclusions, baseline). `score` est la note historique de Herald (sécurité
+/// exclusions, baseline). `score` est la note historique (sécurité
 /// et qualité mêlées, sans plafond), gardée pour la compatibilité : les
 /// décisions se prennent sur `vigie.security` et `vigie.quality`.
 #[derive(Serialize)]
@@ -478,7 +478,7 @@ pub struct JsonReport<'a> {
 
 impl<'a> JsonReport<'a> {
     pub fn new(report: &'a Report) -> Self {
-        let files = report.herald_files();
+        let files = report.legacy_files();
         let total_issues = files.iter().map(|f| f.issues.len()).sum();
         let score = calculate(
             files.iter().flat_map(|f| f.issues.iter()),

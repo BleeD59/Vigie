@@ -20,7 +20,7 @@ pub(super) fn parse_category(s: &str) -> Result<Category, String> {
         // Catégories « architecture », « performance » et « reliability »
         // retirées du produit (il n'en reste plus que 6 : sécurité, qualité,
         // versioning, pattern, dépendances, tests). Les alias survivent pour
-        // que les règles déjà écrites (dont les .herald embarqués) continuent
+        // que les règles déjà écrites (dont les .vigie embarqués) continuent
         // de parser sans réécriture en masse.
         "architecture" => Category::Pattern,
         "performance" | "perf" => Category::Quality,

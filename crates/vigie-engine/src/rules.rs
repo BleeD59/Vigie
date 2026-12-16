@@ -30,11 +30,11 @@ pub fn run_context(
     dsl::run_context(path, branch, commit, |id| config.is_rule_enabled(id))
 }
 
-/// Règles Rust "en dur" (pas de fichier `.herald`) : analyse cross-fichiers
+/// Règles Rust "en dur" (pas de fichier `.vigie`) : analyse cross-fichiers
 /// (`semantic::mod`) ou routées par nom de fichier plutôt que par langage
 /// (`builtins::devops` — ni Dockerfile ni YAML n'ont de grammaire tree-sitter).
 /// Même forme que [`dsl::BuiltinRule`] pour que l'appelant (le seed DB dans
-/// `herald-app`) puisse les traiter avec les règles DSL sans cas particulier —
+/// l'app de bureau) puisse les traiter avec les règles DSL sans cas particulier —
 /// sans ça elles restent invisibles du catalogue de règles du service, comme
 /// `multiple-lockfiles`/`build-output-committed` l'étaient avant ce correctif.
 pub fn extra_rules() -> Vec<BuiltinRule> {
@@ -144,7 +144,7 @@ pub fn extra_rules() -> Vec<BuiltinRule> {
             category: cat.name(),
             severity,
             message: (*message).to_string(),
-            source: "// Règle Rust — pas de fichier .herald (analyse cross-fichiers ou routée \
+            source: "// Règle Rust — pas de fichier .vigie (analyse cross-fichiers ou routée \
                 par nom de fichier plutôt que par langage).\n",
         })
         .collect()

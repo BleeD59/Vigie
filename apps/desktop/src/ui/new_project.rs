@@ -3,7 +3,7 @@
 //! - **Dossier local :** sélecteur de dossier natif.
 //! - **Dépôt Git :** clonage d'une URL HTTPS dans le dossier de l'app, puis ajout
 //!   du dossier cloné (mis à jour avant chaque analyse). L'analyse reste locale.
-//! - **Projet de démo :** le dépôt d'exemple `async-herald/demo-repo`, cloné de même.
+//! - **Projet de démo :** OWASP NodeGoat, application volontairement vulnérable, clonée de même.
 
 use gpui::{
     ClipboardItem, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, SharedString,
@@ -96,7 +96,9 @@ impl Kind {
         match self {
             Self::Local => "Un dossier de code déjà présent sur cette machine.",
             Self::Git => "Cloner un dépôt GitHub, GitLab ou Bitbucket, puis l'analyser ici.",
-            Self::Demo => "Le dépôt d'exemple async-herald/demo-repo, pour découvrir Vigie.",
+            Self::Demo => {
+                "OWASP NodeGoat, application volontairement vulnérable, pour découvrir Vigie."
+            }
         }
     }
 }
