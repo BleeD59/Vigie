@@ -6,6 +6,8 @@ Toutes les évolutions notables de Vigie. Format inspiré de
 
 ## [Non publié]
 
+## [0.1.0-beta.12] — 2026-12-16
+
 ### Modifié
 - Windows : l'installeur installe Vigie dans `C:\Program Files\Vigie` pour tous les
   utilisateurs (droits administrateur demandés) ; l'installation pour l'utilisateur
