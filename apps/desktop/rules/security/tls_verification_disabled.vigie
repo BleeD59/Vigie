@@ -1,4 +1,4 @@
-// Version Herald Desktop. Mesure de référence : 5/8 vrais positifs. Faux
+// Version de l'app de bureau. Mesure de référence : 5/8 vrais positifs. Faux
 // positifs retirés : option Rust passée par la configuration (seul `true`
 // littéral compte), contexte SSL créé pour lister les suites (seuls les
 // clients HTTP comptent), doublon sur la même ligne.

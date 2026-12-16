@@ -1,4 +1,4 @@
-// Version Herald Desktop. Mesure de référence : 0/5 vrais positifs
+// Version de l'app de bureau. Mesure de référence : 0/5 vrais positifs
 // (décompression brotli prise pour une archive, extractall(filter="data"),
 // zipfile qui assainit déjà les chemins). Ne relève plus que l'extraction
 // d'une archive tar sans filtre et l'extraction adm-zip.

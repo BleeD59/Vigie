@@ -1,8 +1,8 @@
-//! Built-in rule *mechanisms* routed by the `.herald` DSL:
+//! Built-in rule *mechanisms* routed by the `.vigie` DSL:
 //! - `security`/`codesmell` analyzers (FnRule `check` functions)
 //! - metric counters (`codesmell::metrics`, `max_file_lines`, `long_line`)
 //!
-//! Rule *declarations* live in crates/vigie-engine/rules/*.herald.
+//! Rule *declarations* live in crates/vigie-engine/rules/*.vigie.
 
 pub mod architecture;
 pub mod codesmell;

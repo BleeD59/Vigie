@@ -403,7 +403,7 @@ fn scan_secrets(
     per_file: &mut [Vec<Issue>],
     extra_files: &mut Vec<FileResult>,
 ) -> Vec<CheckReport> {
-    // Rappel de révocation sur les règles de secrets héritées de Herald.
+    // Rappel de révocation sur les règles de secrets historiques.
     let legacy = per_file
         .iter_mut()
         .flatten()

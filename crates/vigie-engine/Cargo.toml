@@ -2,7 +2,7 @@
 name = "vigie-engine"
 version = "0.1.0-beta.11"
 edition = "2024"
-description = "Moteur d'audit de code Vigie (sans IA, hors ligne) — fork de Herald."
+description = "Moteur d'audit de code Vigie (sans IA, hors ligne)."
 license = "AGPL-3.0-only"
 
 [dependencies]

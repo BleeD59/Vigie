@@ -7,7 +7,7 @@ pub(super) struct Syntax {
     pub(super) keywords: &'static [&'static str],
 }
 
-/// Mots du langage des règles `.herald` (éditeur de règles).
+/// Mots du langage des règles `.vigie` (éditeur de règles).
 pub(super) const VIGIE_KEYWORDS: &[&str] = &[
     "and", "constant", "dynamic", "fail", "find", "is", "match", "matches", "measure", "message",
     "meta", "not", "or", "pass", "rule", "severity", "tests", "type", "use", "when",
@@ -139,7 +139,7 @@ impl Syntax {
             },
             keywords: if plain {
                 &[]
-            } else if ext == "herald" {
+            } else if ext == "vigie" {
                 VIGIE_KEYWORDS
             } else {
                 KEYWORDS

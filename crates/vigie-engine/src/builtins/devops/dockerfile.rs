@@ -1,6 +1,6 @@
 //! Vérifications `Dockerfile` — scan ligne à ligne, comme les règles `git`
 //! (`branch:`/`commit:`) : pas de grammaire tree-sitter pour Dockerfile, donc
-//! pas de règle DSL `.herald` possible ici, juste des heuristiques regex.
+//! pas de règle DSL `.vigie` possible ici, juste des heuristiques regex.
 
 use crate::category::Category;
 use crate::config::Config;

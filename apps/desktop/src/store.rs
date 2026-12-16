@@ -428,7 +428,7 @@ pub fn history(path: &Path) -> Vec<HistoryEntry> {
 
 // ── Réglages d'un projet (onglet Paramètres) ──────────────────────────────
 
-// ── Règles personnelles (éditeur .herald) ─────────────────────────────────
+// ── Règles personnelles (éditeur .vigie) ─────────────────────────────────
 
 /// Règle écrite par l'utilisateur dans l'éditeur, gardée sur cette machine.
 #[derive(Clone, Debug, PartialEq, Eq)]

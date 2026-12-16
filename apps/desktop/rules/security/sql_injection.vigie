@@ -1,4 +1,4 @@
-// Version Herald Desktop. Mesure de référence : 0/10 vrais positifs
+// Version de l'app de bureau. Mesure de référence : 0/10 vrais positifs
 // (identifiants internes, quote_name, valeurs de configuration). Ne relève
 // plus qu'une requête construite par concaténation avec une entrée de requête.
 rule sql_injection {

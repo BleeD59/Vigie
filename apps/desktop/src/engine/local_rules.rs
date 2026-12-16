@@ -25,7 +25,7 @@ pub const MIN_PRECISION: f32 = 0.9;
 /// suffire à retirer une règle de la note.
 pub const MIN_LABELED: u32 = 10;
 
-/// Sources `.herald` de l'app, par identifiant de règle.
+/// Sources `.vigie` de l'app, par identifiant de règle.
 pub fn sources() -> &'static HashMap<String, &'static str> {
     static SOURCES: LazyLock<HashMap<String, &'static str>> = LazyLock::new(|| {
         let mut out = HashMap::new();
@@ -37,7 +37,7 @@ pub fn sources() -> &'static HashMap<String, &'static str> {
 
 fn collect(dir: &'static Dir<'static>, out: &mut HashMap<String, &'static str>) {
     for file in dir.files() {
-        if file.path().extension().and_then(|e| e.to_str()) != Some("herald") {
+        if file.path().extension().and_then(|e| e.to_str()) != Some("vigie") {
             continue;
         }
         let Some(source) = file.contents_utf8() else {
@@ -338,13 +338,13 @@ mod tests {
         );
     }
 
-    /// Chaque fichier `.herald` de `rules/` se parse : une règle invalide serait
+    /// Chaque fichier `.vigie` de `rules/` se parse : une règle invalide serait
     /// ignorée sans bruit, ses cas de test avec.
     #[test]
     fn every_rule_file_parses() {
         fn count(dir: &Dir) -> usize {
             dir.files()
-                .filter(|f| f.path().extension().and_then(|e| e.to_str()) == Some("herald"))
+                .filter(|f| f.path().extension().and_then(|e| e.to_str()) == Some("vigie"))
                 .count()
                 + dir.dirs().map(count).sum::<usize>()
         }
@@ -488,7 +488,7 @@ mod tests {
         assert_eq!(review_label("insecure_transport"), "À revoir · 0/10 vrais");
         // 2/3 : trop peu d'étiquettes pour décider (revue externe, constat 08).
         assert!(!needs_review("weak_crypto"));
-        // Mesure faite sur l'ancienne règle de Herald : périmée, reste active.
+        // Mesure faite sur l'ancienne version de la règle : périmée, reste active.
         assert!(!needs_review("taint-command-injection"));
         // Pas de relevé sur le corpus : non mesurée, reste active.
         assert!(!needs_review("sql_injection"));

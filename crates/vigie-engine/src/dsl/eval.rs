@@ -54,7 +54,7 @@ pub fn run(
         Engine::Context { .. } => Vec::new(),
     };
 
-    // La catégorie déclarée dans le `.herald` (meta.type) fait foi : on l'impose
+    // La catégorie déclarée dans le `.vigie` (meta.type) fait foi : on l'impose
     // à chaque relevé, même quand le mécanisme builtin en code-ait une autre.
     // (La sévérité par-relevé, elle, reste celle émise par le mécanisme.)
     for issue in &mut issues {

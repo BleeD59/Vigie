@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 /// Fichier de configuration d'un projet audité (racine du projet).
 pub const CONFIG_FILE: &str = "vigie.toml";
 
-/// Ancien fichier de configuration de Herald, encore lu s'il n'y a pas de
-/// `vigie.toml` (migration).
+/// Ancien fichier de configuration (JSON, projet d'origine), encore lu s'il n'y
+/// a pas de `vigie.toml` (migration).
 pub const LEGACY_CONFIG_FILE: &str = "herald.config.json";
 
 /// Seuil de fraîcheur par défaut des bases de connaissances, en jours.
@@ -20,7 +20,7 @@ pub struct Config {
     pub thresholds: Thresholds,
     pub bases: BasesConfig,
     pub secrets: SecretsConfig,
-    /// Sources `.herald` à exécuter (chargées depuis la base). Vide = catalogue
+    /// Sources `.vigie` à exécuter (chargées depuis la base). Vide = catalogue
     /// compilé dans le binaire. Non sérialisé (injecté côté serveur).
     #[serde(skip)]
     pub rule_sources: Vec<String>,
@@ -74,7 +74,7 @@ impl Default for SecretsConfig {
 }
 
 /// Seuils des règles de métriques. Clés `snake_case` dans `vigie.toml` ; les
-/// clés `camelCase` de l'ancien `herald.config.json` restent acceptées.
+/// clés `camelCase` de l'ancien fichier JSON restent acceptées.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Thresholds {
@@ -114,13 +114,13 @@ impl Default for Thresholds {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Toml,
-    /// Ancien `herald.config.json`.
+    /// Ancien fichier de configuration JSON.
     Json,
 }
 
 impl Config {
     /// Lit la configuration du projet `dir` : `vigie.toml`, sinon l'ancien
-    /// `herald.config.json`, sinon les valeurs par défaut. Un fichier invalide
+    /// fichier JSON, sinon les valeurs par défaut. Un fichier invalide
     /// donne la configuration par défaut et un avertissement sur stderr.
     pub fn load(dir: &Path) -> Self {
         match Self::try_load(dir) {
@@ -181,7 +181,7 @@ mod tests {
     }
 
     #[test]
-    fn still_reads_legacy_herald_json() {
+    fn still_reads_legacy_json() {
         let text = r#"{"ignore":["vendor"],"thresholds":{"maxParams":6}}"#;
         let config = Config::parse(text, Format::Json).unwrap();
         assert_eq!(config.ignore, ["vendor"]);

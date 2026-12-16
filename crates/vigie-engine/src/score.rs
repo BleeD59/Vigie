@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use crate::types::{Grade, Issue, Score, Severity};
 
-/// Facteur calibré sur demo-repo (dense → F) vs ansible (grand mais sain → B).
+/// Facteur calibré sur un dépôt de démonstration dense (→ F) vs ansible (grand mais sain → B).
 /// S'applique aux warnings/infos (voir [`density_penalty`]) — pas aux erreurs,
 /// qui ont leur propre pénalité fixe ([`ERROR_PENALTY_PER_ISSUE`]).
 pub const PENALTY_PER_DENSITY: f64 = 2.375;

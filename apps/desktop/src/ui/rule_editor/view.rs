@@ -64,7 +64,7 @@ impl VigieApp {
                 "Nouvelle règle".to_owned(),
                 None,
                 None,
-                "Langage .herald · gardée sur cette machine · appliquée dès la prochaine analyse",
+                "Langage .vigie · gardée sur cette machine · appliquée dès la prochaine analyse",
             ),
             PageKind::Custom { id } => (
                 rule_title(id),
@@ -85,7 +85,7 @@ impl VigieApp {
                     "Officielle"
                 }),
                 if !editable {
-                    "Règle écrite en Rust dans le moteur : pas de source .herald à modifier"
+                    "Règle écrite en Rust dans le moteur : pas de source .vigie à modifier"
                 } else if *overridden {
                     "Votre version remplace la version officielle dans vos analyses, sur cette machine"
                 } else {

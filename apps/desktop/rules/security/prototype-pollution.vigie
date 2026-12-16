@@ -1,4 +1,4 @@
-// Version Herald Desktop. Mesure de référence : 0/10 vrais positifs (zod
+// Version de l'app de bureau. Mesure de référence : 0/10 vrais positifs (zod
 // .extend(), IIFE, héritage X.prototype.__proto__ = Error.prototype). Ne
 // relève plus qu'un merge récursif ou une écriture par chemin alimentés par
 // une entrée de requête.

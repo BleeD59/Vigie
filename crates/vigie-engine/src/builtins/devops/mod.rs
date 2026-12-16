@@ -1,6 +1,6 @@
 //! Catégorie DevOps : hygiène des `Dockerfile` et des pipelines CI (GitHub
 //! Actions / GitLab CI). Ni Dockerfile ni YAML n'ont de grammaire tree-sitter
-//! enregistrée dans `language.rs` — pas de règle DSL `.herald` possible ici,
+//! enregistrée dans `language.rs` — pas de règle DSL `.vigie` possible ici,
 //! donc routage direct par nom de fichier plutôt que par `Language`, sur le
 //! même principe que `semantic::detect_repo_hygiene` pour les règles `git`
 //! non-DSL (`multiple-lockfiles`, `build-output-committed`).
@@ -15,7 +15,7 @@ fn filename(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
 }
 
-/// `pub` : réutilisé par `herald-app` (`source/filter.rs`) pour décider quels
+/// `pub` : réutilisé par la collecte des fichiers pour décider quels
 /// fichiers télécharger — une seule définition de "c'est un fichier DevOps",
 /// partagée entre le fetch et l'analyse, pour ne pas les laisser diverger.
 pub fn is_dockerfile(path: &str) -> bool {

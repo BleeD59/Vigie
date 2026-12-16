@@ -1,4 +1,4 @@
-// Version Herald Desktop. Mesure de référence : 0/10 vrais positifs (scripts
+// Version de l'app de bureau. Mesure de référence : 0/10 vrais positifs (scripts
 // de build, traductions chargées par code de langue). Ne relève plus qu'un
 // module dont le chemin vient d'une entrée de requête.
 rule dynamic-require {

@@ -1,4 +1,4 @@
-//! Vérification d'une règle `.herald` dans l'éditeur de l'app : la source se
+//! Vérification d'une règle `.vigie` dans l'éditeur de l'app : la source se
 //! lit-elle, son identifiant est-il libre, ses tests passent-ils ?
 
 use crate::model::{Category, Severity};

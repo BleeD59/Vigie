@@ -2,9 +2,8 @@
 
 Vigie est un centre de supervision de la sécurité du code : bleu nuit
 profond, accents turquoise, lignes fines, aucune animation permanente.
-L'identité angélique héritée de Herald est retirée ; les mentions de licence
-et l'attribution à Herald (AGPL-3.0-only) restent dans `NOTICE`, le README
-et l'écran « À propos ».
+Les mentions de licence et l'attribution du fork (AGPL-3.0-only) sont dans
+`NOTICE`, le README et l'écran « À propos ».
 
 ## Symbole
 

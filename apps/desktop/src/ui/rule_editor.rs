@@ -99,7 +99,7 @@ impl VigieApp {
             (Some(official), custom) => (
                 PageKind::Official {
                     id: id.to_owned(),
-                    // Une règle écrite en Rust n'a pas de source `.herald`.
+                    // Une règle écrite en Rust n'a pas de source `.vigie`.
                     editable: vigie_engine::dsl::parse_meta(&official.source).is_ok(),
                     overridden: custom.is_some(),
                 },
@@ -159,7 +159,7 @@ impl VigieApp {
         text: &str,
         cx: &mut Context<Self>,
     ) -> (Entity<CodeArea>, Subscription) {
-        let source = cx.new(|cx| CodeArea::new(text, "regle.herald", cx));
+        let source = cx.new(|cx| CodeArea::new(text, "regle.vigie", cx));
         let subscription = cx.subscribe(&source, |app, source, event, cx| match event {
             CodeAreaEvent::Edited => {
                 let text = source.read(cx).text().to_owned();

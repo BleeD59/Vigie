@@ -12,7 +12,9 @@ use std::process::Command;
 const CLONES_DIR: &str = "depots";
 
 /// Dépôt d'exemple proposé dans « Nouveau projet ».
-pub const DEMO_REPOSITORY: &str = "https://github.com/async-herald/demo-repo";
+/// Projet de démonstration : OWASP NodeGoat, application volontairement
+/// vulnérable maintenue par l'OWASP (Node.js).
+pub const DEMO_REPOSITORY: &str = "https://github.com/OWASP/NodeGoat";
 
 /// Nom du dépôt tiré d'une URL HTTPS (`https://hôte/org/depot(.git)`).
 pub fn repository_name(url: &str) -> Option<String> {

@@ -178,12 +178,8 @@ pub struct VigieApp {
 impl VigieApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut app = Self {
-            projects: store::load_projects().unwrap_or_else(|| {
-                // Premier lancement : dossiers proposés, sauvegardés tout de suite.
-                let projects = model::sample::projects();
-                store::save_projects(&projects);
-                projects
-            }),
+            // Premier lancement : aucun projet, l'accueil propose d'en ajouter.
+            projects: store::load_projects().unwrap_or_default(),
             selected_project: 0,
             screen: Screen::Home,
             selected_group: None,

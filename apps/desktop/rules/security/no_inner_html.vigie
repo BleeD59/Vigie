@@ -1,4 +1,4 @@
-// Version Herald Desktop. Mesure de référence : 0/10 vrais positifs
+// Version de l'app de bureau. Mesure de référence : 0/10 vrais positifs
 // (gabarits internes, chaînes traduites, valeurs échappées). Ne relève plus
 // qu'une entrée de requête ou d'URL insérée en HTML.
 rule no_inner_html {

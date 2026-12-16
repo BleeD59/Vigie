@@ -1,4 +1,4 @@
-// Version Herald Desktop. Mesure de référence : 0/10 vrais positifs (eval/exec
+// Version de l'app de bureau. Mesure de référence : 0/10 vrais positifs (eval/exec
 // de code généré par la bibliothèque ou de fichiers du développeur). Ne
 // relève plus qu'une évaluation d'entrée de requête.
 rule no_eval {

@@ -1,6 +1,6 @@
 //! Ligne de commande, sans fenêtre : analyse pour l'extension VS Code.
 //!
-//! Contrat complet dans `herald-vscode/DESKTOP-CLI.md` :
+//! Contrat :
 //! - `vigie-desktop --analyze <dossier> --json` : même analyse que dans la
 //!   fenêtre (mêmes règles et réglages, `vigie.toml`, historique, CVE).
 //!   Progression sur stderr, une ligne

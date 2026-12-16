@@ -21,7 +21,7 @@ use crate::types::{FileInput, Issue, Severity};
 /// Rappel systématique ajouté à chaque constat de secret.
 pub const REVOKE: &str = "RÉVOQUER ET REMPLACER : la suppression du code ne suffit pas";
 
-/// Règles (Herald et Vigie) qui signalent un secret.
+/// Règles qui signalent un secret.
 pub const SECRET_RULES: &[&str] = &[
     "leaked-secret",
     "hardcoded_secret",
@@ -212,8 +212,8 @@ pub fn to_issue(found: &Found, rule: &str, path: &str, origin: Option<&str>) -> 
 /// lockfiles (empreintes d'intégrité) sont exclus.
 fn wanted(relative: &str) -> bool {
     let name = relative.rsplit('/').next().unwrap_or(relative);
-    // Fichiers de règles `.herald` : leurs tests contiennent des exemples.
-    !(name.ends_with(".herald")
+    // Fichiers de règles `.vigie` : leurs tests contiennent des exemples.
+    !(name.ends_with(".vigie")
         || crate::sca::lockfile::is_lockfile(name)
         || name.ends_with(".lock")
         || name == "Cargo.lock"

@@ -82,7 +82,7 @@ fn clone_errors_are_explained() {
 #[test]
 fn repository_name_from_https_urls() {
     assert_eq!(
-        repository_name("https://github.com/async-herald/vigie-engine").as_deref(),
+        repository_name("https://github.com/example-org/vigie-engine").as_deref(),
         Some("vigie-engine")
     );
     assert_eq!(

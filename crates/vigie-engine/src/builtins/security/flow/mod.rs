@@ -10,7 +10,7 @@
 //!
 //! Un assainisseur ne vaut que pour son flux (`html.escape` protège du XSS,
 //! pas de l'injection SQL). Les résultats des dix flux sont calculés en une
-//! passe par fichier et mis en cache : chaque règle `.herald` lit le sien.
+//! passe par fichier et mis en cache : chaque règle `.vigie` lit le sien.
 //!
 //! Une seconde passe suit l'aléa non cryptographique (`random.*`) jusqu'aux
 //! cookies, aux sessions et aux variables nommées comme des secrets.

@@ -185,7 +185,7 @@ pub struct AnalyzeResponse {
     pub total_issues: usize,
     pub score: Score,
     /// Contrôles exécutés, dégradés ou non effectués (ajout Vigie, absent du
-    /// JSON de Herald).
+    /// JSON historique).
     pub checks: Vec<CheckReport>,
 }
 

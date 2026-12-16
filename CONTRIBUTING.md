@@ -1,11 +1,11 @@
 # Contribuer
 
 Merci de contribuer à Vigie ! Le moyen le plus utile de contribuer : **ajouter
-des règles** `.herald`.
+des règles** `.vigie`.
 
 ## Ajouter une règle
 
-1. Crée un fichier dans `crates/vigie-engine/rules/<catégorie>/<id>.herald`.
+1. Crée un fichier dans `crates/vigie-engine/rules/<catégorie>/<id>.vigie`.
    Catégories : `security`, `architecture`, `codesmell`, `reliability`,
    `performance`, `testing`, `pro-pattern`, `git`, `php`.
 2. Décris la **forme** du code à détecter et affine avec des conditions `when` /
@@ -91,6 +91,6 @@ Points d'attention lors d'une synchronisation :
 
 - les fichiers renommés par Vigie (`herald-*` → `vigie-*`) produisent des conflits :
   les résoudre en conservant les noms Vigie ;
-- les règles `.herald` d'upstream sont reprises telles quelles (format inchangé) ;
+- les règles d'upstream (extension `.herald`) gardent leur langage : les renommer en `.vigie` ;
 - ne jamais retirer une mention de copyright de Herald ;
 - mettre à jour le commit de base de référence dans `NOTICE` et le CHANGELOG.

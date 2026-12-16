@@ -1,23 +1,21 @@
 # Architecture de Vigie
 
-> Proposition (étape 2). Les choix de composants sont justifiés dans
-> [VERIFICATIONS.md](VERIFICATIONS.md) ; l'existant est décrit dans
-> [AUDIT_HERALD.md](AUDIT_HERALD.md).
+> Les choix de composants sont justifiés dans [VERIFICATIONS.md](VERIFICATIONS.md).
 
 ## 1. Principes
 
-1. **Aucune IA, aucun LLM.** Chaque constat vient d'une règle lisible (`.herald` ou Rust) ou d'un plugin déterministe.
+1. **Aucune IA, aucun LLM.** Chaque constat vient d'une règle lisible (`.vigie` ou Rust) ou d'un plugin déterministe.
 2. **Aucun réseau pendant `vigie scan`.** Le moteur `vigie-engine` ne dépend plus d'aucune bibliothèque HTTP. Seuls `vigie update`, `vigie bundle export`, le mode `--online` et le DAST (cible autorisée) touchent le réseau, chacun dans un module séparé.
 3. **Jamais de silence.** Tout contrôle qui n'a pas pu s'exécuter produit une entrée `SkippedCheck` (raison, date de la base, action à mener), affichée dans la section « Contrôles non effectués » de chaque rapport.
 4. **Lecture seule** sur le code audité : ni exécution, ni installation, ni écriture (hormis le rapport, à l'emplacement choisi).
-5. **Compatibilité Herald** : format `.herald` inchangé, JSON de sortie rétrocompatible (champs ajoutés, aucun retiré), règles d'upstream reprises telles quelles.
+5. **Compatibilité** : langage de règles du projet d'origine (fichiers `.vigie`), JSON de sortie rétrocompatible (champs ajoutés, aucun retiré).
 
 ## 2. Découpage
 
 ```
 crates/
 ├── vigie-engine/            # bibliothèque, zéro réseau
-│   ├── src/ (repris de Herald) dsl/, builtins/, semantic/, score.rs, rules.rs …
+│   ├── src/ (moteur d'origine) dsl/, builtins/, semantic/, score.rs, rules.rs …
 │   ├── src/collect.rs       # parcours des fichiers (repris de l'app : ignore, fichiers cachés inclus, .vigieignore)
 │   ├── src/findings.rs      # Finding normalisé + SkippedCheck + mapping OWASP/CWE/ASVS
 │   ├── src/kb/              # bases de connaissances locales (lecture seule)
@@ -30,7 +28,7 @@ crates/
 │   ├── src/baas/            # Supabase (migrations SQL, RLS), Firebase (rules)
 │   ├── src/map/             # phase 0 : langages, frameworks, routes, env vars, API tierces, STRIDE
 │   ├── src/access/          # matrice endpoints × middlewares, auth globale
-│   ├── src/llm/             # SDK LLM, outils, serveurs MCP (complète les règles .herald)
+│   ├── src/llm/             # SDK LLM, outils, serveurs MCP (complète les règles .vigie)
 │   ├── src/asvs/            # checklist ASVS 5.0 L1/L2
 │   ├── src/plugins/         # trait ExternalScanner + adaptateurs (lecture SARIF/JSON)
 │   └── src/report/          # terminal, JSON, SARIF 2.1.0, HTML autonome, Markdown
@@ -47,10 +45,10 @@ Le crate réseau est isolé pour qu'un test de compilation garantisse que `vigie
 
 ```rust
 pub struct Finding {
-    pub rule: String,            // identifiant stable (compatible Herald)
+    pub rule: String,            // identifiant stable
     pub engine: Engine,          // Native | Plugin { name, version }
     pub phase: Phase,            // 0..=6
-    pub category: Category,      // catégories Herald conservées
+    pub category: Category,      // catégories d'origine conservées
     pub severity: Severity,      // Info | Warning | Error (+ Critical pour SARIF/notation sécurité)
     pub confidence: Confidence,  // High | Medium | Low
     pub location: Location,      // fichier, ligne, colonne, commit éventuel (historique git)
@@ -66,9 +64,9 @@ pub struct SkippedCheck { pub check: String, pub reason: SkipReason, pub hint: S
 // SkipReason : BaseMissing | BaseStale { date } | PluginMissing | DastNotAuthorized | TimeBudget | …
 ```
 
-Le JSON Herald (`files[].issues[]`, `total_issues`, `score`) reste produit tel quel ; les nouveaux champs sont ajoutés (`findings`, `skipped`, `scores`).
+Le JSON historique (`files[].issues[]`, `total_issues`, `score`) reste produit tel quel ; les nouveaux champs sont ajoutés (`findings`, `skipped`, `scores`).
 
-**Quelle note lire.** Le champ racine `score` est la note historique de Herald, conservée pour la compatibilité : elle mélange sécurité et qualité et n'applique aucun plafond. Les décisions (CI, publication) se prennent sur `vigie.security` (avec plafonds : une faille grave limite la note) et `vigie.quality`. Une famille écartée par `--phases` a `evaluated: false` et `value`/`grade` à `null` (« non évaluée ») : l'absence d'analyse n'est pas une absence de constat. Toutes les notes sont calculées en arithmétique entière, indépendante de l'ordre des règles.
+**Quelle note lire.** Le champ racine `score` est la note historique, conservée pour la compatibilité : elle mélange sécurité et qualité et n'applique aucun plafond. Les décisions (CI, publication) se prennent sur `vigie.security` (avec plafonds : une faille grave limite la note) et `vigie.quality`. Une famille écartée par `--phases` a `evaluated: false` et `value`/`grade` à `null` (« non évaluée ») : l'absence d'analyse n'est pas une absence de constat. Toutes les notes sont calculées en arithmétique entière, indépendante de l'ordre des règles.
 
 ## 4. Bases de connaissances et mises à jour
 
@@ -83,7 +81,7 @@ Le JSON Herald (`files[].issues[]`, `total_issues`, `score`) reste produit tel q
 │   ├── manifest.json.minisig         # signature minisign
 │   ├── osv.sqlite
 │   ├── packages-{npm,pypi,crates,go}.sqlite
-│   ├── rules/*.herald
+│   ├── rules/*.vigie
 │   ├── asvs-5.0.0.json, owasp-top10-2025.json, owasp-agentic-2026.json, cwe.json
 │   └── plugins/ (règles Opengrep locales, templates Nuclei, checks Trivy …)
 └── 2026-12-04/                       # conservée pour rollback (3 versions)
@@ -100,7 +98,7 @@ OSV et les registres **ne signent pas** leurs exports. Pour respecter « refus d
 Fraîcheur : chaque rapport indique la date de chaque base ; au-delà de `freshness_days` (défaut 7, `vigie.toml`) → avertissement ; base absente → `SkippedCheck`.
 
 ### Mise à jour de l'application
-Herald open source n'en a pas. Vigie ajoute `vigie self-update` / bouton « Rechercher une mise à jour » : release GitHub signée minisign, vérification SHA-256 + signature, remplacement uniquement sur action explicite.
+Vigie fournit `vigie self-update` / bouton « Rechercher une mise à jour » : release GitHub signée minisign, vérification SHA-256 + signature, remplacement uniquement sur action explicite.
 
 ## 5. Plugins externes
 
@@ -123,7 +121,7 @@ Module `vigie-engine/src/plugins` : outils tiers **installés par l'utilisateur*
 
 ## 6. Notation
 
-- Note globale Herald conservée (`score.rs`).
+- Note globale historique conservée (`score.rs`).
 - Note « qualité » (catégories non sécurité) et note « sécurité » distinctes, plus une note par phase.
 - Plafonds de la note sécurité (`report/mod.rs`) : secret de production, table Supabase lisible sans RLS, règles Firebase ouvertes ou clé `service_role` exposée → ≤ 39 (F) ; dépendance avec vulnérabilité critique/élevée → ≤ 59. Non configurables pour l'instant.
 - Une note est marquée **partielle** dès qu'un contrôle n'a pas été effectué ou l'a été partiellement (base absente/datée, lockfile illisible, `.vigieignore` invalide…).

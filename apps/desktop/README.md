@@ -4,8 +4,8 @@ Application bureau native de Vigie, écrite en Rust avec [GPUI](https://gpui.rs)
 (le framework d'interface de Zed). L'analyse est faite sur la machine de l'utilisateur : aucun fichier source n'est
 envoyé sur le réseau.
 
-L'analyse est faite en local avec `vigie-engine` (`crates/vigie-engine` de ce dépôt), le même moteur que le
-service herald.codes de Herald. Les alertes CVE viennent de la base OSV et les analyses sont sauvegardées en local (SQLite).
+L'analyse est faite en local avec `vigie-engine` (`crates/vigie-engine` de ce dépôt), le même moteur que la
+commande `vigie`. Les alertes CVE viennent de la base OSV et les analyses sont sauvegardées en local (SQLite).
 
 ## Automatisation
 
@@ -64,11 +64,11 @@ n'importe où dans la fenêtre.
 - **Lancer / relancer une analyse** : écran de suivi (fichiers lus, étape en cours, ressources), sans animation
   décorative permanente. L'analyse est faite par `src/engine`, voir plus bas.
 - **Règles** : catalogue des règles officielles appliquées à chaque analyse, filtrable par catégorie, paginé
-  (20 par page) ; un clic sur une règle affiche son code `.herald`.
+  (20 par page) ; un clic sur une règle affiche son code `.vigie`.
 - **Projets** : survoler un projet affiche une croix pour le retirer de l'app, après confirmation. Le dossier sur le
   disque n'est jamais modifié.
-- **Motivation à corriger** : chaque problème affiche les points qu'il rapporte (pénalités et poids de
-  `AsyncHerald/src/herald/scoring.rs` dans Herald), « Marquer comme corrigé » met à jour le score projeté et le prochain palier,
+- **Motivation à corriger** : chaque problème affiche les points qu'il rapporte (pénalités et poids du
+  barème du moteur), « Marquer comme corrigé » met à jour le score projeté et le prochain palier,
   un bandeau félicite quand la note monte, l'accueil liste les gains rapides.
 - **Alertes CVE** (`src/engine/cve.rs`, `src/engine/lockfile.rs`) : versions **installées**, directes et
   transitives, lues dans les lockfiles (`package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`,
@@ -107,12 +107,12 @@ du projet à l'ouverture. Retirer un projet efface ses analyses et alertes.
 
 ## Analyse
 
-`src/engine` reproduit l'analyse du service herald.codes de Herald, sur la machine :
+`src/engine` analyse le projet sur la machine :
 
 1. **Copie locale** (`workspace.rs`) : un projet distant (dépôt Git, démo) est cloné dans
    `<données Vigie>/depots`, puis mis à jour (`git pull --ff-only`) avant
    chaque analyse ; hors ligne, la copie existante est analysée.
-2. **Fichiers** (`collect.rs`) : mêmes filtres que le backend (`source/filter.rs`) — dossiers ignorés, 500 Ko par
+2. **Fichiers** (`collect.rs`) : dossiers ignorés, 500 Ko par
    fichier, bruit écarté, 5 000 fichiers au plus — et `vigie.toml` du projet appliqué.
 3. **Règles** : catalogue intégré au moteur. Les règles de `rules/`
    (`engine/local_rules.rs`) remplacent celles de même identifiant : ce sont les règles de sécurité corrigées
@@ -122,16 +122,15 @@ du projet à l'ouverture. Retirer un projet efface ses analyses et alertes.
    toutes détaillées). Les points d'une correction sont recalculés avec le
    barème du moteur.
 
-Vérifié identique au backend (note globale et chaque catégorie) sur `async-herald/demo-repo` (5/100) et
-`async-herald/herald-engine` (83/100). Aucun fichier n'est envoyé ; comme sur le backend, les noms et versions des
-dépendances sont vérifiés auprès d'OSV et des registres de paquets.
+Aucun fichier n'est envoyé ; seuls les noms et versions des dépendances sont vérifiés auprès d'OSV et des
+registres de paquets.
 
 ## Précision des règles
 
 Les règles de sécurité sont mesurées sur 60 dépôts open source connus (`bench/`, méthode dans `bench/README.md`) :
 chaque relevé d'un échantillon est étiqueté vrai ou faux positif à la main.
 
-- **Règles corrigées** (`rules/security/*.herald`) : chaque faux positif trouvé est devenu un cas `pass` de la
+- **Règles corrigées** (`rules/security/*.vigie`) : chaque faux positif trouvé est devenu un cas `pass` de la
   règle ; `cargo test` rejoue tous les cas (`local_rules::tests`).
 - **Hors surface d'attaque** : les relevés de sécurité dans la documentation, les exemples, les benchmarks, les tests,
   les fixtures et le code minifié sont écartés, sauf `leaked-secret` (`local_rules::dismissed`).
@@ -155,7 +154,7 @@ src/
 ├── theme.rs             # Couleurs, métriques et polices de la charte
 ├── model/               # Types métier, indépendants de l'UI
 │   ├── advisory.rs      # Alerte CVE
-│   ├── grade.rs         # Note A+…F (même barème que AsyncHerald/scoring.rs)
+│   ├── grade.rs         # Note A+…F (barème du moteur)
 │   ├── issue.rs         # Issue, Severity, Category
 │   ├── project.rs       # Project
 │   ├── report.rs        # AnalysisReport, corrections, score projeté, extraits de code
