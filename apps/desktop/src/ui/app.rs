@@ -169,6 +169,8 @@ pub struct VigieApp {
     /// Actualisations en attente (« Tout actualiser »), une opération réseau
     /// à la fois.
     pub(super) refresh_queue: std::collections::VecDeque<PathBuf>,
+    /// Dernier prompt de correction copié (affiché sous le bouton).
+    pub(super) prompt_copied: Option<super::fix_prompt::Copied>,
     /// Prochaine vérification automatique des bases (`None` : au démarrage).
     pub(super) next_bases_check: Option<std::time::Instant>,
     /// Boucle des automatismes (bases, dépôts planifiés).
@@ -229,6 +231,7 @@ impl VigieApp {
             dast_form: None,
             analysis_queue: Default::default(),
             refresh_queue: Default::default(),
+            prompt_copied: None,
             next_bases_check: None,
             automation: None,
         };

@@ -4,6 +4,7 @@
 //!   vigie scan [chemin] --json     sortie JSON (format historique enrichi)
 //!   vigie scan [chemin] --format sarif|html|md|json [-o FICHIER]
 //!   vigie scan [chemin] --format pdf -o rapport.pdf
+//!   vigie scan [chemin] --format prompt [--prompt-max 30] [-o prompt.md]
 //!   vigie scan [chemin] --phases 1,2,4 --fail-on warning --baseline B.json
 //!   vigie scan [chemin] --online   vulnérabilités via l'API OSV (réseau)
 //!   vigie status                   état et fraîcheur des bases locales
@@ -68,6 +69,8 @@ enum Format {
     Md,
     /// PDF A4 (exige `--output`).
     Pdf,
+    /// Prompt Markdown à donner à une IA pour corriger les constats.
+    Prompt,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -125,7 +128,7 @@ struct ScanArgs {
     /// Sortie JSON (format historique, enrichi) ; équivaut à `--format json`.
     #[arg(long)]
     json: bool,
-    /// Format du rapport : terminal, json, sarif, html, md.
+    /// Format du rapport : terminal, json, sarif, html, md, pdf, prompt.
     #[arg(long, value_enum, default_value_t = Format::Terminal)]
     format: Format,
     /// Écrit le rapport dans ce fichier plutôt que sur la sortie standard.
@@ -159,6 +162,10 @@ struct ScanArgs {
     /// Écrit la baseline des constats actuels dans ce fichier.
     #[arg(long)]
     write_baseline: Option<PathBuf>,
+    /// `--format prompt` : constats repris au plus, les plus graves d'abord.
+    #[arg(long, default_value_t = vigie_engine::prompt::DEFAULT_MAX_ITEMS as u32,
+          value_parser = clap::value_parser!(u32).range(1..=500))]
+    prompt_max: u32,
     /// Interroge l'API OSV en ligne pour les vulnérabilités des dépendances
     /// (seuls noms, écosystèmes et versions sont envoyés). Sans cette
     /// option, aucun accès réseau.
@@ -220,6 +227,7 @@ impl ScanArgs {
             strict: self.strict,
             baseline: self.baseline,
             write_baseline: self.write_baseline,
+            prompt_max: self.prompt_max as usize,
         };
         let probe = self.supabase_url.zip(self.supabase_anon_key);
         Ok((self.path, options, self.online, probe))

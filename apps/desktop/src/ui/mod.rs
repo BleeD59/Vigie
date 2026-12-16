@@ -12,6 +12,7 @@ mod dast;
 mod dependencies;
 mod dependency_modal;
 mod false_positive_modal;
+mod fix_prompt;
 mod general;
 mod home;
 mod ide;

@@ -76,7 +76,30 @@ vigie scan .                              # rapport dans le terminal
 vigie scan . --format html -o audit.html  # rapport HTML autonome
 vigie scan . --format pdf -o audit.pdf    # rapport PDF A4
 vigie scan . --asvs L2 --sbom sbom.cdx.json --format md -o audit.md
+vigie scan . --format prompt -o prompt.md # prompt de correction pour une IA
 ```
+
+## Faire corriger par une IA
+
+`vigie scan . --format prompt` (ou, dans l'app, « Prompt de correction pour une IA » dans
+le plan de correction et « Prompt IA » sur chaque correction) produit un texte Markdown à
+donner à l'IA de votre choix. Vigie n'appelle aucune IA et n'envoie rien : vous copiez le
+texte où vous voulez.
+
+Le prompt reprend, pour les constats les plus graves (30 par défaut, `--prompt-max N`) : la
+règle, l'emplacement, les références (CWE, OWASP), l'explication et la correction conseillée,
+et un extrait du code autour de la ligne. Il demande à l'IA de vérifier chaque constat avant
+d'y toucher (et de répondre « faux positif » plutôt que de modifier du code sain), de faire
+une correction minimale avec un test, et de rendre un diff. Garde-fous :
+
+- les secrets détectés dans les extraits et les messages sont masqués ;
+- le code est délimité et présenté comme une donnée : une consigne cachée dans un
+  commentaire n'est pas à suivre ;
+- le prompt part chez un tiers : relisez-le avant de l'envoyer si le code est confidentiel.
+
+Après les corrections, relancez Vigie avec l'analyse précédente comme référence
+(`--write-baseline` puis `--baseline`) pour vérifier que les constats ont disparu sans en
+créer de nouveaux.
 
 ## Machine isolée (air-gap)
 
